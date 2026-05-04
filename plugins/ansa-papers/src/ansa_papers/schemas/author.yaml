@@ -1,0 +1,9 @@
+type: author
+fields:
+  name:   { type: string, required: true }
+  orcid:  { type: string, required: false, unique: true }
+provenance_default: "manual"
+completeness:
+  weight:
+    name: 0.7
+    orcid: 0.3

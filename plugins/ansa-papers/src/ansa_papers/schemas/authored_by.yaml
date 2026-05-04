@@ -1,0 +1,5 @@
+type: authored_by
+fields:
+  position: { type: integer, required: false }
+valid_source_types: [paper]
+valid_target_types: [author]

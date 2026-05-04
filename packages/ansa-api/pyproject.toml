@@ -1,0 +1,15 @@
+[project]
+name = "ansa-api"
+version = "0.0.1"
+description = "ANSA-KG HTTP API and daemon (Phase 1+)."
+requires-python = ">=3.12"
+dependencies = [
+    "ansa-core",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ansa_api"]

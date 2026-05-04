@@ -1,0 +1,17 @@
+type: paper
+extends: null
+fields:
+  title:    { type: string,  required: true }
+  year:     { type: integer, required: false }
+  doi:      { type: string,  required: false, unique: true }
+  arxiv_id: { type: string,  required: false }
+  abstract: { type: string,  required: false }
+  citekey:  { type: string,  required: false, unique: true }
+  journal:  { type: string,  required: false }
+provenance_default: "manual"
+completeness:
+  weight:
+    title: 0.3
+    year: 0.15
+    doi: 0.25
+    abstract: 0.3

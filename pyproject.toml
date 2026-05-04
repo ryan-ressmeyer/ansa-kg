@@ -1,0 +1,31 @@
+[project]
+name = "ansa-kg-workspace"
+version = "0.0.0"
+description = "ANSA-KG workspace root (not a published package)."
+requires-python = ">=3.12"
+
+[tool.uv.workspace]
+members = [
+    "packages/ansa-core",
+    "packages/ansa-api",
+    "packages/ansa-cli",
+    "packages/ansa-plugin-sdk",
+    "plugins/ansa-papers",
+]
+
+[tool.uv.sources]
+ansa-core = { workspace = true }
+ansa-api = { workspace = true }
+ansa-cli = { workspace = true }
+ansa-plugin-sdk = { workspace = true }
+ansa-papers = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ansa-core",
+    "ansa-cli",
+    "ansa-plugin-sdk",
+    "ansa-papers",
+]
