@@ -1,6 +1,7 @@
 from textwrap import dedent
 
 from ansa_papers.importers import import_bibtex
+from ansa_plugin_sdk.testing import make_client
 
 
 def test_schemas_registered(graph_with_papers):
@@ -52,7 +53,8 @@ def test_bibtex_import(graph_with_papers, tmp_path):
         }
     """).strip())
 
-    summary = import_bibtex(graph_with_papers, bib)
+    client = make_client(graph_with_papers)
+    summary = import_bibtex(client, bib)
     assert summary.papers_added == 2
     assert summary.authors_added == 2  # Smith, Doe (deduped)
     assert summary.edges_added == 3    # 2 + 1
@@ -61,6 +63,7 @@ def test_bibtex_import(graph_with_papers, tmp_path):
     assert {p.properties["citekey"] for p in papers} == {"smith2020vision", "doe2021lgn"}
 
     # idempotent on re-import (skipped by citekey/doi)
-    summary2 = import_bibtex(graph_with_papers, bib)
+    summary2 = import_bibtex(client, bib)
     assert summary2.papers_added == 0
     assert len(summary2.skipped) == 2
+    client.close()

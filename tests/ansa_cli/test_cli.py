@@ -1,0 +1,90 @@
+"""CLI tests using Click's CliRunner against an in-memory DB.
+
+The CLI's in-process fallback opens its own Graph from `--db`, so we point
+it at a shared file-backed SQLite DB per test.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from click.testing import CliRunner
+
+from ansa_cli.main import cli
+
+
+@pytest.fixture
+def db_url(tmp_path):
+    return f"sqlite:///{tmp_path / 'graph.db'}"
+
+
+@pytest.fixture
+def runner():
+    return CliRunner()
+
+
+def _run(runner, *args, **kwargs):
+    r = runner.invoke(cli, list(args), catch_exceptions=False, **kwargs)
+    assert r.exit_code == 0, f"exit={r.exit_code} stderr={r.stderr if hasattr(r, 'stderr') else ''} stdout={r.output}"
+    return r
+
+
+def test_node_lifecycle(runner, db_url):
+    r = _run(runner, "node", "add", "--db", db_url, "--type", "note", "--props", '{"title":"x"}')
+    n = json.loads(r.output)
+    nid = n["id"]
+    assert n["properties"]["title"] == "x"
+
+    r = _run(runner, "node", "get", "--db", db_url, nid)
+    assert json.loads(r.output)["id"] == nid
+
+    r = _run(runner, "node", "list", "--db", db_url, "--type", "note")
+    assert len(json.loads(r.output)) == 1
+
+    r = _run(runner, "node", "rm", "--db", db_url, nid)
+    assert json.loads(r.output) == {"deleted": True}
+
+
+def test_edge_and_neighbors(runner, db_url):
+    r = _run(runner, "node", "add", "--db", db_url, "--type", "note")
+    a = json.loads(r.output)["id"]
+    r = _run(runner, "node", "add", "--db", db_url, "--type", "note")
+    b = json.loads(r.output)["id"]
+
+    r = _run(runner, "edge", "add", "--db", db_url,
+             "--source", a, "--target", b, "--type", "links_to")
+    eid = json.loads(r.output)["id"]
+
+    r = _run(runner, "neighbors", "--db", db_url, "--direction", "out", a)
+    nb = json.loads(r.output)
+    assert len(nb) == 1
+    assert nb[0]["node"]["id"] == b
+
+    r = _run(runner, "edge", "rm", "--db", db_url, eid)
+    assert json.loads(r.output) == {"deleted": True}
+
+
+def test_query(runner, db_url):
+    _run(runner, "node", "add", "--db", db_url, "--type", "thing", "--props", '{"year":2021}')
+    _run(runner, "node", "add", "--db", db_url, "--type", "thing", "--props", '{"year":2019}')
+
+    r = _run(runner, "query", "run", "--db", db_url,
+             "--inline", "type: thing\nwhere:\n  year: {ge: 2020}\n")
+    rows = json.loads(r.output)
+    assert len(rows) == 1
+    assert rows[0]["properties"]["year"] == 2021
+
+
+def test_get_404_exit_code(runner, db_url):
+    r = runner.invoke(cli, ["node", "get", "--db", db_url,
+                            "00000000-0000-0000-0000-000000000000"],
+                      catch_exceptions=False)
+    assert r.exit_code == 2
+
+
+def test_serve_help(runner):
+    r = runner.invoke(cli, ["serve", "--help"], catch_exceptions=False)
+    assert r.exit_code == 0
+    assert "--socket" in r.output
+    assert "--host" in r.output

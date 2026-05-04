@@ -1,10 +1,13 @@
 [project]
 name = "ansa-api"
 version = "0.0.1"
-description = "ANSA-KG HTTP API and daemon (Phase 1+)."
+description = "ANSA-KG HTTP API and daemon."
 requires-python = ">=3.12"
 dependencies = [
     "ansa-core",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
 ]
 
 [build-system]

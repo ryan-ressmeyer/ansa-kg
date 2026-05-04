@@ -1,8 +1,12 @@
 """The `ansa` CLI entry point.
 
 Verb-noun shape (`ansa <noun> <verb>`), JSON output by default, --pretty for
-humans. Plugins extend the CLI by registering their own subcommands via
-`ansa_register_cli_commands`.
+humans. The CLI talks to the `ansa-api` daemon over HTTP — by default a
+Unix socket; falls back to an in-process app when no socket is reachable.
+
+Plugins extend the CLI by registering subcommands via
+`ansa_register_cli_commands`. Plugin commands receive a `Client` from the
+Click context, not a `Graph`.
 """
 
 from __future__ import annotations
@@ -11,37 +15,22 @@ import json
 import os
 import sys
 from pathlib import Path
-from uuid import UUID
 
 import click
 import yaml
-from pydantic import BaseModel
 
-from ansa_core import Graph
+from ansa_cli.client import Client, ClientError, resolve_client
 
 DEFAULT_DB_URL = os.environ.get("ANSA_DB_URL", "sqlite:///graph.db")
 
 
 # ---- output helpers ----------------------------------------------------
 
-def _serialize(obj):
-    if isinstance(obj, BaseModel):
-        return obj.model_dump(mode="json")
-    if isinstance(obj, list):
-        return [_serialize(o) for o in obj]
-    if isinstance(obj, tuple):
-        return [_serialize(o) for o in obj]
-    if isinstance(obj, UUID):
-        return str(obj)
-    return obj
-
-
 def emit(obj, pretty: bool = False) -> None:
-    data = _serialize(obj)
     if pretty:
-        click.echo(json.dumps(data, indent=2, default=str))
+        click.echo(json.dumps(obj, indent=2, default=str))
     else:
-        click.echo(json.dumps(data, default=str))
+        click.echo(json.dumps(obj, default=str))
 
 
 def fail(msg: str, code: int = 1) -> None:
@@ -49,28 +38,59 @@ def fail(msg: str, code: int = 1) -> None:
     sys.exit(code)
 
 
+def _handle(call):
+    """Run `call` (a thunk) and surface ClientError as `fail`."""
+    try:
+        return call()
+    except ClientError as e:
+        fail(str(e.detail) if not isinstance(e.detail, dict) else json.dumps(e.detail),
+             code=2 if e.status == 404 else 1)
+
+
 # ---- common options ----------------------------------------------------
 
+socket_option = click.option(
+    "--socket", "socket_path",
+    default=None,
+    envvar="ANSA_SOCKET",
+    help="Path to the ansa daemon's Unix socket. Falls back to in-process if absent.",
+)
 db_option = click.option(
     "--db", "db_url",
     default=DEFAULT_DB_URL,
     show_default=True,
     envvar="ANSA_DB_URL",
-    help="Database URL (SQLAlchemy syntax).",
+    help="Database URL for in-process fallback (ignored when --socket is set).",
 )
 pretty_option = click.option("--pretty", is_flag=True, help="Pretty-print JSON output.")
-
-
-def _graph(db_url: str) -> Graph:
-    return Graph.open(db_url)
 
 
 # ---- top-level group ---------------------------------------------------
 
 @click.group(context_settings={"help_option_names": ["-h", "--help"]})
 @click.version_option()
-def cli():
+@click.pass_context
+def cli(ctx: click.Context):
     """ANSA-KG: a minimal, plugin-extensible knowledge-graph tool."""
+    ctx.ensure_object(dict)
+
+
+def _client_ctx(ctx: click.Context, socket_path: str | None, db_url: str) -> Client:
+    """Build a Client and register its cleanup on the Click context.
+
+    Plugin subcommands can call `get_client(ctx)` to obtain it.
+    """
+    cm = resolve_client(socket=socket_path, db_url=db_url)
+    client = ctx.with_resource(cm)
+    ctx.obj["client"] = client
+    return client
+
+
+def get_client(ctx: click.Context) -> Client:
+    """Used by plugin subcommands to fetch the active Client."""
+    if ctx.obj is None or "client" not in ctx.obj:
+        raise click.UsageError("no client on context — call from inside a CLI command")
+    return ctx.obj["client"]
 
 
 # ---- node group --------------------------------------------------------
@@ -81,82 +101,80 @@ def node():
 
 
 @node.command("add")
+@socket_option
 @db_option
 @pretty_option
 @click.option("--type", "ntype", required=True, help="Node type.")
 @click.option("--props", default="{}", help="Properties as JSON or YAML.")
 @click.option("--provenance", default="manual", show_default=True)
-def node_add(db_url, pretty, ntype, props, provenance):
+@click.pass_context
+def node_add(ctx, socket_path, db_url, pretty, ntype, props, provenance):
     """Create a node."""
     try:
         properties = yaml.safe_load(props) or {}
     except yaml.YAMLError as e:
         fail(f"invalid --props: {e}")
-    g = _graph(db_url)
-    try:
-        n = g.add_node(ntype, properties, provenance=provenance)
-    except Exception as e:
-        fail(str(e))
+    client = _client_ctx(ctx, socket_path, db_url)
+    n = _handle(lambda: client.add_node(type=ntype, properties=properties, provenance=provenance))
     emit(n, pretty)
 
 
 @node.command("get")
+@socket_option
 @db_option
 @pretty_option
 @click.argument("node_id")
-def node_get(db_url, pretty, node_id):
+@click.pass_context
+def node_get(ctx, socket_path, db_url, pretty, node_id):
     """Fetch a node by id."""
-    g = _graph(db_url)
-    n = g.get_node(UUID(node_id))
-    if n is None:
-        fail(f"node {node_id} not found", code=2)
+    client = _client_ctx(ctx, socket_path, db_url)
+    n = _handle(lambda: client.get_node(node_id))
     emit(n, pretty)
 
 
 @node.command("list")
+@socket_option
 @db_option
 @pretty_option
 @click.option("--type", "ntype", default=None, help="Filter by type.")
 @click.option("--limit", default=None, type=int)
-def node_list(db_url, pretty, ntype, limit):
+@click.pass_context
+def node_list(ctx, socket_path, db_url, pretty, ntype, limit):
     """List nodes."""
-    g = _graph(db_url)
-    emit(g.list_nodes(type=ntype, limit=limit), pretty)
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.list_nodes(type=ntype, limit=limit))
+    emit(out, pretty)
 
 
 @node.command("update")
+@socket_option
 @db_option
 @pretty_option
 @click.argument("node_id")
 @click.option("--props", required=True, help="Replacement properties (JSON/YAML).")
 @click.option("--provenance", default=None)
-def node_update(db_url, pretty, node_id, props, provenance):
+@click.pass_context
+def node_update(ctx, socket_path, db_url, pretty, node_id, props, provenance):
     """Replace a node's properties."""
-    g = _graph(db_url)
-    n = g.get_node(UUID(node_id))
-    if n is None:
-        fail(f"node {node_id} not found", code=2)
     try:
-        n.properties = yaml.safe_load(props) or {}
+        properties = yaml.safe_load(props) or {}
     except yaml.YAMLError as e:
         fail(f"invalid --props: {e}")
-    if provenance is not None:
-        n.provenance = provenance
-    try:
-        n = g.update_node(n)
-    except Exception as e:
-        fail(str(e))
+    client = _client_ctx(ctx, socket_path, db_url)
+    n = _handle(lambda: client.update_node(node_id, properties=properties, provenance=provenance))
     emit(n, pretty)
 
 
 @node.command("rm")
+@socket_option
 @db_option
 @click.argument("node_id")
-def node_rm(db_url, node_id):
+@click.pass_context
+def node_rm(ctx, socket_path, db_url, node_id):
     """Delete a node."""
-    g = _graph(db_url)
-    ok = g.delete_node(UUID(node_id))
-    emit({"deleted": ok})
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.delete_node(node_id))
+    emit(out)
 
 
 # ---- edge group --------------------------------------------------------
@@ -167,6 +185,7 @@ def edge():
 
 
 @edge.command("add")
+@socket_option
 @db_option
 @pretty_option
 @click.option("--source", required=True)
@@ -174,49 +193,48 @@ def edge():
 @click.option("--type", "etype", required=True)
 @click.option("--props", default="{}")
 @click.option("--provenance", default="manual", show_default=True)
-def edge_add(db_url, pretty, source, target, etype, props, provenance):
+@click.pass_context
+def edge_add(ctx, socket_path, db_url, pretty, source, target, etype, props, provenance):
     """Create an edge."""
     try:
         properties = yaml.safe_load(props) or {}
     except yaml.YAMLError as e:
         fail(f"invalid --props: {e}")
-    g = _graph(db_url)
-    try:
-        e = g.add_edge(UUID(source), UUID(target), etype, properties, provenance=provenance)
-    except Exception as ex:
-        fail(str(ex))
+    client = _client_ctx(ctx, socket_path, db_url)
+    e = _handle(lambda: client.add_edge(
+        source=source, target=target, type=etype, properties=properties, provenance=provenance,
+    ))
     emit(e, pretty)
 
 
 @edge.command("list")
+@socket_option
 @db_option
 @pretty_option
 @click.option("--source", default=None)
 @click.option("--target", default=None)
 @click.option("--type", "etype", default=None)
 @click.option("--limit", default=None, type=int)
-def edge_list(db_url, pretty, source, target, etype, limit):
+@click.pass_context
+def edge_list(ctx, socket_path, db_url, pretty, source, target, etype, limit):
     """List edges."""
-    g = _graph(db_url)
-    emit(
-        g.list_edges(
-            source=UUID(source) if source else None,
-            target=UUID(target) if target else None,
-            type=etype,
-            limit=limit,
-        ),
-        pretty,
-    )
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.list_edges(
+        source=source, target=target, type=etype, limit=limit,
+    ))
+    emit(out, pretty)
 
 
 @edge.command("rm")
+@socket_option
 @db_option
 @click.argument("edge_id")
-def edge_rm(db_url, edge_id):
+@click.pass_context
+def edge_rm(ctx, socket_path, db_url, edge_id):
     """Delete an edge."""
-    g = _graph(db_url)
-    ok = g.delete_edge(UUID(edge_id))
-    emit({"deleted": ok})
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.delete_edge(edge_id))
+    emit(out)
 
 
 # ---- query group -------------------------------------------------------
@@ -227,11 +245,13 @@ def query():
 
 
 @query.command("run")
+@socket_option
 @db_option
 @pretty_option
 @click.option("--inline", "inline_yaml", default=None, help="Inline YAML query spec.")
 @click.option("--file", "file_path", default=None, help="Path to YAML query file.")
-def query_run(db_url, pretty, inline_yaml, file_path):
+@click.pass_context
+def query_run(ctx, socket_path, db_url, pretty, inline_yaml, file_path):
     """Execute a query spec."""
     if not inline_yaml and not file_path:
         fail("--inline or --file required")
@@ -243,26 +263,25 @@ def query_run(db_url, pretty, inline_yaml, file_path):
         spec = yaml.safe_load(inline_yaml)
     if not isinstance(spec, dict):
         fail("query spec must be a YAML mapping")
-    g = _graph(db_url)
-    try:
-        emit(g.query(spec), pretty)
-    except Exception as e:
-        fail(str(e))
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.query(spec))
+    emit(out, pretty)
 
 
 # ---- neighbors ---------------------------------------------------------
 
 @cli.command("neighbors")
+@socket_option
 @db_option
 @pretty_option
 @click.argument("node_id")
 @click.option("--edge", "edge_type", default=None)
 @click.option("--direction", default="both", type=click.Choice(["out", "in", "both"]))
-def neighbors(db_url, pretty, node_id, edge_type, direction):
+@click.pass_context
+def neighbors(ctx, socket_path, db_url, pretty, node_id, edge_type, direction):
     """List neighbors of a node (one hop)."""
-    g = _graph(db_url)
-    pairs = g.neighbors(UUID(node_id), edge_type=edge_type, direction=direction)
-    out = [{"edge": _serialize(e), "node": _serialize(n)} for e, n in pairs]
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.neighbors(node_id, edge_type=edge_type, direction=direction))
     emit(out, pretty)
 
 
@@ -274,45 +293,28 @@ def type_():
 
 
 @type_.command("list")
+@socket_option
 @db_option
 @pretty_option
-def type_list(db_url, pretty):
+@click.pass_context
+def type_list(ctx, socket_path, db_url, pretty):
     """List all registered node and edge types."""
-    g = _graph(db_url)
-    out = {
-        "nodes": [t.name for t in g.types.node_types()],
-        "edges": [t.name for t in g.types.edge_types()],
-    }
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.list_types())
     emit(out, pretty)
 
 
 @type_.command("show")
+@socket_option
 @db_option
 @pretty_option
 @click.argument("name")
 @click.option("--kind", default="node", type=click.Choice(["node", "edge"]))
-def type_show(db_url, pretty, name, kind):
+@click.pass_context
+def type_show(ctx, socket_path, db_url, pretty, name, kind):
     """Show a type definition."""
-    g = _graph(db_url)
-    td = g.types.get_node_type(name) if kind == "node" else g.types.get_edge_type(name)
-    if td is None:
-        fail(f"{kind} type {name!r} not registered", code=2)
-    out = {
-        "name": td.name,
-        "kind": td.kind,
-        "extends": td.extends,
-        "fields": {
-            f.name: {
-                "type": f.type_spec,
-                "required": f.required,
-                "unique": f.unique,
-                "managed_by": f.managed_by,
-            }
-            for f in td.fields.values()
-        },
-        "valid_source_types": td.valid_source_types,
-        "valid_target_types": td.valid_target_types,
-    }
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.show_type(name, kind=kind))
     emit(out, pretty)
 
 
@@ -324,18 +326,38 @@ def plugin():
 
 
 @plugin.command("list")
+@socket_option
 @db_option
 @pretty_option
-def plugin_list(db_url, pretty):
+@click.pass_context
+def plugin_list(ctx, socket_path, db_url, pretty):
     """List installed plugins."""
-    g = _graph(db_url)
-    emit([rec.info for rec in g.plugins.records], pretty)
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.list_plugins())
+    emit(out, pretty)
+
+
+# ---- ansa serve --------------------------------------------------------
+
+@cli.command("serve")
+@click.option("--socket", "socket_path", default=None,
+              help="Bind to this Unix socket. Default: $XDG_RUNTIME_DIR/ansa/ansa.sock.")
+@click.option("--host", default=None,
+              help="Bind to this TCP host. Omit to skip TCP binding.")
+@click.option("--port", default=7327, type=int, show_default=True)
+@click.option("--db", "db_url", default=DEFAULT_DB_URL, envvar="ANSA_DB_URL", show_default=True)
+@click.option("--log-level", default="info", show_default=True)
+def serve(socket_path, host, port, db_url, log_level):
+    """Run the ansa-api daemon."""
+    from ansa_api.server import run
+
+    run(db_url=db_url, socket=socket_path, host=host, port=port, log_level=log_level)
 
 
 # ---- plugin-registered commands ---------------------------------------
 # Plugins extend the CLI. We do this once at module-import time so that
-# `ansa --help` reflects everything available. Plugins discover their own
-# Graph instance via env var or --db, same as built-ins.
+# `ansa --help` reflects everything available. Plugin commands fetch the
+# Client from the Click context.
 
 def _install_plugin_commands() -> None:
     from ansa_core.plugins import PluginHost

@@ -10,10 +10,13 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+from pathlib import Path
+
 from ansa_core.models import Edge, Node
 from ansa_core.plugins import PluginHost
 from ansa_core.query import compile_query
 from ansa_core.repository import Repository, SQLiteRepository
+from ansa_core.storage import StorageRoots, default_base_path
 from ansa_core.types import TypeRegistry, ValidationResult
 
 
@@ -34,10 +37,13 @@ class Graph:
         *,
         types: TypeRegistry | None = None,
         plugins: PluginHost | None = None,
+        storage_root: str | Path | None = None,
     ):
         self.repo = repository
         self.types = types or TypeRegistry()
         self.plugins = plugins or PluginHost()
+        base = Path(storage_root) if storage_root else default_base_path()
+        self.storage = StorageRoots(base_path=base, host=self.plugins)
 
     @classmethod
     def open(
@@ -45,12 +51,13 @@ class Graph:
         url: str = "sqlite:///graph.db",
         *,
         discover_plugins: bool = True,
+        storage_root: str | Path | None = None,
     ) -> "Graph":
         """Default constructor: SQLite repo + plugin discovery + schema registration."""
         repo = SQLiteRepository(url)
         types = TypeRegistry()
         plugins = PluginHost()
-        g = cls(repo, types=types, plugins=plugins)
+        g = cls(repo, types=types, plugins=plugins, storage_root=storage_root)
         if discover_plugins:
             plugins.discover()
             plugins.call_register_schemas(types)

@@ -12,7 +12,7 @@ Planning phase. No code yet. Design is in [`PLANNING.md`](./PLANNING.md).
 
 A general-purpose knowledge-graph tool with a tiny core (typed nodes, edges, queries) and an explicit plugin contract (schemas, importers, storage policies, enrichers, UI extensions, CLI commands). Research papers will be the first reference plugin, but the tool is not paper-specific.
 
-The intended host is Rust; plugins are WASM modules loaded via Extism, so plugin authors can use any language that targets WASM. Default storage is SQLite. The CLI (`ansa`) is the canonical surface for both humans and agents — no MCP, no special protocol.
+The host is Python; plugins are pip-installable Python packages discovered via [Pluggy](https://pluggy.readthedocs.io/) (the same plugin system used by pytest and Datasette). Default storage is SQLite, accessed through SQLAlchemy Core so Postgres/DuckDB are swappable later. The CLI (`ansa`) is the canonical surface for both humans and agents — no MCP, no special protocol.
 
 See [`PLANNING.md`](./PLANNING.md) for the full design.
 

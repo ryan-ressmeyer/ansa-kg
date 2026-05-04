@@ -1,0 +1,301 @@
+"""CLI ↔ daemon HTTP client.
+
+Single transport surface (HTTP), with two flavors:
+
+- `Client.over_uds(path)` — talk to a running daemon over a Unix socket.
+- `Client.in_process(graph)` — mount the FastAPI app via `httpx.ASGITransport`.
+  No socket; same wire shape; used for tests and as a fallback when no
+  daemon is reachable.
+
+Resolution order (used by `resolve_client`):
+  1. explicit `--socket PATH` flag
+  2. `ANSA_SOCKET` env var
+  3. `XDG_RUNTIME_DIR/ansa/ansa.sock` if it exists
+  4. fall back to in-process: `Graph.open(db_url)` + ASGITransport
+
+The fallback intentionally mirrors what tests do: zero protocol divergence,
+one path through the API layer for both modes.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Iterator
+from uuid import UUID
+
+import httpx
+
+from ansa_api import create_app
+from ansa_core import Graph
+
+
+class ClientError(RuntimeError):
+    """Raised when the daemon returns an error response."""
+
+    def __init__(self, status: int, detail: Any):
+        super().__init__(f"HTTP {status}: {detail}")
+        self.status = status
+        self.detail = detail
+
+
+class _SyncBackend:
+    """Common sync request shape implemented by both transports."""
+
+    def request(self, method: str, path: str, **kwargs) -> httpx.Response:
+        raise NotImplementedError
+
+    def close(self) -> None:
+        raise NotImplementedError
+
+
+class _UdsBackend(_SyncBackend):
+    def __init__(self, path: str):
+        transport = httpx.HTTPTransport(uds=path)
+        self._http = httpx.Client(transport=transport, base_url="http://ansa")
+
+    def request(self, method, path, **kwargs):
+        return self._http.request(method, path, **kwargs)
+
+    def close(self):
+        self._http.close()
+
+
+class _AsgiBackend(_SyncBackend):
+    """In-process backend: async httpx.AsyncClient on a private event loop.
+
+    `ASGITransport` is async-only, so we keep one persistent event loop and
+    run each request via `loop.run_until_complete`. The Graph singleton is
+    set on the app directly, bypassing lifespan.
+    """
+
+    def __init__(self, graph: Graph):
+        app = create_app(graph=graph)
+        app.state.graph = graph  # bypass lifespan; we own this app
+        self._loop = asyncio.new_event_loop()
+        transport = httpx.ASGITransport(app=app)
+        self._http = httpx.AsyncClient(transport=transport, base_url="http://ansa")
+
+    def request(self, method, path, **kwargs):
+        return self._loop.run_until_complete(
+            self._http.request(method, path, **kwargs)
+        )
+
+    def close(self):
+        self._loop.run_until_complete(self._http.aclose())
+        self._loop.close()
+
+
+class Client:
+    """One method per endpoint; sync surface; transport-agnostic."""
+
+    def __init__(self, backend: _SyncBackend):
+        self._backend = backend
+
+    @classmethod
+    def over_uds(cls, path: str) -> "Client":
+        return cls(_UdsBackend(path))
+
+    @classmethod
+    def in_process(cls, graph: Graph) -> "Client":
+        return cls(_AsgiBackend(graph))
+
+    def close(self) -> None:
+        self._backend.close()
+
+    def __enter__(self) -> "Client":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+    # ---- helpers -------------------------------------------------------
+
+    def _request(self, method: str, path: str, **kwargs) -> Any:
+        r = self._backend.request(method, path, **kwargs)
+        if r.status_code >= 400:
+            try:
+                detail = r.json().get("detail", r.text)
+            except Exception:
+                detail = r.text
+            raise ClientError(r.status_code, detail)
+        if r.status_code == 204 or not r.content:
+            return None
+        return r.json()
+
+    # ---- nodes ---------------------------------------------------------
+
+    def list_nodes(self, *, type: str | None = None, limit: int | None = None) -> list[dict]:
+        params: dict = {}
+        if type is not None:
+            params["type"] = type
+        if limit is not None:
+            params["limit"] = limit
+        return self._request("GET", "/nodes", params=params)
+
+    def add_node(self, *, type: str, properties: dict, provenance: str = "manual") -> dict:
+        return self._request(
+            "POST", "/nodes",
+            json={"type": type, "properties": properties, "provenance": provenance},
+        )
+
+    def get_node(self, node_id: UUID | str) -> dict:
+        return self._request("GET", f"/nodes/{node_id}")
+
+    def update_node(
+        self, node_id: UUID | str, *, properties: dict, provenance: str | None = None,
+    ) -> dict:
+        body: dict = {"properties": properties}
+        if provenance is not None:
+            body["provenance"] = provenance
+        return self._request("PATCH", f"/nodes/{node_id}", json=body)
+
+    def delete_node(self, node_id: UUID | str) -> dict:
+        return self._request("DELETE", f"/nodes/{node_id}")
+
+    def neighbors(
+        self,
+        node_id: UUID | str,
+        *,
+        edge_type: str | None = None,
+        direction: str = "both",
+    ) -> list[dict]:
+        params: dict = {"direction": direction}
+        if edge_type is not None:
+            params["edge"] = edge_type
+        return self._request("GET", f"/nodes/{node_id}/neighbors", params=params)
+
+    # ---- edges ---------------------------------------------------------
+
+    def list_edges(
+        self,
+        *,
+        source: UUID | str | None = None,
+        target: UUID | str | None = None,
+        type: str | None = None,
+        limit: int | None = None,
+    ) -> list[dict]:
+        params: dict = {}
+        if source is not None:
+            params["source"] = str(source)
+        if target is not None:
+            params["target"] = str(target)
+        if type is not None:
+            params["type"] = type
+        if limit is not None:
+            params["limit"] = limit
+        return self._request("GET", "/edges", params=params)
+
+    def add_edge(
+        self,
+        *,
+        source: UUID | str,
+        target: UUID | str,
+        type: str,
+        properties: dict | None = None,
+        provenance: str = "manual",
+    ) -> dict:
+        return self._request(
+            "POST", "/edges",
+            json={
+                "source": str(source),
+                "target": str(target),
+                "type": type,
+                "properties": properties or {},
+                "provenance": provenance,
+            },
+        )
+
+    def delete_edge(self, edge_id: UUID | str) -> dict:
+        return self._request("DELETE", f"/edges/{edge_id}")
+
+    # ---- query / types / plugins --------------------------------------
+
+    def query(self, spec: dict) -> list[dict]:
+        return self._request("POST", "/query", json=spec)
+
+    def list_types(self) -> dict:
+        return self._request("GET", "/types")
+
+    def show_type(self, name: str, *, kind: str = "node") -> dict:
+        return self._request("GET", f"/types/{name}", params={"kind": kind})
+
+    def list_plugins(self) -> list[dict]:
+        return self._request("GET", "/plugins")
+
+    # ---- storage -------------------------------------------------------
+
+    def put_file(
+        self,
+        plugin: str,
+        root: str,
+        path: str,
+        data: bytes,
+        *,
+        content_type: str | None = None,
+    ) -> dict:
+        headers = {"Content-Type": content_type} if content_type else {}
+        return self._request(
+            "PUT", f"/storage/{plugin}/{root}/{path}", content=data, headers=headers,
+        )
+
+    def get_file(self, plugin: str, root: str, path: str) -> bytes:
+        r = self._backend.request("GET", f"/storage/{plugin}/{root}/{path}")
+        if r.status_code >= 400:
+            try:
+                detail = r.json().get("detail", r.text)
+            except Exception:
+                detail = r.text
+            raise ClientError(r.status_code, detail)
+        return r.content
+
+    def head_file(self, plugin: str, root: str, path: str) -> dict | None:
+        r = self._backend.request("HEAD", f"/storage/{plugin}/{root}/{path}")
+        if r.status_code == 404:
+            return None
+        if r.status_code >= 400:
+            raise ClientError(r.status_code, r.text)
+        return {
+            "size": int(r.headers.get("content-length", 0)),
+            "content_type": r.headers.get("content-type", "application/octet-stream"),
+        }
+
+
+def _xdg_socket_path() -> Path:
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    return Path(runtime) / "ansa" / "ansa.sock"
+
+
+@contextmanager
+def resolve_client(
+    *,
+    socket: str | None,
+    db_url: str,
+) -> Iterator[Client]:
+    """Pick a transport per the resolution order and yield a Client.
+
+    The Client is closed on exit. If no socket is reachable, fall back to an
+    in-process Graph opened against `db_url`.
+    """
+    chosen = socket or os.environ.get("ANSA_SOCKET")
+    if chosen is None:
+        candidate = _xdg_socket_path()
+        if candidate.exists():
+            chosen = str(candidate)
+
+    if chosen is not None:
+        client = Client.over_uds(chosen)
+        try:
+            yield client
+        finally:
+            client.close()
+        return
+
+    graph = Graph.open(db_url)
+    client = Client.in_process(graph)
+    try:
+        yield client
+    finally:
+        client.close()

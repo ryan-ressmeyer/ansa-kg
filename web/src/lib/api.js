@@ -1,0 +1,45 @@
+// Tiny API wrapper — same base URL as the page (ansa-api serves the SPA),
+// no auth, no streaming.
+
+async function request(method, path, body) {
+  const r = await fetch(path, {
+    method,
+    headers: body ? { 'content-type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!r.ok) {
+    const txt = await r.text();
+    throw new Error(`${r.status}: ${txt}`);
+  }
+  if (r.status === 204) return null;
+  return r.json();
+}
+
+export const api = {
+  listNodes: (params = {}) => {
+    const q = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v != null && v !== '')
+    );
+    const qs = q.toString();
+    return request('GET', '/nodes' + (qs ? '?' + qs : ''));
+  },
+  getNode: (id) => request('GET', `/nodes/${id}`),
+  neighbors: (id) => request('GET', `/nodes/${id}/neighbors?direction=both`),
+  listEdges: (params = {}) => {
+    const q = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v != null && v !== '')
+    );
+    const qs = q.toString();
+    return request('GET', '/edges' + (qs ? '?' + qs : ''));
+  },
+  listTypes: () => request('GET', '/types'),
+  query: (spec) => request('POST', '/query', spec),
+  listViews: async () => {
+    // Saved views aren't a real schema yet — Phase 1 ships a stub.
+    try {
+      return await request('GET', '/views');
+    } catch {
+      return [];
+    }
+  },
+};

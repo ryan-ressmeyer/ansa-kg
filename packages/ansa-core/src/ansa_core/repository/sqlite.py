@@ -6,6 +6,7 @@ from uuid import UUID
 
 from sqlalchemy import Engine, and_, create_engine, delete, event, select, update
 from sqlalchemy.engine import Row
+from sqlalchemy.pool import StaticPool
 
 from ansa_core.models import Edge, Node
 from ansa_core.repository.schema import edges, metadata, nodes
@@ -43,7 +44,14 @@ class SQLiteRepository:
     """Default repository: SQLite via SQLAlchemy Core."""
 
     def __init__(self, url: str = "sqlite:///graph.db", *, echo: bool = False):
-        self.engine: Engine = create_engine(url, echo=echo, future=True)
+        # In-memory SQLite is per-connection; use StaticPool so all threads
+        # (e.g. FastAPI's sync-handler thread pool) share one connection and
+        # see the same DB. File-backed URLs use the default pool.
+        kwargs: dict = {"echo": echo, "future": True}
+        if url == "sqlite:///:memory:" or url == "sqlite://":
+            kwargs["poolclass"] = StaticPool
+            kwargs["connect_args"] = {"check_same_thread": False}
+        self.engine: Engine = create_engine(url, **kwargs)
         # SQLite needs PRAGMA foreign_keys ON per connection.
         if url.startswith("sqlite"):
             @event.listens_for(self.engine, "connect")

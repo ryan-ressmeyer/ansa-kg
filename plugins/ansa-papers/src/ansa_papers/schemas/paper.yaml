@@ -8,10 +8,12 @@ fields:
   abstract: { type: string,  required: false }
   citekey:  { type: string,  required: false, unique: true }
   journal:  { type: string,  required: false }
+  pdf:      { type: file_ref, required: false, managed_by: papers }
 provenance_default: "manual"
 completeness:
   weight:
-    title: 0.3
-    year: 0.15
-    doi: 0.25
-    abstract: 0.3
+    title: 0.2
+    year: 0.1
+    doi: 0.2
+    abstract: 0.2
+    pdf: 0.3

@@ -1,0 +1,67 @@
+"""Request and response models for the HTTP API.
+
+These are the wire shapes. The core `Node` and `Edge` Pydantic models from
+`ansa_core.models` already serialize correctly; we use them directly for
+responses. Requests use small dedicated models so clients don't have to send
+ids/timestamps the server is going to overwrite anyway.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class NodeCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: str
+    properties: dict[str, Any] = Field(default_factory=dict)
+    provenance: str = "manual"
+
+
+class NodeUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    properties: dict[str, Any]
+    provenance: str | None = None
+
+
+class EdgeCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source: UUID
+    target: UUID
+    type: str
+    properties: dict[str, Any] = Field(default_factory=dict)
+    provenance: str = "manual"
+
+
+class DeleteResult(BaseModel):
+    deleted: bool
+
+
+class TypeListResponse(BaseModel):
+    nodes: list[str]
+    edges: list[str]
+
+
+class TypeShowResponse(BaseModel):
+    name: str
+    kind: str
+    extends: str | None = None
+    fields: dict[str, dict[str, Any]]
+    valid_source_types: list[str] | None = None
+    valid_target_types: list[str] | None = None
+
+
+class PluginRecord(BaseModel):
+    name: str
+    version: str | None = None
+    description: str | None = None
+
+    model_config = ConfigDict(extra="allow")
+
+
+class NeighborItem(BaseModel):
+    edge: dict
+    node: dict

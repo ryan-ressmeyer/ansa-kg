@@ -54,7 +54,7 @@ In rough priority order. When in doubt, the higher principle wins.
 │       └──────────┬─────────┴────────────────────┘           │
 │                  │                                          │
 │  ┌───────────────▼──────────────────────────────────────┐   │
-│  │  Core service (Rust)                                 │   │
+│  │  Core service (Python)                               │   │
 │  │  ┌──────────────┐  ┌──────────────────────────────┐  │   │
 │  │  │  Graph API   │  │  Plugin registry             │  │   │
 │  │  │  CRUD/query  │◄─┤  (schemas, importers,        │  │   │
@@ -134,13 +134,22 @@ Edge types follow the same pattern, plus optional `valid_source_types` / `valid_
 
 ### Plugin contract
 
-A plugin is a **WASM module** (compiled from any language that targets WASM — Rust, Go, Zig, AssemblyScript, …) plus a manifest. The host loads plugins via [Extism](https://extism.org/), so the plugin author picks the language; the host doesn't care.
+A plugin is a **Python package** that registers itself via the `ansa.plugins` entry-point group and implements one or more Pluggy hookspecs. Plugins are pip-installable; the host discovers them through standard Python package metadata. This is the same pattern Datasette and pytest use, and it means a plugin author writes ordinary Python with full access to the scientific stack (PyMuPDF, sentence-transformers, anystyle, LLM SDKs).
+
+```toml
+# pyproject.toml (papers plugin)
+[project]
+name = "ansa-papers"
+version = "0.1.0"
+
+[project.entry-points."ansa.plugins"]
+papers = "ansa_papers.plugin"
+```
 
 ```yaml
-# plugin.yaml
+# ansa_papers/plugin.yaml — declarative manifest packaged with the wheel
 name: papers
 version: 0.1.0
-wasm: papers.wasm
 provides:
   schemas: [types/paper.yaml, types/author.yaml, edges/cites.yaml, ...]
   importers: [doi, arxiv, bibtex, pdf-drop]
@@ -161,7 +170,7 @@ The six extension points:
 | **UI extensions**    | Frontend renderers and filters       | Paper detail page with embedded PDF viewer           |
 | **CLI commands**     | Register subcommands under `ansa`      | `ansa paper import --doi 10.1038/...` → paper + edges  |
 
-Plugins are sandboxed by **WASM and by capability**: they get a typed handle to the graph API and their declared storage roots, nothing else. A plugin cannot reach into another plugin's storage root, override another plugin's schema, or touch the host filesystem outside its declared roots. Heavy work that doesn't fit in WASM (OCR via `ocrmypdf`, embeddings via Ollama, Python ML libs) is invoked by the host as an external command at the plugin's request — keeps the sandbox honest.
+Plugins receive a typed `GraphAPI` handle and a file-API scoped to their declared storage roots. **This is convention-enforced, not sandboxed** — plugins run in the host process, so a malicious plugin can do anything Python can do. The mitigations are: (a) `pip install` is a deliberate user act with the same trust posture as any other Python dependency, (b) the `GraphAPI` handle and storage-root file API are the *intended* surface and what the docs describe, (c) the storage-root file API rejects writes outside declared roots. We gave up WASM sandboxing in exchange for ecosystem fit; this is the explicit tradeoff. Heavy work like OCR (`ocrmypdf`) and embeddings (Ollama) still runs as external subprocesses where it makes sense — that's a performance and isolation choice now, not a sandbox necessity.
 
 ### Querying and subgraphs
 
@@ -234,7 +243,7 @@ The HTTP API is a parallel skin over the same operations for the web UI and remo
 
 ### Where this lives on kamaji
 
-A new NixOS module (`modules/research-graph.nix`) with two systemd units: `research-graph` (the Rust binary serving HTTP API + static web assets) and `research-graph-web` only if the SPA is split out (likely embedded in the binary via `rust-embed`, so one unit is enough). Tailnet-only, same pattern as Paperless. The CLI (`ansa`) is on `$PATH` for SSH users, talking to the same daemon over a Unix socket. The graph DB lives at `/tank/research-graph/graph.db`; plugin storage roots live under `/tank/research-graph/storage/<plugin-name>/`. Backed up by the existing `restic` job by adding the directory to its source list.
+A new NixOS module (`modules/ansa.nix`) with one systemd unit running the FastAPI app from a uv-built venv (`uv sync --frozen` at build time, then `uvicorn ansa_api:app --uds /run/ansa/ansa.sock` and a tailnet-bound TCP port). Tailnet-only, same pattern as Paperless. The CLI (`ansa`) is on `$PATH` for SSH users from the same venv, talking to the daemon over the Unix socket. The graph DB lives at `/tank/ansa/graph.db`; plugin storage roots live under `/tank/ansa/storage/<plugin-name>/`. Backed up by the existing `restic` job by adding the directory to its source list.
 
 ## 4. Implementation specifics
 
@@ -242,64 +251,68 @@ A new NixOS module (`modules/research-graph.nix`) with two systemd units: `resea
 
 | Layer | Choice | Why |
 |---|---|---|
-| Language (host) | **Rust** (stable, 2024 edition) | Static binary, long-lived service ergonomics, strong type system for graph/schema code, excellent SQLite + WASM tooling |
-| Web framework | `axum` + `tokio` | De-facto Rust async stack; tower middleware ecosystem |
-| CLI framework | `clap` (derive) | Subcommand registration, autogenerated help, JSON output via custom formatter |
-| DB (default) | SQLite via `rusqlite` (or `sqlx` for async) | Single-file, easy backup, plenty fast at 10k–1M nodes; FTS5 for full-text search |
-| DB abstraction | `Repository` trait | Postgres/DuckDB pluggable later; no ORM lock-in |
-| Schema validation | YAML type defs → `serde_json::Value` schemas + custom validator | YAML is the source of truth; Rust types for the universal core, dynamic for type-defined fields |
-| Plugin runtime | **WASM via [Extism](https://extism.org/)** | Language-agnostic plugins, sandboxed by default, capability-scoped host functions |
-| Plugin language (recommended) | Rust → WASM with the Extism PDK | Best DX for first-party plugins; other languages welcome |
-| Embeddings | local Ollama (`nomic-embed-text` or similar) invoked as external command | No API spend; plugin can swap |
-| LLM extraction | Anthropic API (Claude) invoked from importer/enricher plugins | Bursty, benefits from strong model; user-configurable |
-| Frontend | SvelteKit (compiled, embedded into the binary via `rust-embed`) | Lightweight, fast, single-binary deploy |
+| Language (host) | **Python 3.12+** | Matches the scientific/LLM ecosystem plugin authors live in; avoids shimming PDF/ML libs across a sandbox boundary; `uv` makes deployment tractable |
+| Web framework | `FastAPI` + `uvicorn` | Async, OpenAPI for free, ergonomic dependency injection, batteries included |
+| CLI framework | `Click` (Typer optional sugar) | Subcommand registration via entry points lets plugins extend `ansa` cleanly; JSON output via custom formatter |
+| DB (default) | SQLite via `sqlite3` stdlib, accessed through SQLAlchemy Core | Single-file, easy backup, FTS5 for full-text search, plenty fast at 10k–1M nodes |
+| DB abstraction | **SQLAlchemy Core** (not ORM) | Postgres/DuckDB pluggable later via dialect swap; expression language gives a query builder without ORM lock-in |
+| Schema validation | YAML type defs → dynamically-built Pydantic models | Pydantic v2 for the universal core, dynamic models for type-defined fields |
+| Plugin runtime | **Pluggy** (entry-point discovery + hookspec/hookimpl) | The Datasette/pytest pattern — proven, well-documented, near-zero conceptual overhead for plugin authors |
+| Plugin language | Python | Plugins are pip-installable packages; SDK ships hookspecs + helpers + test fixtures |
+| Embeddings | local Ollama via HTTP, or `sentence-transformers` directly when GPU is available | Plugin choice; no API spend by default |
+| LLM extraction | Anthropic SDK invoked from importer/enricher plugins | Bursty, benefits from strong model; user-configurable |
+| Frontend | SvelteKit, built to static assets, served by FastAPI `StaticFiles` | Lightweight, fast |
 | Graph viz | cytoscape.js | Mature, performant at the right scale |
 | IPC (CLI ↔ daemon) | Unix socket, same HTTP/JSON contract as the API | One protocol to implement and document |
-| Packaging | `cargo` workspace + a NixOS flake module | Matches existing kamaji pattern; `nix build` produces a static binary |
+| Packaging | **`uv` workspace** (multiple packages in one repo) + NixOS flake module | Matches existing kamaji pattern; `uv sync` for dev, `uv build` for wheels, NixOS module wraps a uv-built venv |
 
 ### Repository layout (the project itself, not user data)
 
 ```
-research-graph/                       # cargo workspace
-├── Cargo.toml
-├── crates/
-│   ├── ansa-core/                      # graph + types + repository + query DSL
-│   │   ├── src/
-│   │   │   ├── models.rs
-│   │   │   ├── repository/
-│   │   │   │   ├── mod.rs            # Repository trait
-│   │   │   │   └── sqlite.rs
-│   │   │   ├── types.rs              # YAML type defs → validators
-│   │   │   ├── query.rs              # query DSL → SQL
-│   │   │   └── plugins.rs            # Extism host, capability-scoped host fns
-│   │   └── Cargo.toml
-│   ├── ansa-api/                       # axum HTTP server (also hosts SPA assets)
-│   ├── ansa-cli/                       # `ansa` binary; talks to daemon over Unix socket
-│   └── ansa-plugin-sdk/                # Rust crate plugin authors depend on
-├── plugins/                          # first-party plugins, each its own WASM build
-│   ├── papers/
-│   │   ├── plugin.yaml
-│   │   ├── schemas/                  # type defs (YAML)
-│   │   ├── src/
-│   │   │   ├── lib.rs                # Extism PDK entry points
-│   │   │   ├── importers.rs          # doi, arxiv, bibtex, pdf-drop
-│   │   │   ├── enrichers.rs          # crossref, ocr (shells out), embed (shells out)
-│   │   │   └── cli.rs                # `ansa paper ...` subcommand handlers
-│   │   ├── ui/                       # Svelte components compiled into web bundle
-│   │   └── Cargo.toml
-│   ├── obsidian/                     # bidirectional Obsidian sync (later)
-│   └── paperless/                    # importer for an existing Paperless instance (later)
-├── web/                              # SvelteKit SPA, built and embedded via rust-embed
+ansa-kg/                              # uv workspace
+├── pyproject.toml                    # workspace root (defines members, shared deps)
+├── uv.lock
+├── packages/
+│   ├── ansa-core/                    # graph + types + repository + query DSL + plugin host
+│   │   ├── pyproject.toml
+│   │   └── src/ansa_core/
+│   │       ├── models.py             # Pydantic models for nodes/edges
+│   │       ├── repository/
+│   │       │   ├── __init__.py       # Repository protocol
+│   │       │   └── sqlite.py         # SQLAlchemy Core implementation
+│   │       ├── types.py              # YAML type defs → dynamic Pydantic validators
+│   │       ├── query.py              # query DSL → SQLAlchemy expressions
+│   │       └── plugins.py            # Pluggy host: discovery, hookspecs, capability handles
+│   ├── ansa-api/                     # FastAPI app (also serves SPA static assets)
+│   │   └── src/ansa_api/
+│   ├── ansa-cli/                     # `ansa` Click app; talks to daemon over Unix socket
+│   │   └── src/ansa_cli/
+│   └── ansa-plugin-sdk/              # hookspecs, helper classes, pytest fixtures for plugin authors
+│       └── src/ansa_plugin_sdk/
+├── plugins/                          # first-party plugins, each its own pip-installable package
+│   ├── ansa-papers/
+│   │   ├── pyproject.toml            # entry-point: ansa.plugins = "ansa_papers.plugin"
+│   │   ├── src/ansa_papers/
+│   │   │   ├── plugin.py             # hookimpl registrations
+│   │   │   ├── plugin.yaml           # manifest (schemas, storage_roots, etc.)
+│   │   │   ├── schemas/              # type defs (YAML)
+│   │   │   ├── importers.py          # doi, arxiv, bibtex, pdf-drop
+│   │   │   ├── enrichers.py          # crossref, ocr (subprocess), embed (subprocess)
+│   │   │   └── cli.py                # `ansa paper ...` Click subcommands
+│   │   └── ui/                       # Svelte components compiled into web bundle
+│   ├── ansa-obsidian/                # bidirectional Obsidian sync (later)
+│   └── ansa-paperless/               # importer for an existing Paperless instance (later)
+├── web/                              # SvelteKit SPA, built to static/, served by ansa-api
 ├── nix/                              # NixOS module + flake
 └── docs/
 ```
 
-User data lives elsewhere (`/tank/research-graph/...`), kept fully separate from the codebase.
+User data lives elsewhere (`/tank/ansa/...`), kept fully separate from the codebase.
 
 ### User data layout (on kamaji)
 
 ```
-/tank/research-graph/
+/tank/ansa/
 ├── graph.db                            # SQLite
 ├── exports/                            # YAML dumps per node, regenerated on write — DR / git-friendly
 │   └── {uuid}.yaml
@@ -317,23 +330,23 @@ The `exports/` mirror is the "filesystem-canonical" property — `graph.db` is r
 ### Build order
 
 #### Phase 0 — core skeleton
-1. `ansa-core`: data model + SQLite repository (nodes, edges, properties, indexes, FTS5).
-2. Type system: YAML type defs → validators; layered validation (universal-required + type-required + soft warnings + completeness).
-3. Query DSL → SQL compiler.
+1. `ansa-core`: data model + SQLite repository (nodes, edges, properties, indexes, FTS5) via SQLAlchemy Core.
+2. Type system: YAML type defs → dynamic Pydantic validators; layered validation (universal-required + type-required + soft warnings + completeness).
+3. Query DSL → SQLAlchemy Core expressions.
 4. `ansa-cli` minimal: `ansa node {add,get,list}`, `ansa edge add`, `ansa query run --inline`. JSON output by default.
 5. **Verification:** create 50 nodes/edges by hand, exercise queries.
 
 #### Phase 1 — daemon, API, plugin host, UI shell
-6. `ansa-api`: axum HTTP server over the same Repository, Unix-socket bind for the CLI plus tailnet TCP for remote/web.
-7. Extism plugin host inside `ansa-core`: load `.wasm` modules per manifest, expose capability-scoped host functions (graph CRUD/query, write to declared storage roots only, run external commands the plugin declared).
-8. `ansa-plugin-sdk` crate: ergonomic Rust wrappers over the Extism PDK so plugin authors aren't writing raw FFI.
-9. SvelteKit shell: graph view (cytoscape), list view, generic detail view, search, saved views. Bundle embedded into the binary via `rust-embed`.
+6. `ansa-api`: FastAPI app over the same Repository, served by `uvicorn` on a Unix socket for the CLI plus tailnet TCP for remote/web.
+7. Pluggy plugin host inside `ansa-core`: discover plugins via the `ansa.plugins` entry-point group, load each plugin's manifest, hand each plugin a `GraphAPI` instance and a storage-root file API scoped to its declared roots.
+8. `ansa-plugin-sdk` package: hookspecs, typed helper classes wrapping `GraphAPI`, and pytest fixtures so plugin authors can test against an in-memory graph.
+9. SvelteKit shell: graph view (cytoscape), list view, generic detail view, search, saved views. Built to static assets, served by `ansa-api`.
 
 #### Phase 2 — papers plugin (the real test)
 10. Schemas: `paper`, `author`; edges `cites`, `authored_by`.
 11. Importers: DOI (Crossref), arXiv, BibTeX, PDF-drop with manual metadata. Each registers as `ansa paper import --doi/--arxiv/--bib/--pdf`.
 12. Storage policy: `pdfs/{citekey}.pdf`, owned by the plugin's declared storage root.
-13. Enrichers: Crossref metadata fetch (in-WASM HTTP), `ocrmypdf` and Ollama embeddings invoked as external commands (out-of-WASM, declared in manifest).
+13. Enrichers: Crossref metadata fetch (in-process via `httpx`), `ocrmypdf` and Ollama embeddings invoked as subprocesses (declared in manifest).
 14. UI extensions: paper-detail page with PDF viewer; paper-list filters.
 15. **Verification:** import ~50 real papers from my existing References vault library; confirm queries, filtering, PDF view, search.
 
@@ -343,8 +356,8 @@ The `exports/` mirror is the "filesystem-canonical" property — `graph.db` is r
 18. **Decide what edges to add based on queries that felt missing** — not before.
 
 #### Phase 4 — deploy on kamaji
-19. NixOS module, single systemd unit, tailnet-only firewall posture matching Paperless.
-20. Add `/tank/research-graph` to the restic source list.
+19. NixOS module wrapping a uv-built venv, single systemd unit running `uvicorn ansa_api:app`, tailnet-only firewall posture matching Paperless.
+20. Add `/tank/ansa` to the restic source list.
 21. Grafana dashboard for service health.
 
 #### Phase 5 — second plugin (proves the abstraction)

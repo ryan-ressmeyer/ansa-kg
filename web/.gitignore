@@ -1,0 +1,7 @@
+node_modules/
+.svelte-kit/
+build/
+src/lib/plugin-registry.js
+.env
+.env.*
+!.env.example

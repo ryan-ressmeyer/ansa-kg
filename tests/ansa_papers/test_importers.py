@@ -1,0 +1,234 @@
+"""Tests for DOI/arXiv/PDF importers.
+
+Live HTTP is mocked via `httpx.MockTransport` so the tests are offline.
+"""
+
+from __future__ import annotations
+
+import json
+
+import httpx
+import pytest
+
+from ansa_papers.importers import (
+    import_arxiv,
+    import_doi,
+    import_pdf,
+    make_citekey,
+    normalize_arxiv_id,
+)
+from ansa_plugin_sdk.testing import make_client
+
+
+# ---------- citekey generation -----------------------------------------
+
+
+def test_make_citekey_family_first():
+    assert make_citekey(first_author="Smith, Jane", year=2020, title="On Vision Models") == "smith2020on"
+
+
+def test_make_citekey_given_first():
+    assert make_citekey(first_author="Jane Smith", year=2021, title="LGN Models") == "smith2021lgn"
+
+
+def test_make_citekey_strips_unicode():
+    assert make_citekey(first_author="Müller, Hans", year=2019, title="Über Sehen") == "muller2019uber"
+
+
+def test_make_citekey_no_year():
+    assert make_citekey(first_author="Doe", year=None, title="Foo") == "doenodatefoo"
+
+
+def test_normalize_arxiv_id():
+    assert normalize_arxiv_id("2106.12345v2") == "2106.12345"
+    assert normalize_arxiv_id("arXiv:2106.12345") == "2106.12345"
+    assert normalize_arxiv_id("arXiv:cs.LG/0102001") == "cs.LG/0102001"
+    assert normalize_arxiv_id("  2106.12345  ") == "2106.12345"
+
+
+# ---------- DOI / Crossref ---------------------------------------------
+
+
+def _crossref_handler(payload: dict):
+    def _h(req: httpx.Request) -> httpx.Response:
+        assert "crossref" in str(req.url)
+        return httpx.Response(200, json=payload)
+    return _h
+
+
+def test_import_doi_creates_paper_and_authors(graph_with_papers):
+    g = graph_with_papers
+    c = make_client(g)
+    payload = {
+        "status": "ok",
+        "message": {
+            "DOI": "10.1234/test",
+            "title": ["Vision and Computation"],
+            "author": [
+                {"family": "Smith", "given": "Jane"},
+                {"family": "Doe", "given": "John"},
+            ],
+            "issued": {"date-parts": [[2022, 4, 1]]},
+            "container-title": ["Journal of Vision"],
+            "abstract": "<jats:p>We study LGN.</jats:p>",
+            "type": "journal-article",
+        },
+    }
+    http = httpx.Client(transport=httpx.MockTransport(_crossref_handler(payload)))
+    try:
+        summary = import_doi(c, "10.1234/test", http=http)
+    finally:
+        http.close()
+
+    assert summary.papers_added == 1
+    assert summary.authors_added == 2
+    assert summary.edges_added == 2
+
+    papers = g.list_nodes(type="paper")
+    assert len(papers) == 1
+    p = papers[0]
+    assert p.properties["title"] == "Vision and Computation"
+    assert p.properties["doi"] == "10.1234/test"
+    assert p.properties["year"] == 2022
+    assert p.properties["journal"] == "Journal of Vision"
+    assert p.properties["abstract"] == "We study LGN."
+    assert p.properties["citekey"] == "smith2022vision"
+    # raw response quarantined
+    assert "_raw" in p.properties and "crossref" in p.properties["_raw"]
+    c.close()
+
+
+def test_import_doi_dedupe(graph_with_papers):
+    c = make_client(graph_with_papers)
+    payload = {"status": "ok", "message": {
+        "DOI": "10.1/abc", "title": ["X"],
+        "author": [{"family": "A", "given": "B"}],
+        "issued": {"date-parts": [[2020]]},
+    }}
+    http = httpx.Client(transport=httpx.MockTransport(_crossref_handler(payload)))
+    s1 = import_doi(c, "10.1/abc", http=http)
+    s2 = import_doi(c, "10.1/abc", http=http)
+    http.close()
+    assert s1.papers_added == 1
+    assert s2.papers_added == 0
+    assert s2.skipped
+    c.close()
+
+
+# ---------- arXiv -------------------------------------------------------
+
+
+_ARXIV_FEED = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>http://arxiv.org/abs/2106.12345v2</id>
+    <title>Cortical Vision Models</title>
+    <summary>An abstract about V1.</summary>
+    <published>2021-06-22T00:00:00Z</published>
+    <author><name>Jane Smith</name></author>
+    <author><name>John Doe</name></author>
+    <arxiv:doi xmlns:arxiv="http://arxiv.org/schemas/atom">10.9999/arx</arxiv:doi>
+    <arxiv:journal_ref xmlns:arxiv="http://arxiv.org/schemas/atom">Neural Comput.</arxiv:journal_ref>
+  </entry>
+</feed>
+"""
+
+
+def _arxiv_handler(req: httpx.Request) -> httpx.Response:
+    assert "arxiv" in str(req.url)
+    return httpx.Response(200, text=_ARXIV_FEED)
+
+
+def test_import_arxiv(graph_with_papers):
+    g = graph_with_papers
+    c = make_client(g)
+    http = httpx.Client(transport=httpx.MockTransport(_arxiv_handler))
+    try:
+        summary = import_arxiv(c, "2106.12345v2", http=http)
+    finally:
+        http.close()
+
+    assert summary.papers_added == 1
+    assert summary.authors_added == 2
+    p = g.list_nodes(type="paper")[0]
+    assert p.properties["title"] == "Cortical Vision Models"
+    assert p.properties["arxiv_id"] == "2106.12345"
+    assert p.properties["year"] == 2021
+    assert p.properties["doi"] == "10.9999/arx"
+    assert p.properties["journal"] == "Neural Comput."
+    assert p.properties["citekey"] == "smith2021cortical"
+    assert "_raw" in p.properties and "arxiv" in p.properties["_raw"]
+    c.close()
+
+
+def test_import_arxiv_dedupe(graph_with_papers):
+    c = make_client(graph_with_papers)
+    http = httpx.Client(transport=httpx.MockTransport(_arxiv_handler))
+    s1 = import_arxiv(c, "2106.12345", http=http)
+    s2 = import_arxiv(c, "arXiv:2106.12345v3", http=http)
+    http.close()
+    assert s1.papers_added == 1
+    assert s2.papers_added == 0
+    assert s2.skipped
+    c.close()
+
+
+# ---------- PDF drop ----------------------------------------------------
+
+
+def test_import_pdf_writes_file_and_creates_paper(graph_with_papers, tmp_path):
+    g = graph_with_papers
+    c = make_client(g)
+    pdf = tmp_path / "in.pdf"
+    pdf.write_bytes(b"%PDF-1.4\nfake")
+    summary = import_pdf(
+        c, pdf,
+        title="A Local Paper",
+        authors=["Smith, Jane", "Doe, John"],
+        year=2024,
+    )
+    assert summary.papers_added == 1
+    assert summary.authors_added == 2
+
+    p = g.list_nodes(type="paper")[0]
+    assert p.properties["citekey"] == "smith2024a"
+    pdf_ref = p.properties["pdf"]
+    assert pdf_ref["kind"] == "file_ref"
+    assert pdf_ref["managed_by_plugin"] == "papers"
+    assert pdf_ref["path"].endswith("smith2024a.pdf")
+    assert len(pdf_ref["content_hash"]) == 64
+
+    # File actually landed in storage
+    stored = g.storage.get("papers", "pdfs", "smith2024a.pdf")
+    assert stored.read_bytes() == b"%PDF-1.4\nfake"
+    c.close()
+
+
+def test_import_pdf_citekey_collision(graph_with_papers, tmp_path):
+    """Second PDF with same author/year/title gets a hash suffix."""
+    c = make_client(graph_with_papers)
+    pdf1 = tmp_path / "a.pdf"; pdf1.write_bytes(b"contents-A")
+    pdf2 = tmp_path / "b.pdf"; pdf2.write_bytes(b"contents-B")
+
+    s1 = import_pdf(c, pdf1, title="Same Title", authors=["Smith, J"], year=2024)
+    s2 = import_pdf(c, pdf2, title="Same Title", authors=["Smith, J"], year=2024)
+
+    assert s1.papers_added == 1
+    assert s2.papers_added == 1
+
+    keys = sorted(p.properties["citekey"] for p in graph_with_papers.list_nodes(type="paper"))
+    assert keys[0] == "smith2024same"
+    assert keys[1].startswith("smith2024same") and len(keys[1]) > len("smith2024same")
+    c.close()
+
+
+def test_import_pdf_explicit_citekey(graph_with_papers, tmp_path):
+    c = make_client(graph_with_papers)
+    pdf = tmp_path / "x.pdf"; pdf.write_bytes(b"%PDF")
+    summary = import_pdf(
+        c, pdf, title="T", authors=["Doe"], year=2023, citekey="custom-key",
+    )
+    assert summary.papers_added == 1
+    p = graph_with_papers.list_nodes(type="paper")[0]
+    assert p.properties["citekey"] == "custom-key"
+    c.close()
