@@ -12,3 +12,13 @@ dist/
 build/
 .ruff_cache/
 .mypy_cache/
+
+# Agent orientation — kept locally, never committed (contains
+# deployment details that shouldn't live on a public remote).
+CLAUDE.md
+
+# nix build symlinks
+result
+result-*
+nix/result
+nix/result-*
