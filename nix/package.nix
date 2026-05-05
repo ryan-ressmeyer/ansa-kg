@@ -76,22 +76,26 @@ let
       uv sync --frozen --no-dev --all-packages --no-editable
       rm -rf .venv
 
-      # Drop the interpreter cache — it embeds /nix/store/...-python3-...
-      # paths and uv will re-derive the record at offline-build time.
-      # Keep simple-v* (PyPI index metadata uv needs for offline lookups).
-      rm -rf $UV_CACHE_DIR/interpreter-v*
+      # Drop subdirs that break determinism or aren't needed offline:
+      #   interpreter-v* — embeds /nix/store/...-python3-... paths; uv
+      #                    re-derives at offline-build time.
+      #   archive-v0    — extracted wheel dirs use random per-extraction
+      #                    IDs (e.g. `archive-v0/0GWvKUfs9B6eftKCz_hXF/`),
+      #                    so the same wheel content lives at a different
+      #                    path on every uv sync. The offline phase
+      #                    re-extracts from wheels-v*/sdists-v* on demand,
+      #                    landing on its own random IDs locally.
+      #   builds-v*     — sdist build temp dirs, leaked artifacts.
+      # Keep wheels-v*, sdists-v*, simple-v* (the deterministic, content-
+      # addressed bits uv reads in --offline mode).
+      rm -rf $UV_CACHE_DIR/interpreter-v* \
+             $UV_CACHE_DIR/archive-v* \
+             $UV_CACHE_DIR/builds-v*
 
       # Normalize before tar — file metadata otherwise drifts the archive.
       find $UV_CACHE_DIR -exec touch -h -d @$SOURCE_DATE_EPOCH {} +
       find $UV_CACHE_DIR -type d -exec chmod 0755 {} +
       find $UV_CACHE_DIR -type f -exec chmod 0644 {} +
-
-      # Diagnostic: dump a sorted manifest of file paths + sha256s to
-      # stderr so cross-run hash drift is debuggable from build logs.
-      echo "===== uv-cache manifest =====" >&2
-      ( cd $UV_CACHE_DIR && find . -type f -print0 \
-          | LC_ALL=C sort -z | xargs -0 sha256sum ) >&2
-      echo "===== end manifest =====" >&2
 
       # Deterministic tar: sorted, zeroed owner/group, fixed mtime.
       tar \
@@ -107,7 +111,7 @@ let
 
     outputHashMode = "flat";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-hTBYU5YZ08H7cdQ2fhEgZmWG3tbAVU6RFuFiZY01lB4=";
+    outputHash = lib.fakeHash;
   };
 in
 
