@@ -232,3 +232,82 @@ def test_import_pdf_explicit_citekey(graph_with_papers, tmp_path):
     p = graph_with_papers.list_nodes(type="paper")[0]
     assert p.properties["citekey"] == "custom-key"
     c.close()
+
+
+# ---- auto-extraction (no overrides) ------------------------------------
+
+
+def _born_digital_pdf(title: str, authors_line: str, body: str = "") -> bytes:
+    import pymupdf
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72, 100), title, fontsize=20)
+    page.insert_text((72, 140), authors_line, fontsize=11)
+    if body:
+        page.insert_text((72, 200), body, fontsize=10)
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+def test_import_pdf_auto_extracts_metadata(graph_with_papers, tmp_path):
+    c = make_client(graph_with_papers)
+    pdf = tmp_path / "auto.pdf"
+    pdf.write_bytes(_born_digital_pdf(
+        "Receptive Fields in V1",
+        "Hubel, David and Wiesel, Torsten",
+        body="© 1962 Journal of Physiology. doi: 10.1113/jphysiol.1962.sp006837",
+    ))
+    summary = import_pdf(c, pdf, enrich_crossref=False)
+    assert summary.papers_added == 1, summary.skipped
+    p = graph_with_papers.list_nodes(type="paper")[0]
+    assert "Receptive Fields" in p.properties["title"]
+    assert p.properties["year"] == 1962
+    assert p.properties["doi"].startswith("10.1113/")
+    c.close()
+
+
+def test_import_pdf_explicit_flags_override_extraction(graph_with_papers, tmp_path):
+    c = make_client(graph_with_papers)
+    pdf = tmp_path / "flag-override.pdf"
+    pdf.write_bytes(_born_digital_pdf("Wrong Title From PDF", "Some Author"))
+    summary = import_pdf(
+        c, pdf,
+        title="Override Title", authors=["Smith, Jane"], year=2099,
+        enrich_crossref=False,
+    )
+    assert summary.papers_added == 1
+    p = graph_with_papers.list_nodes(type="paper")[0]
+    assert p.properties["title"] == "Override Title"
+    assert p.properties["year"] == 2099
+    c.close()
+
+
+def test_import_pdf_skipped_when_title_unextractable(graph_with_papers, tmp_path):
+    """No flags + extractor returns nothing -> skipped, no crash, no paper added."""
+    c = make_client(graph_with_papers)
+    pdf = tmp_path / "junk.pdf"
+    pdf.write_bytes(b"not a real pdf at all")
+    summary = import_pdf(c, pdf, enrich_crossref=False)
+    assert summary.papers_added == 0
+    assert summary.skipped and "could not extract title" in summary.skipped[0]
+    c.close()
+
+
+def test_import_pdf_doi_dedupe(graph_with_papers, tmp_path):
+    """Second import with same DOI in PDF text is skipped."""
+    c = make_client(graph_with_papers)
+    pdf1 = tmp_path / "a.pdf"
+    pdf1.write_bytes(_born_digital_pdf(
+        "Some Paper", "Smith, J", body="doi: 10.5555/dupe.x",
+    ))
+    pdf2 = tmp_path / "b.pdf"
+    pdf2.write_bytes(_born_digital_pdf(
+        "Some Paper Reformatted", "Smith, J", body="doi: 10.5555/dupe.x",
+    ))
+    s1 = import_pdf(c, pdf1, enrich_crossref=False)
+    s2 = import_pdf(c, pdf2, enrich_crossref=False)
+    assert s1.papers_added == 1
+    assert s2.papers_added == 0
+    assert any("already present by DOI" in x for x in s2.skipped)
+    c.close()

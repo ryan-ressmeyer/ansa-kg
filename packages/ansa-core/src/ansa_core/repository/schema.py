@@ -1,4 +1,10 @@
-"""SQLAlchemy Core schema. Single source of truth for the graph DB."""
+"""SQLAlchemy Core schema. Single source of truth for the graph DB.
+
+The `nodes`/`edges` tables are dialect-portable. The `nodes_fts` virtual
+table (FTS5) is SQLite-specific; it is created out-of-band on connect by
+`SQLiteRepository` and is *not* part of the SQLAlchemy metadata. Other
+dialects simply skip the FTS path.
+"""
 
 from __future__ import annotations
 
@@ -14,6 +20,24 @@ from sqlalchemy import (
 )
 
 metadata = MetaData()
+
+# FTS5 virtual table for full-text search.
+#
+# Columns: title, abstract, authors_text are tokenized; node_id and type are
+# UNINDEXED — stored verbatim, queryable for filtering, but not part of the
+# tokenization stream. We keep `type` here so a single FTS table can cover
+# multiple node types in the future without an extra join.
+FTS_TABLE_NAME = "nodes_fts"
+FTS_DDL = f"""
+CREATE VIRTUAL TABLE IF NOT EXISTS {FTS_TABLE_NAME} USING fts5(
+    node_id UNINDEXED,
+    type UNINDEXED,
+    title,
+    abstract,
+    authors_text,
+    tokenize = 'porter unicode61'
+)
+"""
 
 nodes = Table(
     "nodes",

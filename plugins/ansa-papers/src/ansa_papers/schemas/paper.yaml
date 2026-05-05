@@ -9,6 +9,10 @@ fields:
   citekey:  { type: string,  required: false, unique: true }
   journal:  { type: string,  required: false }
   pdf:      { type: file_ref, required: false, managed_by: papers }
+  text:     { type: file_ref, required: false, managed_by: papers }
+  text_status:     { type: string, required: false }
+  embedding:       { type: "float[]", required: false }
+  embedding_model: { type: string, required: false }
 provenance_default: "manual"
 completeness:
   weight:

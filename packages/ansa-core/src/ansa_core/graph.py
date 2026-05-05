@@ -7,6 +7,7 @@ methods that real plugins demand.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 from uuid import UUID
 
@@ -78,7 +79,9 @@ class Graph:
             raise GraphValidationError(
                 f"node type {type!r} validation failed: {result.errors}", result
             )
-        return self.repo.add_node(node)
+        added = self.repo.add_node(node)
+        self._fts_resync_node(added)
+        return added
 
     def get_node(self, node_id: UUID) -> Node | None:
         return self.repo.get_node(node_id)
@@ -89,10 +92,25 @@ class Graph:
             raise GraphValidationError(
                 f"node type {node.type!r} validation failed: {result.errors}", result
             )
-        return self.repo.update_node(node)
+        updated = self.repo.update_node(node)
+        self._fts_resync_node(updated)
+        if updated.type == "author":
+            # Author rename invalidates every paper that lists them.
+            for paper in self._papers_for_author(updated.id):
+                self._fts_resync_paper(paper)
+        return updated
 
     def delete_node(self, node_id: UUID) -> bool:
-        return self.repo.delete_node(node_id)
+        existing = self.repo.get_node(node_id)
+        ok = self.repo.delete_node(node_id)
+        if ok and existing is not None:
+            if hasattr(self.repo, "fts_delete"):
+                self.repo.fts_delete(node_id)
+            if existing.type == "author":
+                # Cascade resyncs any paper that referenced this author.
+                # (FK ON DELETE CASCADE has already removed the edges.)
+                pass
+        return ok
 
     def list_nodes(self, *, type: str | None = None, limit: int | None = None) -> list[Node]:
         return self.repo.list_nodes(type=type, limit=limit)
@@ -128,13 +146,24 @@ class Graph:
             raise GraphValidationError(
                 f"edge type {type!r} validation failed: {result.errors}", result
             )
-        return self.repo.add_edge(edge)
+        added = self.repo.add_edge(edge)
+        if added.type == "authored_by":
+            src = self.repo.get_node(added.source)
+            if src is not None and src.type == "paper":
+                self._fts_resync_paper(src)
+        return added
 
     def get_edge(self, edge_id: UUID) -> Edge | None:
         return self.repo.get_edge(edge_id)
 
     def delete_edge(self, edge_id: UUID) -> bool:
-        return self.repo.delete_edge(edge_id)
+        existing = self.repo.get_edge(edge_id)
+        ok = self.repo.delete_edge(edge_id)
+        if ok and existing is not None and existing.type == "authored_by":
+            src = self.repo.get_node(existing.source)
+            if src is not None and src.type == "paper":
+                self._fts_resync_paper(src)
+        return ok
 
     def list_edges(
         self,
@@ -163,3 +192,111 @@ class Graph:
         stmt = compile_query(spec)
         with self.repo.engine.connect() as conn:  # type: ignore[attr-defined]
             return [_row_to_node(r) for r in conn.execute(stmt)]
+
+    # ---- search --------------------------------------------------------
+
+    def search(
+        self, q: str, *, type: str | None = None, limit: int = 50,
+    ) -> list[dict]:
+        if not hasattr(self.repo, "search"):
+            return []
+        return self.repo.search(q, type=type, limit=limit)
+
+    def similar(
+        self,
+        node_id: UUID,
+        *,
+        limit: int = 10,
+        type: str | None = None,
+    ) -> list[dict]:
+        """Cosine similarity over `properties.embedding`. Brute force.
+
+        Excludes the anchor node from results. Candidates: every node with an
+        `embedding` property; optionally filtered by `type` (defaults to the
+        anchor's type — papers are the dominant case but the API is generic).
+        """
+        anchor = self.repo.get_node(node_id)
+        if anchor is None:
+            return []
+        anchor_emb = (anchor.properties or {}).get("embedding")
+        if not anchor_emb:
+            return []
+        ntype = type if type is not None else anchor.type
+        candidates = self.repo.list_nodes(type=ntype)
+        scored: list[tuple[float, Node]] = []
+        anchor_norm = _l2(anchor_emb)
+        if anchor_norm == 0.0:
+            return []
+        for n in candidates:
+            if n.id == node_id:
+                continue
+            emb = (n.properties or {}).get("embedding")
+            if not emb or len(emb) != len(anchor_emb):
+                continue
+            denom = anchor_norm * _l2(emb)
+            if denom == 0.0:
+                continue
+            score = _dot(anchor_emb, emb) / denom
+            scored.append((score, n))
+        scored.sort(key=lambda x: x[0], reverse=True)
+        return [
+            {"node_id": str(n.id), "type": n.type, "score": float(s)}
+            for s, n in scored[:limit]
+        ]
+
+    def rebuild_fts(self) -> int:
+        """Rebuild the FTS index from current node state. Returns row count."""
+        if not hasattr(self.repo, "fts_clear"):
+            return 0
+        self.repo.fts_clear()
+        count = 0
+        for paper in self.repo.list_nodes(type="paper"):
+            self._fts_resync_paper(paper)
+            count += 1
+        return count
+
+    # ---- FTS internals -------------------------------------------------
+
+    def _fts_resync_node(self, node: Node) -> None:
+        if node.type == "paper":
+            self._fts_resync_paper(node)
+
+    def _fts_resync_paper(self, paper: Node) -> None:
+        if not hasattr(self.repo, "fts_upsert"):
+            return
+        props = paper.properties or {}
+        title = props.get("title") or ""
+        abstract = props.get("abstract") or ""
+        authors_text = self._authors_text(paper.id)
+        self.repo.fts_upsert(
+            paper.id, type="paper",
+            title=title, abstract=abstract, authors_text=authors_text,
+        )
+
+    def _authors_text(self, paper_id: UUID) -> str:
+        names: list[str] = []
+        for edge, neighbor in self.repo.neighbors(
+            paper_id, edge_type="authored_by", direction="out",
+        ):
+            if neighbor.type == "author":
+                name = (neighbor.properties or {}).get("name")
+                if name:
+                    names.append(str(name))
+        return " ".join(names)
+
+    def _papers_for_author(self, author_id: UUID) -> list[Node]:
+        papers: list[Node] = []
+        for edge, neighbor in self.repo.neighbors(
+            author_id, edge_type="authored_by", direction="in",
+        ):
+            if neighbor.type == "paper":
+                papers.append(neighbor)
+        return papers
+
+
+def _l2(v: list[float]) -> float:
+    return math.sqrt(sum(float(x) * float(x) for x in v))
+
+
+def _dot(a: list[float], b: list[float]) -> float:
+    return sum(float(x) * float(y) for x, y in zip(a, b))

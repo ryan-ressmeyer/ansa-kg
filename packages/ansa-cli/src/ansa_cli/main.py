@@ -337,6 +337,40 @@ def plugin_list(ctx, socket_path, db_url, pretty):
     emit(out, pretty)
 
 
+# ---- search / fts -----------------------------------------------------
+
+@cli.command("search")
+@socket_option
+@db_option
+@pretty_option
+@click.argument("query")
+@click.option("--type", "ntype", default=None, help="Restrict to a node type.")
+@click.option("--limit", default=50, type=int, show_default=True)
+@click.pass_context
+def search(ctx, socket_path, db_url, pretty, query, ntype, limit):
+    """Full-text search over indexed nodes (currently: papers)."""
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.search(query, type=ntype, limit=limit))
+    emit(out, pretty)
+
+
+@cli.group()
+def fts():
+    """Full-text-search index admin."""
+
+
+@fts.command("rebuild")
+@socket_option
+@db_option
+@pretty_option
+@click.pass_context
+def fts_rebuild(ctx, socket_path, db_url, pretty):
+    """Rebuild the FTS index from current node state."""
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.rebuild_fts())
+    emit(out, pretty)
+
+
 # ---- ansa serve --------------------------------------------------------
 
 @cli.command("serve")

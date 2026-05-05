@@ -35,17 +35,19 @@ def paper():
 @click.option("--doi", "doi", help="Import a paper by DOI via Crossref.")
 @click.option("--arxiv", "arxiv_id", help="Import a paper by arXiv id.")
 @click.option("--pdf", "pdf_path", type=click.Path(exists=True, dir_okay=False),
-              help="Import a local PDF (requires --title --authors --year).")
-@click.option("--title", help="Title (PDF-drop only).")
-@click.option("--authors", help='Authors separated by " and " or ";", e.g. "Smith, Jane and Doe, John" (PDF-drop only).')
-@click.option("--year", type=int, help="Publication year (PDF-drop only).")
+              help="Import a local PDF (metadata auto-extracted; flags override).")
+@click.option("--title", help="Title (PDF-drop override; auto-extracted if absent).")
+@click.option("--authors", help='Authors override; separator " and " or ";". Auto-extracted if absent.')
+@click.option("--year", type=int, help="Publication year override; auto-extracted if absent.")
 @click.option("--citekey", help="Override the generated citekey (PDF-drop only).")
+@click.option("--enrich-crossref/--no-enrich-crossref", default=True,
+              help="When the PDF carries a DOI, fetch Crossref metadata to fill gaps.")
 @click.option("--provenance", default=None, help="Override default provenance string.")
 @click.pass_context
 def paper_import(
     ctx, socket_path, db_url, pretty,
     bib_path, doi, arxiv_id, pdf_path,
-    title, authors, year, citekey, provenance,
+    title, authors, year, citekey, enrich_crossref, provenance,
 ):
     """Import papers from a source. Exactly one of --bib/--doi/--arxiv/--pdf."""
     flags = [bool(bib_path), bool(doi), bool(arxiv_id), bool(pdf_path)]
@@ -73,19 +75,18 @@ def paper_import(
                 client, arxiv_id, provenance=provenance or "arxiv-import",
             )
         else:
-            if not (title and authors and year is not None):
-                click.echo(json.dumps({"error": "--pdf requires --title, --authors, --year"}), err=True)
-                sys.exit(1)
             from ansa_papers.importers import import_pdf
             # Accept bibtex's " and " or a ";" separator. Comma is reserved
             # for the "Family, Given" form within a single author.
             import re as _re
-            author_list = [
-                a.strip() for a in _re.split(r"\s+and\s+|;", authors) if a.strip()
-            ]
+            author_list = (
+                [a.strip() for a in _re.split(r"\s+and\s+|;", authors) if a.strip()]
+                if authors else None
+            )
             summary = import_pdf(
                 client, pdf_path,
                 title=title, authors=author_list, year=year, citekey=citekey,
+                enrich_crossref=enrich_crossref,
                 provenance=provenance or "pdf-drop",
             )
     except Exception as e:
@@ -98,6 +99,121 @@ def paper_import(
         "edges_added": summary.edges_added,
         "skipped": summary.skipped,
     }
+    click.echo(json.dumps(out, indent=2 if pretty else None))
+
+
+@paper.command("enrich")
+@socket_option
+@db_option
+@pretty_option
+@click.option("--ocr", "do_ocr", is_flag=True,
+              help="Run the text pipeline (ocrmypdf with PyMuPDF fallback).")
+@click.option("--embed", "do_embed", is_flag=True, help="Compute title+abstract embedding (Ollama).")
+@click.option("--refresh-text", "refresh_text_flag", is_flag=True,
+              help="Regenerate plain-text sidecar via PyMuPDF; migrates legacy ocr_text/ocr_status keys.")
+@click.option("--id", "paper_id", default=None, help="A single paper id.")
+@click.option("--all-missing", "all_missing", is_flag=True,
+              help="Run on every paper missing the requested artifact.")
+@click.option("--all", "do_all", is_flag=True,
+              help="With --refresh-text, run on every paper that needs migration/regeneration.")
+@click.option("--force", is_flag=True, help="Rerun even if already enriched.")
+@click.option("--model", default=None, help="Embedding model (default ANSA_EMBED_MODEL or nomic-embed-text).")
+@click.pass_context
+def paper_enrich(
+    ctx, socket_path, db_url, pretty,
+    do_ocr, do_embed, refresh_text_flag, paper_id, all_missing, do_all, force, model,
+):
+    """Run text and/or embedding enrichers on one or many papers."""
+    if not (do_ocr or do_embed or refresh_text_flag):
+        click.echo(json.dumps({"error": "specify --ocr, --embed, or --refresh-text"}), err=True)
+        sys.exit(1)
+    if not paper_id and not all_missing and not do_all:
+        click.echo(json.dumps({"error": "specify --id <id>, --all-missing, or --all"}), err=True)
+        sys.exit(1)
+    selectors = sum(bool(x) for x in (paper_id, all_missing, do_all))
+    if selectors > 1:
+        click.echo(json.dumps({"error": "--id, --all-missing, --all are mutually exclusive"}), err=True)
+        sys.exit(1)
+
+    client = _client_ctx(ctx, socket_path, db_url)
+    from ansa_papers.enrichers import iter_targets, refresh_text, run_embed, run_ocr
+
+    out: dict = {}
+
+    if do_ocr:
+        targets = iter_targets(
+            client, all_missing=all_missing,
+            paper_ids=[paper_id] if paper_id else [], kind="ocr",
+        )
+        out["ocr"] = []
+        for t in targets:
+            res = run_ocr(client, t["id"], force=force)
+            out["ocr"].append({"id": res.paper_id, "citekey": res.citekey, "status": res.status})
+
+    if do_embed:
+        targets = iter_targets(
+            client, all_missing=all_missing,
+            paper_ids=[paper_id] if paper_id else [], kind="embed",
+        )
+        out["embed"] = []
+        for t in targets:
+            res = run_embed(client, t["id"], model=model, force=force)
+            out["embed"].append({
+                "id": res.paper_id, "citekey": res.citekey,
+                "status": res.status, "dim": res.dim,
+            })
+
+    if refresh_text_flag:
+        if paper_id:
+            targets = [client.get_node(paper_id)]
+        else:
+            # Both --all-missing and --all are accepted; both walk all papers
+            # that match the migration predicate.
+            targets = iter_targets(
+                client, all_missing=True, paper_ids=[], kind="refresh-text",
+            )
+        out["refresh_text"] = []
+        for t in targets:
+            res = refresh_text(client, t["id"])
+            out["refresh_text"].append({
+                "id": res.paper_id, "citekey": res.citekey, "status": res.status,
+            })
+
+    click.echo(json.dumps(out, indent=2 if pretty else None))
+
+
+@paper.command("extract")
+@click.argument("pdf_path", type=click.Path(exists=True, dir_okay=False))
+@pretty_option
+def paper_extract(pdf_path, pretty):
+    """Dry-run: print metadata that would be imported from PDF_PATH. No DB writes."""
+    from pathlib import Path as _P
+    from ansa_papers import pdf_meta
+
+    data = _P(pdf_path).read_bytes()
+    meta = pdf_meta.extract(data)
+    out = {
+        "path": str(pdf_path),
+        "title": meta.title,
+        "authors": meta.authors,
+        "year": meta.year,
+        "doi": meta.doi,
+        "abstract": meta.abstract,
+    }
+    click.echo(json.dumps(out, indent=2 if pretty else None))
+
+
+@paper.command("similar")
+@socket_option
+@db_option
+@pretty_option
+@click.argument("paper_id")
+@click.option("--limit", default=10, type=int, show_default=True)
+@click.pass_context
+def paper_similar(ctx, socket_path, db_url, pretty, paper_id, limit):
+    """List papers similar to PAPER_ID by embedding cosine."""
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.similar(paper_id, limit=limit, type="paper"))
     click.echo(json.dumps(out, indent=2 if pretty else None))
 
 

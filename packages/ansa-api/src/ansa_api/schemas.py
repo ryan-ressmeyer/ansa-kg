@@ -65,3 +65,34 @@ class PluginRecord(BaseModel):
 class NeighborItem(BaseModel):
     edge: dict
     node: dict
+
+
+class SearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    q: str
+    type: str | None = None
+    limit: int = 50
+
+
+class SearchHit(BaseModel):
+    node_id: UUID
+    type: str
+    score: float
+    snippet: str
+
+
+class SimilarRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    node_id: UUID
+    limit: int = 10
+    type: str | None = None
+
+
+class SimilarHit(BaseModel):
+    node_id: UUID
+    type: str
+    score: float
+
+
+class FtsRebuildResult(BaseModel):
+    rebuilt: int

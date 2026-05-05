@@ -36,10 +36,15 @@ from ansa_core.storage import StorageError
 from ansa_api.schemas import (
     DeleteResult,
     EdgeCreate,
+    FtsRebuildResult,
     NeighborItem,
     NodeCreate,
     NodeUpdate,
     PluginRecord,
+    SearchHit,
+    SearchRequest,
+    SimilarHit,
+    SimilarRequest,
     TypeListResponse,
     TypeShowResponse,
 )
@@ -262,6 +267,35 @@ def register_routes(app: FastAPI) -> None:
                 "Content-Type": info["content_type"],
             },
         )
+
+    # ---- search / similar / fts admin ----------------------------------
+
+    @app.post("/search", response_model=list[SearchHit])
+    def search(body: SearchRequest, graph: Graph = Depends(_graph)) -> list[SearchHit]:
+        if body.limit <= 0 or body.limit > 500:
+            raise HTTPException(status_code=400, detail="limit must be in 1..500")
+        hits = graph.search(body.q, type=body.type, limit=body.limit)
+        return [SearchHit(**h) for h in hits]
+
+    @app.post("/similar", response_model=list[SimilarHit])
+    def similar(body: SimilarRequest, graph: Graph = Depends(_graph)) -> list[SimilarHit]:
+        if body.limit <= 0 or body.limit > 500:
+            raise HTTPException(status_code=400, detail="limit must be in 1..500")
+        anchor = graph.get_node(body.node_id)
+        if anchor is None:
+            raise HTTPException(status_code=404, detail=f"node {body.node_id} not found")
+        anchor_emb = (anchor.properties or {}).get("embedding")
+        if not anchor_emb:
+            raise HTTPException(
+                status_code=400,
+                detail=f"node {body.node_id} has no embedding; run `ansa paper enrich --embed` first",
+            )
+        hits = graph.similar(body.node_id, limit=body.limit, type=body.type)
+        return [SimilarHit(**h) for h in hits]
+
+    @app.post("/fts/rebuild", response_model=FtsRebuildResult)
+    def fts_rebuild(graph: Graph = Depends(_graph)) -> FtsRebuildResult:
+        return FtsRebuildResult(rebuilt=graph.rebuild_fts())
 
     # ---- saved views (stub) -------------------------------------------
     # Phase 1 ships an empty list. A future schema/table will back this.

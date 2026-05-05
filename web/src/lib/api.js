@@ -34,6 +34,10 @@ export const api = {
   },
   listTypes: () => request('GET', '/types'),
   query: (spec) => request('POST', '/query', spec),
+  search: ({ q, type = null, limit = 50 } = {}) =>
+    request('POST', '/search', { q, type, limit }),
+  similar: ({ node_id, limit = 10, type = null } = {}) =>
+    request('POST', '/similar', { node_id, limit, type }),
   listViews: async () => {
     // Saved views aren't a real schema yet — Phase 1 ships a stub.
     try {

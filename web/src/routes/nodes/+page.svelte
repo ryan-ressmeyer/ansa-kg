@@ -23,14 +23,25 @@
     filterState = {};
   }
 
+  // Types that have FTS coverage server-side. Today: papers.
+  const FTS_TYPES = new Set(['paper']);
+
   async function refresh() {
-    const [list, types] = await Promise.all([
-      api.listNodes(typeFilter ? { type: typeFilter } : {}),
-      api.listTypes(),
-    ]);
+    const types = await api.listTypes();
     nodeTypes = types.nodes;
+
+    let list;
+    const useFts = search && typeFilter && FTS_TYPES.has(typeFilter);
+    if (useFts) {
+      const hits = await api.search({ q: search, type: typeFilter, limit: 200 });
+      // Hydrate hits to full node records, preserving rank order.
+      list = await Promise.all(hits.map((h) => api.getNode(h.node_id)));
+    } else {
+      list = await api.listNodes(typeFilter ? { type: typeFilter } : {});
+    }
+
     let filtered = list;
-    if (search) {
+    if (search && !useFts) {
       const s = search.toLowerCase();
       filtered = filtered.filter((n) =>
         JSON.stringify(n.properties || {}).toLowerCase().includes(s)

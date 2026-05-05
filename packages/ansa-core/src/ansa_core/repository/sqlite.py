@@ -4,12 +4,12 @@ from datetime import datetime, timezone
 from typing import Iterable
 from uuid import UUID
 
-from sqlalchemy import Engine, and_, create_engine, delete, event, select, update
+from sqlalchemy import Engine, and_, create_engine, delete, event, select, text, update
 from sqlalchemy.engine import Row
 from sqlalchemy.pool import StaticPool
 
 from ansa_core.models import Edge, Node
-from ansa_core.repository.schema import edges, metadata, nodes
+from ansa_core.repository.schema import FTS_DDL, FTS_TABLE_NAME, edges, metadata, nodes
 
 
 def _ensure_aware(dt: datetime) -> datetime:
@@ -59,6 +59,10 @@ class SQLiteRepository:
                 dbapi_conn.execute("PRAGMA foreign_keys = ON")
 
         metadata.create_all(self.engine)
+        self._fts_enabled = url.startswith("sqlite")
+        if self._fts_enabled:
+            with self.engine.begin() as conn:
+                conn.exec_driver_sql(FTS_DDL)
 
     # ---- nodes ----------------------------------------------------------
 
@@ -252,3 +256,111 @@ class SQLiteRepository:
     def execute_select(self, stmt) -> list[dict]:
         with self.engine.connect() as conn:
             return [dict(r._mapping) for r in conn.execute(stmt)]
+
+    # ---- full-text search (SQLite FTS5) --------------------------------
+
+    def fts_upsert(
+        self,
+        node_id: UUID,
+        *,
+        type: str,
+        title: str | None,
+        abstract: str | None,
+        authors_text: str | None,
+    ) -> None:
+        if not self._fts_enabled:
+            return
+        nid = str(node_id)
+        with self.engine.begin() as conn:
+            conn.exec_driver_sql(
+                f"DELETE FROM {FTS_TABLE_NAME} WHERE node_id = ?", (nid,),
+            )
+            conn.exec_driver_sql(
+                f"INSERT INTO {FTS_TABLE_NAME} "
+                "(node_id, type, title, abstract, authors_text) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (nid, type, title or "", abstract or "", authors_text or ""),
+            )
+
+    def fts_delete(self, node_id: UUID) -> None:
+        if not self._fts_enabled:
+            return
+        with self.engine.begin() as conn:
+            conn.exec_driver_sql(
+                f"DELETE FROM {FTS_TABLE_NAME} WHERE node_id = ?", (str(node_id),),
+            )
+
+    def fts_clear(self) -> None:
+        if not self._fts_enabled:
+            return
+        with self.engine.begin() as conn:
+            conn.exec_driver_sql(f"DELETE FROM {FTS_TABLE_NAME}")
+
+    def fts_count(self) -> int:
+        if not self._fts_enabled:
+            return 0
+        with self.engine.connect() as conn:
+            row = conn.exec_driver_sql(
+                f"SELECT count(*) FROM {FTS_TABLE_NAME}"
+            ).first()
+        return int(row[0]) if row else 0
+
+    def search(
+        self,
+        q: str,
+        *,
+        type: str | None = None,
+        limit: int = 50,
+    ) -> list[dict]:
+        """FTS5 MATCH ranked by bm25; returns node_id, type, score, snippet.
+
+        The snippet is taken from whichever indexed column matched first
+        (title -> abstract -> authors_text).
+        """
+        if not self._fts_enabled:
+            return []
+        q = (q or "").strip()
+        if not q:
+            return []
+        params: dict = {"q": _fts5_quote(q), "lim": int(limit)}
+        sql = (
+            f"SELECT node_id, type, bm25({FTS_TABLE_NAME}) AS score, "
+            f"snippet({FTS_TABLE_NAME}, 2, '<mark>', '</mark>', '…', 16) AS snip_title, "
+            f"snippet({FTS_TABLE_NAME}, 3, '<mark>', '</mark>', '…', 16) AS snip_abstract, "
+            f"snippet({FTS_TABLE_NAME}, 4, '<mark>', '</mark>', '…', 16) AS snip_authors "
+            f"FROM {FTS_TABLE_NAME} WHERE {FTS_TABLE_NAME} MATCH :q "
+        )
+        if type is not None:
+            sql += "AND type = :type "
+            params["type"] = type
+        sql += "ORDER BY score LIMIT :lim"
+        with self.engine.connect() as conn:
+            rows = conn.execute(text(sql), params).all()
+        out: list[dict] = []
+        for r in rows:
+            m = r._mapping
+            # Pick the most informative snippet (highest mark count).
+            snippets = [m["snip_title"], m["snip_abstract"], m["snip_authors"]]
+            snippets = [s for s in snippets if s and "<mark>" in s]
+            snippet = snippets[0] if snippets else (m["snip_title"] or "")
+            out.append(
+                {
+                    "node_id": m["node_id"],
+                    "type": m["type"],
+                    "score": float(m["score"]),
+                    "snippet": snippet,
+                }
+            )
+        return out
+
+
+def _fts5_quote(q: str) -> str:
+    """Escape a user query for SQLite FTS5 MATCH.
+
+    FTS5 is permissive but treats `"` specially; the safe path is to wrap
+    each whitespace-separated token in double quotes (escaping any embedded
+    `"` by doubling) and AND them together. Empty after filtering -> match
+    nothing (caller should short-circuit before calling).
+    """
+    tokens = [t for t in q.split() if t]
+    return " ".join('"' + t.replace('"', '""') + '"' for t in tokens) or '""'

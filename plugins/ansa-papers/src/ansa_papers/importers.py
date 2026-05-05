@@ -17,6 +17,7 @@ so the schema-typed top-level fields remain clean.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
@@ -32,6 +33,37 @@ from ansa_cli.client import Client
 CROSSREF_BASE = "https://api.crossref.org/works"
 ARXIV_BASE = "https://export.arxiv.org/api/query"
 DEFAULT_UA = "ansa-kg/0.x (mailto:ryan.ressmeyer@gmail.com)"
+
+
+def _env_flag(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _maybe_auto_enrich(client: Client, paper_id: str, *, has_pdf: bool) -> None:
+    """Synchronous auto-OCR + auto-embed gated by env flags.
+
+    Both default ON; both soft-fail if the underlying tool is missing.
+    """
+    if has_pdf and _env_flag("ANSA_AUTO_OCR", True):
+        try:
+            from ansa_papers.enrichers import run_ocr
+
+            run_ocr(client, paper_id)
+        except Exception:
+            # Status is recorded inside run_ocr on the paper itself; we
+            # never want a tooling miss to break the import.
+            pass
+
+    if _env_flag("ANSA_AUTO_EMBED", True):
+        try:
+            from ansa_papers.enrichers import run_embed
+
+            run_embed(client, paper_id)
+        except Exception:
+            pass
 
 
 def _crossref_ua() -> str:
@@ -215,6 +247,7 @@ def import_bibtex(
             client, paper, _split_authors(fields.get("author", "")),
             summary=summary, provenance=provenance, cache=author_cache,
         )
+        _maybe_auto_enrich(client, paper["id"], has_pdf=False)
 
     return summary
 
@@ -300,6 +333,7 @@ def import_doi(
         client, paper, authors,
         summary=summary, provenance=provenance, cache={},
     )
+    _maybe_auto_enrich(client, paper["id"], has_pdf=False)
     return summary
 
 
@@ -416,35 +450,141 @@ def import_arxiv(
         client, paper, authors,
         summary=summary, provenance=provenance, cache={},
     )
+    _maybe_auto_enrich(client, paper["id"], has_pdf=False)
     return summary
 
 
 # ---------- PDF drop -----------------------------------------------------
 
 
+def _ocr_for_metadata(pdf_bytes: bytes) -> bytes | None:
+    """Run ocrmypdf in-place on PDF bytes for metadata extraction.
+
+    Returns OCR'd PDF bytes on success, None otherwise. Used by
+    `import_pdf` when first-page extraction yields no usable title and
+    `ANSA_AUTO_OCR_FOR_METADATA` is enabled.
+    """
+    import shutil as _sh
+    import subprocess as _sp
+    import tempfile as _tf
+
+    bin_path = _sh.which("ocrmypdf")
+    if bin_path is None:
+        return None
+    with _tf.TemporaryDirectory() as td:
+        td_path = Path(td)
+        in_pdf = td_path / "in.pdf"
+        out_pdf = td_path / "out.pdf"
+        in_pdf.write_bytes(pdf_bytes)
+        cmd = [bin_path, "--quiet", "--skip-text", str(in_pdf), str(out_pdf)]
+        try:
+            proc = _sp.run(cmd, capture_output=True, text=True, timeout=600)
+        except _sp.TimeoutExpired:
+            return None
+        if proc.returncode == 0 and out_pdf.exists():
+            return out_pdf.read_bytes()
+        # PDF/A render failure — retry as plain pdf.
+        if proc.returncode == 7:
+            retry = [bin_path, "--quiet", "--skip-text", "--output-type", "pdf",
+                     str(in_pdf), str(out_pdf)]
+            try:
+                proc2 = _sp.run(retry, capture_output=True, text=True, timeout=600)
+            except _sp.TimeoutExpired:
+                return None
+            if proc2.returncode == 0 and out_pdf.exists():
+                return out_pdf.read_bytes()
+        return None
+
+
 def import_pdf(
     client: Client,
     pdf_path: str | Path,
     *,
-    title: str,
-    authors: list[str],
+    title: str | None = None,
+    authors: list[str] | None = None,
     year: int | None = None,
     citekey: str | None = None,
     provenance: str = "pdf-drop",
+    enrich_crossref: bool = True,
+    http: httpx.Client | None = None,
 ) -> ImportSummary:
+    """Import a PDF, extracting metadata when flags are absent.
+
+    Flag values (`title`, `authors`, `year`) win silently when supplied —
+    the extractor only fills gaps. If extraction still leaves us without
+    a title, the file is recorded in `summary.skipped` rather than
+    raising.
+    """
+    from ansa_papers import pdf_meta
+
     summary = ImportSummary()
     pdf_path = Path(pdf_path)
     data = pdf_path.read_bytes()
     content_hash = hashlib.sha256(data).hexdigest()
 
+    extracted = pdf_meta.extract(data)
+    eff_title = title or extracted.title
+    eff_authors = authors if authors else list(extracted.authors)
+    eff_year = year if year is not None else extracted.year
+    eff_doi = extracted.doi
+
+    # If we still have no title and auto-OCR-for-metadata is on, OCR the
+    # file and try once more on the cleaned bytes. The cleaned bytes
+    # become the canonical PDF stored on disk.
+    if not eff_title and _env_flag("ANSA_AUTO_OCR_FOR_METADATA", True):
+        ocr_bytes = _ocr_for_metadata(data)
+        if ocr_bytes:
+            data = ocr_bytes
+            content_hash = hashlib.sha256(data).hexdigest()
+            extracted = pdf_meta.extract(data)
+            eff_title = title or extracted.title
+            if not eff_authors:
+                eff_authors = list(extracted.authors)
+            if eff_year is None:
+                eff_year = extracted.year
+            if not eff_doi:
+                eff_doi = extracted.doi
+
+    if not eff_title:
+        summary.skipped.append(f"{pdf_path}: could not extract title")
+        return summary
+    if not eff_authors:
+        eff_authors = ["anon"]
+
+    # Prefer DOI dedupe when we have one.
+    if eff_doi and (existing := _existing_paper_by(client, citekey=None, doi=eff_doi)):
+        summary.skipped.append(
+            f"{pdf_path}: already present by DOI {eff_doi} "
+            f"(citekey={existing['properties'].get('citekey')})"
+        )
+        return summary
+
     if citekey is None:
-        first = authors[0] if authors else "anon"
-        base = make_citekey(first_author=first, year=year, title=title)
+        first = eff_authors[0] if eff_authors else "anon"
+        base = make_citekey(first_author=first, year=eff_year, title=eff_title)
         citekey = unique_citekey(client, base, content_seed=content_hash)
 
     if _existing_paper_by(client, citekey=citekey, doi=None):
         summary.skipped.append(f"{citekey}: already present")
         return summary
+
+    # Optional Crossref cross-fetch when DOI was extracted from the PDF.
+    crossref_props: dict = {}
+    crossref_authors: list[str] = []
+    if eff_doi and enrich_crossref:
+        own_http = http is None
+        cr_http = http or httpx.Client(
+            headers={"User-Agent": _crossref_ua()}, timeout=30, follow_redirects=True,
+        )
+        try:
+            r = cr_http.get(f"{CROSSREF_BASE}/{eff_doi}")
+            if r.status_code == 200:
+                crossref_props, crossref_authors = _crossref_to_props(r.json()["message"])
+        except (httpx.HTTPError, ValueError, KeyError):
+            crossref_props, crossref_authors = {}, []
+        finally:
+            if own_http:
+                cr_http.close()
 
     rel_path = f"{citekey}.pdf"
     client.put_file(
@@ -452,7 +592,7 @@ def import_pdf(
     )
 
     props: dict = {
-        "title": title,
+        "title": eff_title,
         "citekey": citekey,
         "pdf": {
             "kind": "file_ref",
@@ -461,13 +601,26 @@ def import_pdf(
             "managed_by_plugin": "papers",
         },
     }
-    if year is not None:
-        props["year"] = year
+    if eff_year is not None:
+        props["year"] = eff_year
+    if eff_doi:
+        props["doi"] = eff_doi
+    if extracted.abstract:
+        props["abstract"] = extracted.abstract
+    # Crossref fills in anything we didn't already have.
+    for k, v in crossref_props.items():
+        props.setdefault(k, v)
+    raw: dict = {"pdf_meta": extracted.as_dict()["_raw"]}
+    if crossref_props:
+        raw["crossref"] = crossref_props
+    props["_raw"] = raw
 
     paper = client.add_node(type="paper", properties=props, provenance=provenance)
     summary.papers_added += 1
+    final_authors = crossref_authors if crossref_authors else eff_authors
     _attach_authors(
-        client, paper, authors,
+        client, paper, final_authors,
         summary=summary, provenance=provenance, cache={},
     )
+    _maybe_auto_enrich(client, paper["id"], has_pdf=True)
     return summary

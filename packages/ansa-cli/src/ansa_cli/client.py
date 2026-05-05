@@ -225,6 +225,31 @@ class Client:
     def list_plugins(self) -> list[dict]:
         return self._request("GET", "/plugins")
 
+    # ---- search / similar / fts admin ---------------------------------
+
+    def search(
+        self, q: str, *, type: str | None = None, limit: int = 50,
+    ) -> list[dict]:
+        body: dict = {"q": q, "limit": limit}
+        if type is not None:
+            body["type"] = type
+        return self._request("POST", "/search", json=body)
+
+    def similar(
+        self,
+        node_id: UUID | str,
+        *,
+        limit: int = 10,
+        type: str | None = None,
+    ) -> list[dict]:
+        body: dict = {"node_id": str(node_id), "limit": limit}
+        if type is not None:
+            body["type"] = type
+        return self._request("POST", "/similar", json=body)
+
+    def rebuild_fts(self) -> dict:
+        return self._request("POST", "/fts/rebuild")
+
     # ---- storage -------------------------------------------------------
 
     def put_file(

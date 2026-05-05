@@ -1,0 +1,80 @@
+"""HTTP /search and /similar."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from ansa_api import create_app
+from ansa_core import Graph
+from ansa_core.repository import SQLiteRepository
+
+
+@pytest.fixture
+def http(tmp_path):
+    g = Graph(SQLiteRepository("sqlite:///:memory:"), storage_root=tmp_path / "s")
+    from ansa_papers import plugin as papers_plugin
+
+    g.plugins.register_module(papers_plugin, name="papers")
+    g.plugins.call_register_schemas(g.types)
+    app = create_app(graph=g)
+    app.state.graph = g
+    return TestClient(app), g
+
+
+def test_search_route_returns_hits(http):
+    client, g = http
+    g.add_node("paper", {"title": "Spike sorting in V1", "abstract": "kilosort approach"})
+    r = client.post("/search", json={"q": "spike"})
+    assert r.status_code == 200
+    hits = r.json()
+    assert len(hits) == 1
+    assert hits[0]["type"] == "paper"
+
+
+def test_search_type_filter(http):
+    client, g = http
+    g.add_node("paper", {"title": "shared word", "abstract": "x"})
+    r = client.post("/search", json={"q": "shared", "type": "author"})
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+def test_search_invalid_limit(http):
+    client, _ = http
+    r = client.post("/search", json={"q": "x", "limit": 0})
+    assert r.status_code == 400
+
+
+def test_fts_rebuild_route(http):
+    client, g = http
+    g.add_node("paper", {"title": "Foo", "abstract": "bar"})
+    r = client.post("/fts/rebuild")
+    assert r.status_code == 200
+    assert r.json() == {"rebuilt": 1}
+
+
+def test_similar_requires_embedding(http):
+    client, g = http
+    p = g.add_node("paper", {"title": "no embedding", "abstract": "x"})
+    r = client.post("/similar", json={"node_id": str(p.id)})
+    assert r.status_code == 400
+
+
+def test_similar_ranks_by_cosine(http):
+    client, g = http
+    anchor = g.add_node("paper", {"title": "a", "abstract": "x", "embedding": [1.0, 0.0]})
+    near = g.add_node("paper", {"title": "near", "abstract": "x", "embedding": [0.99, 0.01]})
+    far = g.add_node("paper", {"title": "far", "abstract": "x", "embedding": [0.0, 1.0]})
+    r = client.post("/similar", json={"node_id": str(anchor.id), "limit": 5})
+    assert r.status_code == 200
+    hits = r.json()
+    assert hits[0]["node_id"] == str(near.id)
+    assert hits[-1]["node_id"] == str(far.id)
+    assert hits[0]["score"] > hits[-1]["score"]
+
+
+def test_similar_404(http):
+    client, _ = http
+    r = client.post("/similar", json={"node_id": "00000000-0000-0000-0000-000000000000"})
+    assert r.status_code == 404

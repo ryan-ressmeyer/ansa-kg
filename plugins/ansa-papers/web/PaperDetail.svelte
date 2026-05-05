@@ -1,10 +1,32 @@
 <script>
+  import { api } from '$lib/api.js';
+
   export let node;       // paper node from /nodes/{id}
   export let neighbors;  // result of /nodes/{id}/neighbors
 
   $: props = node?.properties ?? {};
 
   $: pdfUrl = props.pdf?.path ? '/storage/' + props.pdf.path : null;
+  $: textUrl = props.text?.path ? '/storage/' + props.text.path : null;
+  $: hasEmbedding = Array.isArray(props.embedding) && props.embedding.length > 0;
+
+  let similar = [];
+  let similarLoading = false;
+  let similarError = null;
+
+  async function loadSimilar() {
+    similarLoading = true;
+    similarError = null;
+    try {
+      const hits = await api.similar({ node_id: node.id, type: 'paper', limit: 10 });
+      const records = await Promise.all(hits.map((h) => api.getNode(h.node_id)));
+      similar = hits.map((h, i) => ({ ...h, node: records[i] }));
+    } catch (e) {
+      similarError = String(e.message || e);
+    } finally {
+      similarLoading = false;
+    }
+  }
 
   $: authoredEdges = (neighbors ?? [])
     .filter((n) => n.edge.type === 'authored_by')
@@ -33,6 +55,16 @@
       {#if props.arxiv_id}<span>arXiv: <a href="https://arxiv.org/abs/{props.arxiv_id}" target="_blank" rel="noopener">{props.arxiv_id}</a></span>{/if}
       {#if props.citekey}<span>citekey: <code>{props.citekey}</code></span>{/if}
       <span>provenance: {node.provenance}</span>
+      {#if props.text_status}<span>text: {props.text_status}</span>{/if}
+      {#if hasEmbedding}<span>embed: {props.embedding_model || 'yes'} ({props.embedding.length}d)</span>{/if}
+    </p>
+    <p class="enrich">
+      {#if textUrl}<a href={textUrl} target="_blank" rel="noopener">View plain text</a>{/if}
+      {#if hasEmbedding}
+        <button on:click={loadSimilar} disabled={similarLoading}>
+          {similarLoading ? 'Finding…' : 'Find similar papers'}
+        </button>
+      {/if}
     </p>
   </header>
 
@@ -48,6 +80,21 @@
       <h3>PDF</h3>
       <iframe src={pdfUrl} title="PDF"></iframe>
       <p class="dl"><a href={pdfUrl} target="_blank" rel="noopener">Open in new tab</a></p>
+    </section>
+  {/if}
+
+  {#if similarError}<p class="err">Similar failed: {similarError}</p>{/if}
+  {#if similar.length}
+    <section class="similar">
+      <h3>Similar papers</h3>
+      <ul>
+        {#each similar as s}
+          <li>
+            <a href="/nodes/{s.node.id}">{s.node.properties?.title || s.node_id.slice(0, 8)}</a>
+            <span class="score">cos {s.score.toFixed(3)}</span>
+          </li>
+        {/each}
+      </ul>
     </section>
   {/if}
 
@@ -84,4 +131,10 @@
   .rels ul { list-style: none; padding: 0; }
   .rels li { padding: 0.2rem 0; border-bottom: 1px solid #f4f4f5; }
   h3 { margin: 1rem 0 0.5rem; font-size: 1rem; }
+  .enrich { display: flex; gap: 0.75rem; align-items: center; margin: 0.5rem 0; }
+  .enrich button { padding: 0.25rem 0.6rem; font-size: 0.85rem; }
+  .similar ul { list-style: none; padding: 0; }
+  .similar li { padding: 0.2rem 0; display: flex; gap: 0.75rem; }
+  .similar .score { color: #71717a; font-size: 0.8rem; }
+  .err { color: #b91c1c; }
 </style>
