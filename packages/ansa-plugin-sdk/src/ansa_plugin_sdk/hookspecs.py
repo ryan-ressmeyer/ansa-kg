@@ -41,3 +41,12 @@ class AnsaHookSpecs:
     @hookspec
     def ansa_storage_roots(self) -> list[str]:
         """Declare relative storage-root names this plugin owns."""
+
+    @hookspec
+    def ansa_register_routes(self, app) -> None:
+        """Mount HTTP routes on the FastAPI app.
+
+        Plugins receive the same `FastAPI` instance the core API is mounted on
+        and are free to add routes under any path. Convention: namespace routes
+        under the plugin's domain (e.g. `/papers/...`) to avoid collisions.
+        """

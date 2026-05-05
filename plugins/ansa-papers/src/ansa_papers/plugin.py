@@ -40,5 +40,12 @@ def ansa_register_cli_commands(cli) -> None:
 
 
 @hookimpl
+def ansa_register_routes(app) -> None:
+    from ansa_papers.api import register
+
+    register(app)
+
+
+@hookimpl
 def ansa_storage_roots() -> list[str]:
     return ["pdfs", "ocr"]

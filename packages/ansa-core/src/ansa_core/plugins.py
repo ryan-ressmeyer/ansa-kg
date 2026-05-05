@@ -70,6 +70,9 @@ class PluginHost:
     def call_register_cli_commands(self, cli) -> None:
         self.pm.hook.ansa_register_cli_commands(cli=cli)
 
+    def call_register_routes(self, app) -> None:
+        self.pm.hook.ansa_register_routes(app=app)
+
     def storage_roots(self) -> dict[str, list[str]]:
         """Map plugin name -> declared storage-root names."""
         out: dict[str, list[str]] = {}

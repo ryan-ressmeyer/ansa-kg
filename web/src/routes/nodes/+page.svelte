@@ -10,15 +10,18 @@
 
   let ColumnsComponent = null;
   let FiltersComponent = null;
+  let ActionsComponent = null;
   let filterState = {};   // controlled by the active filters component
 
   async function refreshSlots() {
     if (typeFilter) {
       ColumnsComponent = await loadSlot('list-columns', typeFilter);
       FiltersComponent = await loadSlot('list-filters', typeFilter);
+      ActionsComponent = await loadSlot('page-actions', typeFilter);
     } else {
       ColumnsComponent = null;
       FiltersComponent = null;
+      ActionsComponent = null;
     }
     filterState = {};
   }
@@ -73,6 +76,9 @@
     </select>
   </label>
   <input placeholder="search properties..." bind:value={search} on:input={refresh} />
+  {#if ActionsComponent}
+    <span class="page-actions"><svelte:component this={ActionsComponent} /></span>
+  {/if}
 </div>
 
 {#if FiltersComponent}
@@ -103,6 +109,7 @@
 
 <style>
   .toolbar { display: flex; gap: 1rem; margin-bottom: 1rem; align-items: center; }
+  .page-actions { margin-left: auto; }
   .plugin-filters { margin-bottom: 1rem; padding: 0.5rem 0.75rem; background: #f9fafb; border: 1px solid #e4e4e7; border-radius: 4px; }
   input, select { padding: 0.25rem 0.5rem; }
   table { width: 100%; border-collapse: collapse; }

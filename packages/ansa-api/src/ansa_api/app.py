@@ -42,11 +42,18 @@ def create_app(graph: Graph | None = None, *, db_url: str | None = None) -> Fast
     else:
         @asynccontextmanager
         async def lifespan(app: FastAPI):
-            app.state.graph = Graph.open(db_url)  # type: ignore[arg-type]
+            g = Graph.open(db_url)  # type: ignore[arg-type]
+            app.state.graph = g
+            g.plugins.call_register_routes(app=app)
             yield
 
     app = FastAPI(title="ansa-kg", version="0.1.0", lifespan=lifespan)
     register_routes(app)
+    # When graph is supplied directly (tests, in-process Client) lifespan is
+    # often bypassed, so register plugin routes now. Deferred construction
+    # via db_url runs the hook from the lifespan above.
+    if graph is not None:
+        graph.plugins.call_register_routes(app=app)
     _mount_web(app)
     return app
 

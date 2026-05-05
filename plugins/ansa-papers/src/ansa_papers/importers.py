@@ -80,10 +80,13 @@ class ImportSummary:
     authors_added: int = 0
     edges_added: int = 0
     skipped: list[str] = None  # type: ignore[assignment]
+    paper_ids: list[str] = None  # type: ignore[assignment]
 
     def __post_init__(self):
         if self.skipped is None:
             self.skipped = []
+        if self.paper_ids is None:
+            self.paper_ids = []
 
 
 # ---------- citekey utilities -------------------------------------------
@@ -242,6 +245,7 @@ def import_bibtex(
 
         paper = client.add_node(type="paper", properties=properties, provenance=provenance)
         summary.papers_added += 1
+        summary.paper_ids.append(paper["id"])
 
         _attach_authors(
             client, paper, _split_authors(fields.get("author", "")),
@@ -329,6 +333,7 @@ def import_doi(
 
     paper = client.add_node(type="paper", properties=props, provenance=provenance)
     summary.papers_added += 1
+    summary.paper_ids.append(paper["id"])
     _attach_authors(
         client, paper, authors,
         summary=summary, provenance=provenance, cache={},
@@ -446,6 +451,7 @@ def import_arxiv(
 
     paper = client.add_node(type="paper", properties=props, provenance=provenance)
     summary.papers_added += 1
+    summary.paper_ids.append(paper["id"])
     _attach_authors(
         client, paper, authors,
         summary=summary, provenance=provenance, cache={},
@@ -617,6 +623,7 @@ def import_pdf(
 
     paper = client.add_node(type="paper", properties=props, provenance=provenance)
     summary.papers_added += 1
+    summary.paper_ids.append(paper["id"])
     final_authors = crossref_authors if crossref_authors else eff_authors
     _attach_authors(
         client, paper, final_authors,

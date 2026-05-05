@@ -6,6 +6,7 @@ requires-python = ">=3.12"
 dependencies = [
     "ansa-core",
     "ansa-cli",
+    "ansa-api",
     "ansa-plugin-sdk",
     "click>=8.1",
     "bibtexparser>=2.0.0b7",
