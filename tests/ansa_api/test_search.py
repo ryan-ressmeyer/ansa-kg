@@ -12,7 +12,7 @@ from ansa_core.repository import SQLiteRepository
 
 @pytest.fixture
 def http(tmp_path):
-    g = Graph(SQLiteRepository("sqlite:///:memory:"), storage_root=tmp_path / "s")
+    g = Graph(SQLiteRepository("sqlite:///:memory:", use_migrations=False), storage_root=tmp_path / "s")
     from ansa_papers import plugin as papers_plugin
 
     g.plugins.register_module(papers_plugin, name="papers")

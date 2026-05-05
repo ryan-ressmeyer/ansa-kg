@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from datetime import datetime, timezone
 from typing import Iterable
 from uuid import UUID
@@ -9,6 +10,7 @@ from sqlalchemy.engine import Row
 from sqlalchemy.pool import StaticPool
 
 from ansa_core.models import Edge, Node
+from ansa_core.repository.migrations import upgrade_to_head, verify_at_head
 from ansa_core.repository.schema import FTS_DDL, FTS_TABLE_NAME, edges, metadata, nodes
 
 
@@ -43,7 +45,13 @@ def _row_to_edge(row: Row) -> Edge:
 class SQLiteRepository:
     """Default repository: SQLite via SQLAlchemy Core."""
 
-    def __init__(self, url: str = "sqlite:///graph.db", *, echo: bool = False):
+    def __init__(
+        self,
+        url: str = "sqlite:///graph.db",
+        *,
+        echo: bool = False,
+        use_migrations: bool = True,
+    ):
         # In-memory SQLite is per-connection; use StaticPool so all threads
         # (e.g. FastAPI's sync-handler thread pool) share one connection and
         # see the same DB. File-backed URLs use the default pool.
@@ -58,11 +66,19 @@ class SQLiteRepository:
             def _fk_on(dbapi_conn, _):  # noqa: ANN001
                 dbapi_conn.execute("PRAGMA foreign_keys = ON")
 
-        metadata.create_all(self.engine)
         self._fts_enabled = url.startswith("sqlite")
-        if self._fts_enabled:
-            with self.engine.begin() as conn:
-                conn.exec_driver_sql(FTS_DDL)
+        if use_migrations:
+            auto = os.environ.get("ANSA_AUTO_MIGRATE", "1") != "0"
+            if auto:
+                upgrade_to_head(self.engine)
+            else:
+                verify_at_head(self.engine)
+        else:
+            # Test/legacy fast path: build schema directly, no alembic.
+            metadata.create_all(self.engine)
+            if self._fts_enabled:
+                with self.engine.begin() as conn:
+                    conn.exec_driver_sql(FTS_DDL)
 
     # ---- nodes ----------------------------------------------------------
 

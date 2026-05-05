@@ -7,7 +7,7 @@ from ansa_core.repository import SQLiteRepository
 
 
 def _g(tmp_path) -> Graph:
-    g = Graph(SQLiteRepository("sqlite:///:memory:"), storage_root=tmp_path / "s")
+    g = Graph(SQLiteRepository("sqlite:///:memory:", use_migrations=False), storage_root=tmp_path / "s")
     # Register a minimal paper schema directly so we don't depend on the
     # papers plugin being importable from this test.
     from ansa_papers import plugin as papers_plugin

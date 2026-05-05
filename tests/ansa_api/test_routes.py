@@ -149,7 +149,7 @@ async def test_spa_index_served_when_build_exists(client, tmp_path, monkeypatch)
     from ansa_core import Graph
     from ansa_core.repository import SQLiteRepository
 
-    app = create_app(graph=Graph(SQLiteRepository("sqlite:///:memory:")))
+    app = create_app(graph=Graph(SQLiteRepository("sqlite:///:memory:", use_migrations=False)))
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         async with app.router.lifespan_context(app):

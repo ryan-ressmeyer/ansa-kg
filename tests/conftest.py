@@ -30,7 +30,7 @@ def graph_with_papers(tmp_path) -> Graph:
     from ansa_papers import plugin as papers_plugin
 
     g = Graph(
-        SQLiteRepository("sqlite:///:memory:"),
+        SQLiteRepository("sqlite:///:memory:", use_migrations=False),
         storage_root=tmp_path / "storage",
     )
     g.plugins.register_module(papers_plugin, name="papers")

@@ -24,7 +24,7 @@ from ansa_core.repository import SQLiteRepository
 def graph(tmp_path) -> Graph:
     """Fresh in-memory graph with no plugin discovery; tmp storage root."""
     return Graph(
-        SQLiteRepository("sqlite:///:memory:"),
+        SQLiteRepository("sqlite:///:memory:", use_migrations=False),
         storage_root=tmp_path / "storage",
     )
 
@@ -43,7 +43,7 @@ def graph_with_plugin(tmp_path) -> Callable[[ModuleType], Graph]:
 
     def _factory(module: ModuleType, *, name: str | None = None) -> Graph:
         g = Graph(
-            SQLiteRepository("sqlite:///:memory:"),
+            SQLiteRepository("sqlite:///:memory:", use_migrations=False),
             storage_root=tmp_path / "storage",
         )
         g.plugins.register_module(module, name=name)

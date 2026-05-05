@@ -371,6 +371,52 @@ def fts_rebuild(ctx, socket_path, db_url, pretty):
     emit(out, pretty)
 
 
+# ---- db group ---------------------------------------------------------
+
+@cli.group()
+def db():
+    """Database schema management (alembic)."""
+
+
+@db.command("migrate")
+@click.option("--db", "db_url", default=DEFAULT_DB_URL, envvar="ANSA_DB_URL",
+              show_default=True, help="Database URL to upgrade.")
+def db_migrate(db_url):
+    """Upgrade the schema at --db to head.
+
+    Stamps pre-alembic dev DBs at revision 0001 on first run, then upgrades.
+    Downgrades are intentionally not exposed here — invoke `alembic` directly.
+    """
+    from sqlalchemy import create_engine
+    from ansa_core.repository.migrations import upgrade_to_head
+
+    engine = create_engine(db_url, future=True)
+    try:
+        upgrade_to_head(engine)
+    finally:
+        engine.dispose()
+    emit({"ok": True, "db": db_url})
+
+
+@db.command("revision")
+@click.argument("message")
+@click.option("--autogenerate", is_flag=True, default=False,
+              help="Use autogenerate (compares metadata to a live DB).")
+@click.option("--db", "db_url", default=DEFAULT_DB_URL, envvar="ANSA_DB_URL",
+              show_default=True, help="DB to compare against (autogenerate only).")
+def db_revision(message, autogenerate, db_url):
+    """Author a new migration (dev-only)."""
+    from alembic import command
+    from alembic.config import Config
+    from ansa_core.repository.migrations import _script_location
+
+    cfg = Config()
+    cfg.set_main_option("script_location", _script_location())
+    if autogenerate:
+        cfg.set_main_option("sqlalchemy.url", db_url)
+    command.revision(cfg, message=message, autogenerate=autogenerate)
+
+
 # ---- ansa serve --------------------------------------------------------
 
 @cli.command("serve")
