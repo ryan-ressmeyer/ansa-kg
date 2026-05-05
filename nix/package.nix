@@ -86,6 +86,13 @@ let
       find $UV_CACHE_DIR -type d -exec chmod 0755 {} +
       find $UV_CACHE_DIR -type f -exec chmod 0644 {} +
 
+      # Diagnostic: dump a sorted manifest of file paths + sha256s to
+      # stderr so cross-run hash drift is debuggable from build logs.
+      echo "===== uv-cache manifest =====" >&2
+      ( cd $UV_CACHE_DIR && find . -type f -print0 \
+          | LC_ALL=C sort -z | xargs -0 sha256sum ) >&2
+      echo "===== end manifest =====" >&2
+
       # Deterministic tar: sorted, zeroed owner/group, fixed mtime.
       tar \
         --sort=name \
