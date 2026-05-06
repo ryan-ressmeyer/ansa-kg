@@ -276,6 +276,15 @@ class Client:
             raise ClientError(r.status_code, detail)
         return r.content
 
+    def move_file(
+        self, plugin: str, root: str, src: str, dst: str,
+        *, overwrite: bool = False,
+    ) -> dict:
+        return self._request(
+            "POST", f"/storage/{plugin}/{root}/move",
+            json={"src": src, "dst": dst, "overwrite": overwrite},
+        )
+
     def head_file(self, plugin: str, root: str, path: str) -> dict | None:
         r = self._backend.request("HEAD", f"/api/storage/{plugin}/{root}/{path}")
         if r.status_code == 404:

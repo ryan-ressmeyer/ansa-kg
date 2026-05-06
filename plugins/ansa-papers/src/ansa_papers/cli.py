@@ -286,6 +286,71 @@ def paper_verify(
     click.echo(json.dumps(out, indent=2 if pretty else None))
 
 
+@paper.command("rekey")
+@socket_option
+@db_option
+@pretty_option
+@click.option("--id", "paper_id", default=None, help="A single paper id.")
+@click.option("--all", "do_all", is_flag=True, help="Rekey every paper.")
+@click.option("--dry-run", is_flag=True, help="Compute proposed citekeys without writing.")
+@click.option("--limit", type=int, default=None, help="Stop after N papers (with --all).")
+@click.pass_context
+def paper_rekey(
+    ctx, socket_path, db_url, pretty,
+    paper_id, do_all, dry_run, limit,
+):
+    """Recompute citekeys from current metadata; rename PDFs and text sidecars.
+
+    Verify rewrites paper metadata in place but never the citekey;
+    rekey is the identity-update pass that derives a fresh citekey from
+    title/year/first-author and renames storage files. With --all,
+    papers whose citekey already matches the proposed value are
+    skipped silently.
+    """
+    if bool(paper_id) == bool(do_all):
+        click.echo(json.dumps({"error": "specify exactly one of --id, --all"}), err=True)
+        sys.exit(1)
+
+    client = _client_ctx(ctx, socket_path, db_url)
+    from ansa_papers.rekey import rekey_paper
+
+    if paper_id:
+        targets = [paper_id]
+    else:
+        papers = client.query({"type": "paper", "limit": limit or 100000})
+        targets = [p["id"] for p in papers]
+        if limit:
+            targets = targets[:limit]
+
+    results: list[dict] = []
+    for pid in targets:
+        res = rekey_paper(client, pid, dry_run=dry_run)
+        if res.status == "unchanged":
+            continue
+        row = {
+            "id": res.paper_id,
+            "old_citekey": res.old_citekey,
+            "new_citekey": res.new_citekey,
+            "status": res.status,
+        }
+        if res.warnings:
+            row["warnings"] = res.warnings
+        results.append(row)
+        if do_all:
+            click.echo(
+                f"  [{len(results)}] {res.old_citekey} → {res.new_citekey}: {res.status}",
+                err=True,
+            )
+
+    out = {
+        "scanned": len(targets),
+        "changed": len(results),
+        "dry_run": dry_run,
+        "results": results,
+    }
+    click.echo(json.dumps(out, indent=2 if pretty else None))
+
+
 @paper.command("similar")
 @socket_option
 @db_option

@@ -255,6 +255,28 @@ def register_routes(app: FastAPI) -> None:
             full, media_type=graph.storage.guess_content_type(path),
         )
 
+    @router.post("/storage/{plugin}/{root}/move")
+    async def storage_move(
+        plugin: str, root: str, request: Request,
+        graph: Graph = Depends(_graph),
+    ) -> dict:
+        body = await request.json()
+        src = body.get("src")
+        dst = body.get("dst")
+        overwrite = bool(body.get("overwrite", False))
+        if not isinstance(src, str) or not isinstance(dst, str):
+            raise HTTPException(status_code=400, detail="src and dst required")
+        try:
+            full = graph.storage.move(
+                plugin, root, src, dst, overwrite=overwrite,
+            )
+        except StorageError as e:
+            raise _storage_error(e)
+        return {
+            "plugin": plugin, "root": root, "src": src, "dst": dst,
+            "size": full.stat().st_size,
+        }
+
     @router.head("/storage/{plugin}/{root}/{path:path}")
     def storage_head(
         plugin: str, root: str, path: str,

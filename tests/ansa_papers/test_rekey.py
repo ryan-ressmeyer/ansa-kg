@@ -1,0 +1,175 @@
+"""Tests for `ansa paper rekey` — citekey recomputation + storage rename."""
+
+from __future__ import annotations
+
+import pytest
+
+from ansa_papers.rekey import compute_proposed_citekey, rekey_paper
+from ansa_plugin_sdk.testing import make_client
+
+
+# ---- helpers -----------------------------------------------------------
+
+
+def _seed_paper(
+    c,
+    *,
+    citekey: str,
+    title: str,
+    year: int | None,
+    first_author: str,
+    extra_authors: list[str] | None = None,
+    pdf_bytes: bytes | None = b"%PDF-fake",
+    sidecar: str | None = None,
+    content_hash: str = "deadbeef" * 4,
+) -> dict:
+    """Create a paper with authored_by edges + optional pdf/sidecar in storage."""
+    props: dict = {"title": title, "citekey": citekey}
+    if year is not None:
+        props["year"] = year
+    if pdf_bytes is not None:
+        props["pdf"] = {
+            "kind": "file_ref",
+            "path": f"papers/pdfs/{citekey}.pdf",
+            "content_hash": content_hash,
+            "managed_by_plugin": "papers",
+        }
+    paper = c.add_node(type="paper", properties=props, provenance="test")
+
+    authors = [first_author] + (extra_authors or [])
+    for pos, name in enumerate(authors):
+        a = c.add_node(type="author", properties={"name": name}, provenance="test")
+        c.add_edge(
+            source=paper["id"], target=a["id"], type="authored_by",
+            properties={"position": pos}, provenance="test",
+        )
+
+    if pdf_bytes is not None:
+        c.put_file("papers", "pdfs", f"{citekey}.pdf", pdf_bytes,
+                   content_type="application/pdf")
+    if sidecar is not None:
+        c.put_file("papers", "ocr", f"{citekey}.txt", sidecar.encode(),
+                   content_type="text/plain")
+    return paper
+
+
+# ---- compute_proposed_citekey -----------------------------------------
+
+
+def test_proposed_citekey_unchanged_when_correct(graph_with_papers):
+    c = make_client(graph_with_papers)
+    p = _seed_paper(
+        c, citekey="thilo2003the", title="The site of saccadic suppression",
+        year=2003, first_author="Thilo, Karen V.",
+    )
+    assert compute_proposed_citekey(c, p) == "thilo2003the"
+
+
+def test_proposed_citekey_recomputes_from_metadata(graph_with_papers):
+    c = make_client(graph_with_papers)
+    p = _seed_paper(
+        c, citekey="indeed2004brief", title="The site of saccadic suppression",
+        year=2003, first_author="Thilo, Karen V.",
+    )
+    assert compute_proposed_citekey(c, p) == "thilo2003the"
+
+
+# ---- rekey_paper -------------------------------------------------------
+
+
+def test_rekey_unchanged_no_op(graph_with_papers):
+    c = make_client(graph_with_papers)
+    p = _seed_paper(
+        c, citekey="smith2020on", title="On Vision Models", year=2020,
+        first_author="Smith, Jane",
+    )
+    res = rekey_paper(c, p["id"])
+    assert res.status == "unchanged"
+    assert res.old_citekey == res.new_citekey == "smith2020on"
+
+
+def test_rekey_renames_pdf_and_sidecar(graph_with_papers):
+    c = make_client(graph_with_papers)
+    p = _seed_paper(
+        c, citekey="indeed2004brief", title="The site of saccadic suppression",
+        year=2003, first_author="Thilo, Karen V.",
+        pdf_bytes=b"%PDF-real-content", sidecar="extracted text",
+    )
+    res = rekey_paper(c, p["id"])
+    assert res.status == "renamed"
+    assert res.old_citekey == "indeed2004brief"
+    assert res.new_citekey == "thilo2003the"
+
+    # DB updated
+    refreshed = c.get_node(p["id"])
+    assert refreshed["properties"]["citekey"] == "thilo2003the"
+    assert refreshed["properties"]["pdf"]["path"] == "papers/pdfs/thilo2003the.pdf"
+
+    # Files moved
+    assert c.get_file("papers", "pdfs", "thilo2003the.pdf") == b"%PDF-real-content"
+    assert c.get_file("papers", "ocr", "thilo2003the.txt") == b"extracted text"
+    assert c.head_file("papers", "pdfs", "indeed2004brief.pdf") is None
+    assert c.head_file("papers", "ocr", "indeed2004brief.txt") is None
+
+
+def test_rekey_collision_resolved_with_hash_suffix(graph_with_papers):
+    c = make_client(graph_with_papers)
+    # Existing paper already owns the natural citekey.
+    _seed_paper(
+        c, citekey="thilo2003the", title="Some other Thilo paper", year=2003,
+        first_author="Thilo, Karen V.", pdf_bytes=None,
+    )
+    p = _seed_paper(
+        c, citekey="indeed2004brief", title="The site of saccadic suppression",
+        year=2003, first_author="Thilo, Karen V.", pdf_bytes=None,
+    )
+    res = rekey_paper(c, p["id"])
+    assert res.status == "collision-resolved"
+    assert res.new_citekey.startswith("thilo2003the")
+    assert res.new_citekey != "thilo2003the"
+    assert len(res.new_citekey) == len("thilo2003the") + 4
+
+
+def test_rekey_dry_run_does_not_mutate(graph_with_papers):
+    c = make_client(graph_with_papers)
+    p = _seed_paper(
+        c, citekey="indeed2004brief", title="The site of saccadic suppression",
+        year=2003, first_author="Thilo, Karen V.",
+        pdf_bytes=b"%PDF-real", sidecar="text",
+    )
+    res = rekey_paper(c, p["id"], dry_run=True)
+    assert res.status == "would-rename"
+    assert res.new_citekey == "thilo2003the"
+
+    # Nothing actually changed.
+    refreshed = c.get_node(p["id"])
+    assert refreshed["properties"]["citekey"] == "indeed2004brief"
+    assert c.head_file("papers", "pdfs", "indeed2004brief.pdf") is not None
+    assert c.head_file("papers", "ocr", "indeed2004brief.txt") is not None
+    assert c.head_file("papers", "pdfs", "thilo2003the.pdf") is None
+
+
+def test_rekey_paper_without_pdf(graph_with_papers):
+    c = make_client(graph_with_papers)
+    p = _seed_paper(
+        c, citekey="indeed2004brief", title="The site of saccadic suppression",
+        year=2003, first_author="Thilo, Karen V.", pdf_bytes=None,
+    )
+    res = rekey_paper(c, p["id"])
+    assert res.status == "renamed"
+    refreshed = c.get_node(p["id"])
+    assert refreshed["properties"]["citekey"] == "thilo2003the"
+    assert "pdf" not in refreshed["properties"]
+
+
+def test_rekey_uses_first_author_by_position(graph_with_papers):
+    """First author is determined by authored_by edge position, not insertion order."""
+    c = make_client(graph_with_papers)
+    p = _seed_paper(
+        c, citekey="wrong2020paper", title="Vision Stuff", year=2020,
+        first_author="Smith, Jane",  # position 0
+        extra_authors=["Adams, Bob"],  # position 1
+        pdf_bytes=None,
+    )
+    # Expected: smith2020vision (position-0 author)
+    assert compute_proposed_citekey(c, p) == "smith2020vision"

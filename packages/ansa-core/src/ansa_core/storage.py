@@ -97,6 +97,26 @@ class StorageRoots:
             )
         return full
 
+    def move(
+        self, plugin: str, root: str, src_rel: str, dst_rel: str,
+        *, overwrite: bool = False,
+    ) -> Path:
+        """Rename a file within a single (plugin, root). Atomic via os.replace."""
+        src = self.resolve(plugin, root, src_rel)
+        dst = self.resolve(plugin, root, dst_rel)
+        if not src.is_file():
+            raise StorageError(
+                f"no file at {plugin}/{root}/{src_rel}", code="missing",
+            )
+        if dst.exists() and not overwrite:
+            raise StorageError(
+                f"destination already exists: {plugin}/{root}/{dst_rel}",
+                code="exists",
+            )
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(src, dst)
+        return dst
+
     def head(self, plugin: str, root: str, rel_path: str) -> dict | None:
         try:
             full = self.resolve(plugin, root, rel_path)
