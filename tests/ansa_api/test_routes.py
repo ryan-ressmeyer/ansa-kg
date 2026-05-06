@@ -29,76 +29,76 @@ async def papers_client(graph_with_papers):
 
 
 async def test_healthz(client):
-    r = await client.get("/healthz")
+    r = await client.get("/api/healthz")
     assert r.status_code == 200
     assert r.json() == {"ok": True}
 
 
 async def test_node_crud_roundtrip(client):
-    r = await client.post("/nodes", json={"type": "note", "properties": {"title": "hi"}})
+    r = await client.post("/api/nodes", json={"type": "note", "properties": {"title": "hi"}})
     assert r.status_code == 201
     node = r.json()
     nid = node["id"]
     assert node["type"] == "note"
     assert node["properties"]["title"] == "hi"
 
-    r = await client.get(f"/nodes/{nid}")
+    r = await client.get(f"/api/nodes/{nid}")
     assert r.status_code == 200
     assert r.json()["id"] == nid
 
     r = await client.patch(
-        f"/nodes/{nid}", json={"properties": {"title": "hi2"}, "provenance": "edited"},
+        f"/api/nodes/{nid}", json={"properties": {"title": "hi2"}, "provenance": "edited"},
     )
     assert r.status_code == 200
     assert r.json()["properties"]["title"] == "hi2"
     assert r.json()["provenance"] == "edited"
 
-    r = await client.get("/nodes", params={"type": "note"})
+    r = await client.get("/api/nodes", params={"type": "note"})
     assert r.status_code == 200
     assert len(r.json()) == 1
 
-    r = await client.delete(f"/nodes/{nid}")
+    r = await client.delete(f"/api/nodes/{nid}")
     assert r.status_code == 200
     assert r.json() == {"deleted": True}
 
-    r = await client.get(f"/nodes/{nid}")
+    r = await client.get(f"/api/nodes/{nid}")
     assert r.status_code == 404
 
 
 async def test_edge_crud_and_neighbors(client):
-    a = (await client.post("/nodes", json={"type": "note"})).json()
-    b = (await client.post("/nodes", json={"type": "note"})).json()
+    a = (await client.post("/api/nodes", json={"type": "note"})).json()
+    b = (await client.post("/api/nodes", json={"type": "note"})).json()
 
     r = await client.post(
-        "/edges",
+        "/api/edges",
         json={"source": a["id"], "target": b["id"], "type": "links_to"},
     )
     assert r.status_code == 201
     eid = r.json()["id"]
 
-    r = await client.get(f"/nodes/{a['id']}/neighbors", params={"direction": "out"})
+    r = await client.get(f"/api/nodes/{a['id']}/neighbors", params={"direction": "out"})
     assert r.status_code == 200
     items = r.json()
     assert len(items) == 1
     assert items[0]["node"]["id"] == b["id"]
     assert items[0]["edge"]["type"] == "links_to"
 
-    r = await client.delete(f"/edges/{eid}")
+    r = await client.delete(f"/api/edges/{eid}")
     assert r.status_code == 200
     assert r.json() == {"deleted": True}
 
 
 async def test_neighbors_404(client):
-    r = await client.get("/nodes/00000000-0000-0000-0000-000000000000/neighbors")
+    r = await client.get("/api/nodes/00000000-0000-0000-0000-000000000000/neighbors")
     assert r.status_code == 404
 
 
 async def test_query_endpoint(client):
-    await client.post("/nodes", json={"type": "paper", "properties": {"year": 2021}})
-    await client.post("/nodes", json={"type": "paper", "properties": {"year": 2019}})
+    await client.post("/api/nodes", json={"type": "paper", "properties": {"year": 2021}})
+    await client.post("/api/nodes", json={"type": "paper", "properties": {"year": 2019}})
 
     r = await client.post(
-        "/query",
+        "/api/query",
         json={"type": "paper", "where": {"year": {"ge": 2020}}},
     )
     assert r.status_code == 200
@@ -108,13 +108,13 @@ async def test_query_endpoint(client):
 
 
 async def test_query_bad_spec(client):
-    r = await client.post("/query", json={"where": {"x": {"weird_op": 1}}})
+    r = await client.post("/api/query", json={"where": {"x": {"weird_op": 1}}})
     assert r.status_code == 400
 
 
 async def test_validation_error_returns_422(papers_client):
     r = await papers_client.post(
-        "/nodes",
+        "/api/nodes",
         json={"type": "paper", "properties": {}},  # missing required title/authors
     )
     assert r.status_code == 422
@@ -122,18 +122,18 @@ async def test_validation_error_returns_422(papers_client):
 
 
 async def test_types_listing(papers_client):
-    r = await papers_client.get("/types")
+    r = await papers_client.get("/api/types")
     assert r.status_code == 200
     body = r.json()
     assert "paper" in body["nodes"]
     assert "cites" in body["edges"]
 
-    r = await papers_client.get("/types/paper", params={"kind": "node"})
+    r = await papers_client.get("/api/types/paper", params={"kind": "node"})
     assert r.status_code == 200
     assert r.json()["name"] == "paper"
     assert "title" in r.json()["fields"]
 
-    r = await papers_client.get("/types/missing")
+    r = await papers_client.get("/api/types/missing")
     assert r.status_code == 404
 
 
@@ -159,7 +159,7 @@ async def test_spa_index_served_when_build_exists(client, tmp_path, monkeypatch)
 
 
 async def test_plugins_listing(papers_client):
-    r = await papers_client.get("/plugins")
+    r = await papers_client.get("/api/plugins")
     assert r.status_code == 200
     names = [p["name"] for p in r.json()]
     assert "papers" in names

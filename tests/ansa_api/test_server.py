@@ -26,14 +26,14 @@ async def test_uds_roundtrip(tmp_path: Path, graph):
         await asyncio.wait_for(ready.wait(), timeout=5.0)
         transport = httpx.AsyncHTTPTransport(uds=str(socket))
         async with httpx.AsyncClient(transport=transport, base_url="http://uds") as c:
-            r = await c.get("/healthz")
+            r = await c.get("/api/healthz")
             assert r.status_code == 200
             assert r.json() == {"ok": True}
 
-            r = await c.post("/nodes", json={"type": "note"})
+            r = await c.post("/api/nodes", json={"type": "note"})
             assert r.status_code == 201
             nid = r.json()["id"]
-            r = await c.get(f"/nodes/{nid}")
+            r = await c.get(f"/api/nodes/{nid}")
             assert r.status_code == 200
     finally:
         for s in server_holder:

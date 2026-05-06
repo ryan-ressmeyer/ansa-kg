@@ -2,7 +2,7 @@
 // no auth, no streaming.
 
 async function request(method, path, body) {
-  const r = await fetch(path, {
+  const r = await fetch('/api' + path, {
     method,
     headers: body ? { 'content-type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,

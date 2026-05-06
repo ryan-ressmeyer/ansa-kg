@@ -1,21 +1,25 @@
 """HTTP routes mirroring the CLI.
 
+All endpoints are mounted under the `/api` prefix so the SvelteKit SPA
+owns the root URL space (without this, hard-loading e.g. `/nodes` in a
+browser hits the JSON list endpoint instead of the SPA fallback).
+
 Endpoints:
-  GET    /healthz
-  GET    /nodes                  list nodes (type, limit)
-  POST   /nodes                  create
-  GET    /nodes/{id}             fetch
-  PATCH  /nodes/{id}             replace properties / provenance
-  DELETE /nodes/{id}
-  GET    /nodes/{id}/neighbors   one-hop traversal (edge, direction)
-  GET    /edges                  list (source, target, type, limit)
-  POST   /edges                  create
-  GET    /edges/{id}
-  DELETE /edges/{id}
-  POST   /query                  run query DSL spec
-  GET    /types                  list registered node/edge type names
-  GET    /types/{name}           show one (kind=node|edge)
-  GET    /plugins                list installed plugins
+  GET    /api/healthz
+  GET    /api/nodes                  list nodes (type, limit)
+  POST   /api/nodes                  create
+  GET    /api/nodes/{id}             fetch
+  PATCH  /api/nodes/{id}             replace properties / provenance
+  DELETE /api/nodes/{id}
+  GET    /api/nodes/{id}/neighbors   one-hop traversal (edge, direction)
+  GET    /api/edges                  list (source, target, type, limit)
+  POST   /api/edges                  create
+  GET    /api/edges/{id}
+  DELETE /api/edges/{id}
+  POST   /api/query                  run query DSL spec
+  GET    /api/types                  list registered node/edge type names
+  GET    /api/types/{name}           show one (kind=node|edge)
+  GET    /api/plugins                list installed plugins
 
 Validation errors from the type system raise 422; missing nodes/edges 404;
 bad inputs 400. Bodies and responses are JSON.
@@ -26,7 +30,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 
 from ansa_core import Edge, Graph, Node
@@ -55,13 +59,15 @@ def _graph(request: Request) -> Graph:
 
 
 def register_routes(app: FastAPI) -> None:
-    @app.get("/healthz")
+    router = APIRouter(prefix="/api")
+
+    @router.get("/healthz")
     def healthz() -> dict:
         return {"ok": True}
 
     # ---- nodes ---------------------------------------------------------
 
-    @app.get("/nodes", response_model=list[Node])
+    @router.get("/nodes", response_model=list[Node])
     def list_nodes(
         type: str | None = None,
         limit: int | None = None,
@@ -69,21 +75,21 @@ def register_routes(app: FastAPI) -> None:
     ) -> list[Node]:
         return graph.list_nodes(type=type, limit=limit)
 
-    @app.post("/nodes", response_model=Node, status_code=201)
+    @router.post("/nodes", response_model=Node, status_code=201)
     def create_node(body: NodeCreate, graph: Graph = Depends(_graph)) -> Node:
         try:
             return graph.add_node(body.type, body.properties, provenance=body.provenance)
         except GraphValidationError as e:
             raise HTTPException(status_code=422, detail={"errors": e.result.errors})
 
-    @app.get("/nodes/{node_id}", response_model=Node)
+    @router.get("/nodes/{node_id}", response_model=Node)
     def get_node(node_id: UUID, graph: Graph = Depends(_graph)) -> Node:
         n = graph.get_node(node_id)
         if n is None:
             raise HTTPException(status_code=404, detail=f"node {node_id} not found")
         return n
 
-    @app.patch("/nodes/{node_id}", response_model=Node)
+    @router.patch("/nodes/{node_id}", response_model=Node)
     def update_node(
         node_id: UUID, body: NodeUpdate, graph: Graph = Depends(_graph),
     ) -> Node:
@@ -98,11 +104,11 @@ def register_routes(app: FastAPI) -> None:
         except GraphValidationError as e:
             raise HTTPException(status_code=422, detail={"errors": e.result.errors})
 
-    @app.delete("/nodes/{node_id}", response_model=DeleteResult)
+    @router.delete("/nodes/{node_id}", response_model=DeleteResult)
     def delete_node(node_id: UUID, graph: Graph = Depends(_graph)) -> DeleteResult:
         return DeleteResult(deleted=graph.delete_node(node_id))
 
-    @app.get("/nodes/{node_id}/neighbors", response_model=list[NeighborItem])
+    @router.get("/nodes/{node_id}/neighbors", response_model=list[NeighborItem])
     def neighbors(
         node_id: UUID,
         edge: str | None = Query(default=None),
@@ -121,7 +127,7 @@ def register_routes(app: FastAPI) -> None:
 
     # ---- edges ---------------------------------------------------------
 
-    @app.get("/edges", response_model=list[Edge])
+    @router.get("/edges", response_model=list[Edge])
     def list_edges(
         source: UUID | None = None,
         target: UUID | None = None,
@@ -131,7 +137,7 @@ def register_routes(app: FastAPI) -> None:
     ) -> list[Edge]:
         return graph.list_edges(source=source, target=target, type=type, limit=limit)
 
-    @app.post("/edges", response_model=Edge, status_code=201)
+    @router.post("/edges", response_model=Edge, status_code=201)
     def create_edge(body: EdgeCreate, graph: Graph = Depends(_graph)) -> Edge:
         try:
             return graph.add_edge(
@@ -143,20 +149,20 @@ def register_routes(app: FastAPI) -> None:
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
-    @app.get("/edges/{edge_id}", response_model=Edge)
+    @router.get("/edges/{edge_id}", response_model=Edge)
     def get_edge(edge_id: UUID, graph: Graph = Depends(_graph)) -> Edge:
         e = graph.get_edge(edge_id)
         if e is None:
             raise HTTPException(status_code=404, detail=f"edge {edge_id} not found")
         return e
 
-    @app.delete("/edges/{edge_id}", response_model=DeleteResult)
+    @router.delete("/edges/{edge_id}", response_model=DeleteResult)
     def delete_edge(edge_id: UUID, graph: Graph = Depends(_graph)) -> DeleteResult:
         return DeleteResult(deleted=graph.delete_edge(edge_id))
 
     # ---- query ---------------------------------------------------------
 
-    @app.post("/query", response_model=list[Node])
+    @router.post("/query", response_model=list[Node])
     def run_query(spec: dict[str, Any], graph: Graph = Depends(_graph)) -> list[Node]:
         try:
             return graph.query(spec)
@@ -165,14 +171,14 @@ def register_routes(app: FastAPI) -> None:
 
     # ---- types ---------------------------------------------------------
 
-    @app.get("/types", response_model=TypeListResponse)
+    @router.get("/types", response_model=TypeListResponse)
     def list_types(graph: Graph = Depends(_graph)) -> TypeListResponse:
         return TypeListResponse(
             nodes=[t.name for t in graph.types.node_types()],
             edges=[t.name for t in graph.types.edge_types()],
         )
 
-    @app.get("/types/{name}", response_model=TypeShowResponse)
+    @router.get("/types/{name}", response_model=TypeShowResponse)
     def show_type(
         name: str, kind: str = "node", graph: Graph = Depends(_graph),
     ) -> TypeShowResponse:
@@ -205,7 +211,7 @@ def register_routes(app: FastAPI) -> None:
 
     # ---- plugins -------------------------------------------------------
 
-    @app.get("/plugins", response_model=list[PluginRecord])
+    @router.get("/plugins", response_model=list[PluginRecord])
     def list_plugins(graph: Graph = Depends(_graph)) -> list[PluginRecord]:
         return [PluginRecord.model_validate(rec.info) for rec in graph.plugins.records]
 
@@ -218,7 +224,7 @@ def register_routes(app: FastAPI) -> None:
             return HTTPException(status_code=404, detail=str(e))
         return HTTPException(status_code=400, detail=str(e))
 
-    @app.put("/storage/{plugin}/{root}/{path:path}")
+    @router.put("/storage/{plugin}/{root}/{path:path}")
     async def storage_put(
         plugin: str, root: str, path: str, request: Request,
         graph: Graph = Depends(_graph),
@@ -236,7 +242,7 @@ def register_routes(app: FastAPI) -> None:
             "content_type": graph.storage.guess_content_type(path),
         }
 
-    @app.get("/storage/{plugin}/{root}/{path:path}")
+    @router.get("/storage/{plugin}/{root}/{path:path}")
     def storage_get(
         plugin: str, root: str, path: str,
         graph: Graph = Depends(_graph),
@@ -249,7 +255,7 @@ def register_routes(app: FastAPI) -> None:
             full, media_type=graph.storage.guess_content_type(path),
         )
 
-    @app.head("/storage/{plugin}/{root}/{path:path}")
+    @router.head("/storage/{plugin}/{root}/{path:path}")
     def storage_head(
         plugin: str, root: str, path: str,
         graph: Graph = Depends(_graph),
@@ -270,14 +276,14 @@ def register_routes(app: FastAPI) -> None:
 
     # ---- search / similar / fts admin ----------------------------------
 
-    @app.post("/search", response_model=list[SearchHit])
+    @router.post("/search", response_model=list[SearchHit])
     def search(body: SearchRequest, graph: Graph = Depends(_graph)) -> list[SearchHit]:
         if body.limit <= 0 or body.limit > 500:
             raise HTTPException(status_code=400, detail="limit must be in 1..500")
         hits = graph.search(body.q, type=body.type, limit=body.limit)
         return [SearchHit(**h) for h in hits]
 
-    @app.post("/similar", response_model=list[SimilarHit])
+    @router.post("/similar", response_model=list[SimilarHit])
     def similar(body: SimilarRequest, graph: Graph = Depends(_graph)) -> list[SimilarHit]:
         if body.limit <= 0 or body.limit > 500:
             raise HTTPException(status_code=400, detail="limit must be in 1..500")
@@ -293,13 +299,15 @@ def register_routes(app: FastAPI) -> None:
         hits = graph.similar(body.node_id, limit=body.limit, type=body.type)
         return [SimilarHit(**h) for h in hits]
 
-    @app.post("/fts/rebuild", response_model=FtsRebuildResult)
+    @router.post("/fts/rebuild", response_model=FtsRebuildResult)
     def fts_rebuild(graph: Graph = Depends(_graph)) -> FtsRebuildResult:
         return FtsRebuildResult(rebuilt=graph.rebuild_fts())
 
     # ---- saved views (stub) -------------------------------------------
     # Phase 1 ships an empty list. A future schema/table will back this.
 
-    @app.get("/views", response_model=list[dict])
+    @router.get("/views", response_model=list[dict])
     def list_views() -> list[dict]:
         return []
+
+    app.include_router(router)

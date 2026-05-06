@@ -40,7 +40,7 @@ def http(graph_with_papers):
 def test_import_pdf_via_route(http, graph_with_papers):
     files = {"pdf": ("in.pdf", b"%PDF-1.4\nfake", "application/pdf")}
     data = {"title": "Web Drop", "authors": "Smith, Jane and Doe, John", "year": "2024"}
-    r = http.post("/papers/import", files=files, data=data)
+    r = http.post("/api/papers/import", files=files, data=data)
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["papers_added"] == 1
@@ -54,25 +54,25 @@ def test_import_pdf_via_route(http, graph_with_papers):
 
 
 def test_import_route_rejects_no_source(http):
-    r = http.post("/papers/import", data={})
+    r = http.post("/api/papers/import", data={})
     assert r.status_code == 400
     assert "exactly one" in r.json()["detail"]
 
 
 def test_import_route_rejects_multiple_sources(http):
     files = {"pdf": ("in.pdf", b"%PDF-1.4\nfake", "application/pdf")}
-    r = http.post("/papers/import", files=files, data={"doi": "10.1234/x"})
+    r = http.post("/api/papers/import", files=files, data={"doi": "10.1234/x"})
     assert r.status_code == 400
 
 
 def test_import_route_rejects_invalid_doi(http):
-    r = http.post("/papers/import", data={"doi": "not-a-doi"})
+    r = http.post("/api/papers/import", data={"doi": "not-a-doi"})
     assert r.status_code == 400
     assert "invalid DOI" in r.json()["detail"]
 
 
 def test_import_route_rejects_empty_pdf(http):
     files = {"pdf": ("empty.pdf", b"", "application/pdf")}
-    r = http.post("/papers/import", files=files)
+    r = http.post("/api/papers/import", files=files)
     assert r.status_code == 400
     assert "empty" in r.json()["detail"]

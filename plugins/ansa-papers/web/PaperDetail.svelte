@@ -6,8 +6,8 @@
 
   $: props = node?.properties ?? {};
 
-  $: pdfUrl = props.pdf?.path ? '/storage/' + props.pdf.path : null;
-  $: textUrl = props.text?.path ? '/storage/' + props.text.path : null;
+  $: pdfUrl = props.pdf?.path ? '/api/storage/' + props.pdf.path : null;
+  $: textUrl = props.text?.path ? '/api/storage/' + props.text.path : null;
   $: hasEmbedding = Array.isArray(props.embedding) && props.embedding.length > 0;
 
   let similar = [];

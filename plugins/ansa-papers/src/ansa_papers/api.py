@@ -43,7 +43,7 @@ def _summary_to_dict(summary, paper_id: str | None) -> dict:
 
 
 def register(app: FastAPI) -> None:
-    @app.post("/papers/import")
+    @app.post("/api/papers/import")
     def papers_import(
         request: Request,
         pdf: UploadFile | None = File(None),

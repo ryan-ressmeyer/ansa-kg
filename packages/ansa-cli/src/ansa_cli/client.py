@@ -114,7 +114,7 @@ class Client:
     # ---- helpers -------------------------------------------------------
 
     def _request(self, method: str, path: str, **kwargs) -> Any:
-        r = self._backend.request(method, path, **kwargs)
+        r = self._backend.request(method, "/api" + path, **kwargs)
         if r.status_code >= 400:
             try:
                 detail = r.json().get("detail", r.text)
@@ -267,7 +267,7 @@ class Client:
         )
 
     def get_file(self, plugin: str, root: str, path: str) -> bytes:
-        r = self._backend.request("GET", f"/storage/{plugin}/{root}/{path}")
+        r = self._backend.request("GET", f"/api/storage/{plugin}/{root}/{path}")
         if r.status_code >= 400:
             try:
                 detail = r.json().get("detail", r.text)
@@ -277,7 +277,7 @@ class Client:
         return r.content
 
     def head_file(self, plugin: str, root: str, path: str) -> dict | None:
-        r = self._backend.request("HEAD", f"/storage/{plugin}/{root}/{path}")
+        r = self._backend.request("HEAD", f"/api/storage/{plugin}/{root}/{path}")
         if r.status_code == 404:
             return None
         if r.status_code >= 400:
