@@ -190,8 +190,9 @@ def test_verify_paper_rewrites_props_and_authors(graph_with_papers):
     g = graph_with_papers
     c = make_client(g)
 
-    # Seed a paper with wrong title/authors stamped as pdf-extracted, plus
-    # an authored_by edge to the wrong author.
+    # Realistic PDF-import failure: title extraction was wrong, authors
+    # weren't extracted at all. With no prior authors the resolver has
+    # no signal to gate on, so verify proceeds.
     paper = c.add_node(
         type="paper",
         properties={
@@ -201,11 +202,6 @@ def test_verify_paper_rewrites_props_and_authors(graph_with_papers):
             "_raw": {"pdf_meta": {"title_candidates": [CR_TITLE]}},
         },
         provenance="pdf-drop",
-    )
-    bad_author = c.add_node(type="author", properties={"name": "Wrong, Person"})
-    c.add_edge(
-        source=paper["id"], target=bad_author["id"], type="authored_by",
-        properties={}, provenance="pdf-drop",
     )
 
     def handler(req):
@@ -232,7 +228,6 @@ def test_verify_paper_rewrites_props_and_authors(graph_with_papers):
         author_names.append(a["properties"]["name"])
     assert "Hubel, D. H." in author_names
     assert "Wiesel, T. N." in author_names
-    assert "Wrong, Person" not in author_names
 
     c.close()
 
@@ -289,4 +284,134 @@ def test_verify_paper_dry_run_does_not_write(graph_with_papers):
     assert result.dry_run is True
     refreshed = c.get_node(paper["id"])
     assert refreshed["properties"]["title"] == "Old Title"
+    c.close()
+
+
+# ---------- resolver: author-overlap guard (Vaswani regression) --------
+
+# Mineault 2025 chapter "Is Attention All You Need?" — different paper,
+# token-set-identical title to Vaswani 2017 "Attention Is All You Need".
+MINEAULT_PAYLOAD = {
+    "DOI": "10.1007/978-3-031-84300-6_5",
+    "title": ["Is Attention All You Need?"],
+    "issued": {"date-parts": [[2025]]},
+    "container-title": ["Some Springer Volume"],
+    "author": [
+        {"family": "Mineault", "given": "Patrick"},
+        {"family": "Other", "given": "Coauthor"},
+    ],
+}
+
+
+def test_title_match_rejected_when_authors_disjoint():
+    """Token-set-identical title from a different paper is rejected when
+    prior authors share no last name with the resolved record."""
+
+    def handler(req):
+        if req.url.path.endswith("/works"):
+            return httpx.Response(200, json={"message": {"items": [MINEAULT_PAYLOAD]}})
+        if req.url.host == "api.semanticscholar.org":
+            return httpx.Response(200, json={"data": []})
+        return httpx.Response(404)
+
+    cands = ResolverCandidates(title_candidates=["Attention Is All You Need"])
+    prior = ["Vaswani, Ashish", "Shazeer, Noam", "Parmar, Niki"]
+    with _mock_client(handler) as http:
+        resolved = resolve(cands, http=http, prior_authors=prior)
+    assert resolved is None
+
+
+def test_title_match_accepted_when_authors_overlap():
+    """One shared last name is enough to accept the match."""
+
+    def handler(req):
+        if req.url.path.endswith("/works"):
+            return httpx.Response(200, json={"message": {"items": [MINEAULT_PAYLOAD]}})
+        return httpx.Response(404)
+
+    cands = ResolverCandidates(title_candidates=["Is Attention All You Need?"])
+    prior = ["Mineault, Patrick"]
+    with _mock_client(handler) as http:
+        resolved = resolve(cands, http=http, use_s2=False, prior_authors=prior)
+    assert resolved is not None
+    assert resolved.source == "crossref-title"
+
+
+def test_title_match_accepted_when_no_prior_authors():
+    """Backward compat: empty prior_authors must not gate the match."""
+
+    def handler(req):
+        if req.url.path.endswith("/works"):
+            return httpx.Response(200, json={"message": {"items": [CR_PAYLOAD["message"]]}})
+        return httpx.Response(404)
+
+    cands = ResolverCandidates(title_candidates=[CR_TITLE])
+    with _mock_client(handler) as http:
+        resolved = resolve(cands, http=http, use_s2=False, prior_authors=None)
+    assert resolved is not None
+    assert resolved.source == "crossref-title"
+
+
+def test_doi_match_unaffected_by_author_overlap():
+    """DOI is authoritative; author guard applies only to non-DOI paths."""
+
+    def handler(req):
+        if req.url.path.endswith(f"/works/{CR_DOI}"):
+            return httpx.Response(200, json=CR_PAYLOAD)
+        return httpx.Response(404)
+
+    cands = ResolverCandidates(
+        title_candidates=[CR_TITLE], doi_candidates=[CR_DOI],
+    )
+    # Disjoint priors must not block a DOI match.
+    with _mock_client(handler) as http:
+        resolved = resolve(
+            cands, http=http, prior_authors=["Wholly, Different"],
+        )
+    assert resolved is not None
+    assert resolved.source == "crossref-doi"
+
+
+def test_verify_paper_passes_prior_authors_from_authored_by(graph_with_papers):
+    """verify_paper must populate prior_authors from authored_by edges,
+    so the resolver can reject false-positive title matches."""
+    g = graph_with_papers
+    c = make_client(g)
+
+    # Vaswani-shaped paper: arxiv-imported, no metadata_source set.
+    paper = c.add_node(
+        type="paper",
+        properties={
+            "title": "Attention Is All You Need",
+            "citekey": "vaswani2017attention",
+            "year": 2017,
+            "arxiv_id": "1706.03762",
+        },
+        provenance="arxiv-import",
+    )
+    for pos, name in enumerate(["Vaswani, Ashish", "Shazeer, Noam"]):
+        a = c.add_node(type="author", properties={"name": name})
+        c.add_edge(
+            source=paper["id"], target=a["id"], type="authored_by",
+            properties={"position": pos}, provenance="arxiv-import",
+        )
+
+    def handler(req):
+        # Crossref title-search returns the wrong paper (Mineault 2025).
+        if req.url.path.endswith("/works"):
+            return httpx.Response(200, json={"message": {"items": [MINEAULT_PAYLOAD]}})
+        if req.url.host == "api.semanticscholar.org":
+            return httpx.Response(200, json={"data": []})
+        return httpx.Response(404)
+
+    with _mock_client(handler) as http:
+        # force=True because metadata_source is None (legacy import); we
+        # want to exercise the resolver path.
+        result = verify_paper(c, paper["id"], http=http, force=True)
+
+    assert result.status == "failed:no-match"
+    refreshed = c.get_node(paper["id"])
+    # Original metadata preserved.
+    assert refreshed["properties"]["title"] == "Attention Is All You Need"
+    assert refreshed["properties"]["year"] == 2017
     c.close()

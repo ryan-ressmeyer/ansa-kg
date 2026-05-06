@@ -231,7 +231,7 @@ def import_bibtex(
             summary.skipped.append(f"{citekey}: already present")
             continue
 
-        properties = {"title": title, "citekey": citekey}
+        properties = {"title": title, "citekey": citekey, "metadata_source": "bibtex"}
         if year is not None:
             properties["year"] = year
         if doi:
@@ -329,6 +329,7 @@ def import_doi(
     )
     citekey = unique_citekey(client, base, content_seed=doi)
     props["citekey"] = citekey
+    props["metadata_source"] = "crossref-doi"
     props["_raw"] = {"crossref": msg}
 
     paper = client.add_node(type="paper", properties=props, provenance=provenance)
@@ -447,6 +448,7 @@ def import_arxiv(
     )
     citekey = unique_citekey(client, base, content_seed=norm_id)
     props["citekey"] = citekey
+    props["metadata_source"] = "arxiv-api"
     props["_raw"] = {"arxiv": raw_xml}
 
     paper = client.add_node(type="paper", properties=props, provenance=provenance)
@@ -550,7 +552,9 @@ def import_pdf(
     resolved = None
     if enrich_crossref:
         try:
-            resolved = resolve_meta(candidates, http=http)
+            resolved = resolve_meta(
+                candidates, http=http, prior_authors=list(extracted.authors),
+            )
         except Exception:
             resolved = None
 

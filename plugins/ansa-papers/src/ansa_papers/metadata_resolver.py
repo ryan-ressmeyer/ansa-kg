@@ -324,21 +324,64 @@ def _try_s2_match(
 # ---------- entry point --------------------------------------------------
 
 
+def _last_name_token(author: str) -> str:
+    a = (author or "").strip()
+    if "," in a:
+        a = a.split(",", 1)[0]
+    else:
+        parts = a.split()
+        a = parts[-1] if parts else a
+    import unicodedata
+    a = unicodedata.normalize("NFKD", a).encode("ascii", "ignore").decode()
+    return "".join(ch for ch in a if ch.isalnum()).lower()
+
+
+def _authors_overlap(a: list[str], b: list[str]) -> bool:
+    """At least one shared last-name token. Empty side → True (no signal)."""
+    if not a or not b:
+        return True
+    set_a = {_last_name_token(x) for x in a if _last_name_token(x)}
+    set_b = {_last_name_token(x) for x in b if _last_name_token(x)}
+    if not set_a or not set_b:
+        return True
+    return bool(set_a & set_b)
+
+
 def resolve(
     candidates: ResolverCandidates,
     *,
     http: httpx.Client | None = None,
     use_s2: bool = True,
+    prior_authors: list[str] | None = None,
 ) -> ResolvedMeta | None:
     """Return canonical metadata for the candidate set, or ``None``.
+
+    ``prior_authors`` are the authors already known for the paper
+    (from extraction or existing ``authored_by`` edges). When supplied,
+    non-DOI matches must share at least one last name with the resolved
+    record — guards against token-set-identical title false positives
+    (e.g. "Attention Is All You Need" vs "Is Attention All You Need?").
+    DOI matches are unaffected (DOI is authoritative).
 
     The caller owns the ``http`` client when supplied; if not, we build
     one and tear it down before returning.
     """
     own_http = http is None
     http = http or httpx.Client(timeout=30, follow_redirects=True)
+
+    def _author_guard(resolved: ResolvedMeta | None) -> ResolvedMeta | None:
+        if resolved is None:
+            return None
+        if not _authors_overlap(prior_authors or [], resolved.authors):
+            logger.info(
+                "%s: rejected — authors %r disjoint from prior %r",
+                resolved.source, resolved.authors, prior_authors,
+            )
+            return None
+        return resolved
+
     try:
-        # 1. DOI candidates → Crossref by DOI.
+        # 1. DOI candidates → Crossref by DOI. (No author guard: DOI authoritative.)
         for doi in candidates.doi_candidates:
             resolved = _try_crossref_doi(http, doi, candidates)
             if resolved:
@@ -347,14 +390,16 @@ def resolve(
         # 2. Crossref title search per candidate.
         first_author = None  # candidates don't carry author list yet
         for title in candidates.title_candidates:
-            resolved = _try_crossref_title_search(http, title, first_author)
+            resolved = _author_guard(
+                _try_crossref_title_search(http, title, first_author),
+            )
             if resolved:
                 return resolved
 
         # 3. Semantic Scholar match per candidate (rate-limited).
         if use_s2:
             for title in candidates.title_candidates:
-                resolved = _try_s2_match(http, title)
+                resolved = _author_guard(_try_s2_match(http, title))
                 if resolved:
                     return resolved
 
@@ -362,7 +407,9 @@ def resolve(
         snippet = (candidates.first_page_text or "").strip()
         if snippet:
             snippet = snippet[:300]
-            resolved = _try_crossref_title_search(http, snippet, None)
+            resolved = _author_guard(
+                _try_crossref_title_search(http, snippet, None),
+            )
             if resolved:
                 return resolved
 
@@ -495,8 +542,22 @@ def verify_paper(
             status="failed:no-candidates", old_title=old_title, dry_run=dry_run,
         )
 
+    # Collect existing authors so the resolver can reject title-only
+    # matches against a paper with disjoint authorship.
+    prior_authors: list[str] = []
+    for e in client.list_edges(source=paper_id, type="authored_by"):
+        try:
+            a = client.get_node(e["target"])
+            name = (a.get("properties") or {}).get("name")
+            if name:
+                prior_authors.append(name)
+        except Exception:
+            pass
+
     try:
-        resolved = resolve(candidates, http=http, use_s2=use_s2)
+        resolved = resolve(
+            candidates, http=http, use_s2=use_s2, prior_authors=prior_authors,
+        )
     except Exception as e:
         return VerifyResult(
             paper_id=paper_id, citekey=citekey,
