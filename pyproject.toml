@@ -1,8 +1,9 @@
-[project]
-name = "ansa-kg-workspace"
-version = "0.0.0"
-description = "ANSA-KG workspace root (not a published package)."
-requires-python = ">=3.12"
+# Workspace root: holds dev tooling, member list, and shared config.
+# Intentionally NO [project] table — that would mark the root as an
+# installable package and trigger setuptools-based wheel builds (which
+# fail because the repo is not a flat-layout python source tree).
+# Without [project], uv treats the root as a virtual workspace anchor
+# and uv2nix doesn't try to build it.
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

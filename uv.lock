@@ -7,9 +7,21 @@ members = [
     "ansa-api",
     "ansa-cli",
     "ansa-core",
-    "ansa-kg-workspace",
     "ansa-papers",
     "ansa-plugin-sdk",
+]
+
+[manifest.dependency-groups]
+dev = [
+    { name = "ansa-api", editable = "packages/ansa-api" },
+    { name = "ansa-cli", editable = "packages/ansa-cli" },
+    { name = "ansa-core", editable = "packages/ansa-core" },
+    { name = "ansa-papers", editable = "plugins/ansa-papers" },
+    { name = "ansa-plugin-sdk", editable = "packages/ansa-plugin-sdk" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "pytest", specifier = ">=8.0" },
+    { name = "pytest-asyncio", specifier = ">=0.24" },
+    { name = "pytest-cov", specifier = ">=5.0" },
 ]
 
 [[package]]
@@ -107,39 +119,6 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "sqlalchemy", specifier = ">=2.0" },
     { name = "uuid-utils", specifier = ">=0.9" },
-]
-
-[[package]]
-name = "ansa-kg-workspace"
-version = "0.0.0"
-source = { virtual = "." }
-
-[package.dev-dependencies]
-dev = [
-    { name = "ansa-api" },
-    { name = "ansa-cli" },
-    { name = "ansa-core" },
-    { name = "ansa-papers" },
-    { name = "ansa-plugin-sdk" },
-    { name = "httpx" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-cov" },
-]
-
-[package.metadata]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "ansa-api", editable = "packages/ansa-api" },
-    { name = "ansa-cli", editable = "packages/ansa-cli" },
-    { name = "ansa-core", editable = "packages/ansa-core" },
-    { name = "ansa-papers", editable = "plugins/ansa-papers" },
-    { name = "ansa-plugin-sdk", editable = "packages/ansa-plugin-sdk" },
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "pytest", specifier = ">=8.0" },
-    { name = "pytest-asyncio", specifier = ">=0.24" },
-    { name = "pytest-cov", specifier = ">=5.0" },
 ]
 
 [[package]]
