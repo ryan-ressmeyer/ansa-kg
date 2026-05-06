@@ -404,21 +404,19 @@ def _candidates_for_paper(paper: dict, *, get_pdf_bytes) -> ResolverCandidates:
     arxiv_cands = list(raw.get("arxiv_candidates") or [])
     snippet = raw.get("first_page_text") or ""
 
-    # Fold in the paper's stored title/doi as authoritative-ish candidates
-    # — the user may have set them manually.
-    if (t := (props.get("title") or "").strip()) and t not in title_cands:
-        title_cands.insert(0, t)
-    if (d := props.get("doi")) and d not in doi_cands:
-        doi_cands.insert(0, d)
-
-    # If we still have nothing useful, try re-extracting from the PDF.
-    if not title_cands and not doi_cands and get_pdf_bytes is not None:
+    # Re-extract from the stored PDF whenever the cached candidate sets
+    # are missing or thin — this is the common case for legacy imports
+    # (pre-resolver), where `_raw.pdf_meta` only carries the old
+    # single-best fields. Stored title/doi may be wrong, so we don't
+    # treat them as a substitute for re-extraction.
+    needs_reextract = not title_cands and not doi_cands
+    if needs_reextract and get_pdf_bytes is not None:
         data = get_pdf_bytes()
         if data:
             from ansa_papers import pdf_meta
             extracted = pdf_meta.extract(data)
             if extracted.title and extracted.title not in title_cands:
-                title_cands.insert(0, extracted.title)
+                title_cands.append(extracted.title)
             for c in extracted.title_candidates:
                 if c not in title_cands:
                     title_cands.append(c)
@@ -430,6 +428,14 @@ def _candidates_for_paper(paper: dict, *, get_pdf_bytes) -> ResolverCandidates:
                     arxiv_cands.append(c)
             if not snippet:
                 snippet = extracted.first_page_text
+
+    # Fold in the paper's stored title/doi after re-extraction. They
+    # tend to be the most authoritative candidates when correct (manual
+    # overrides win), but we never let them suppress fresh extraction.
+    if (t := (props.get("title") or "").strip()) and t not in title_cands:
+        title_cands.insert(0, t)
+    if (d := props.get("doi")) and d not in doi_cands:
+        doi_cands.insert(0, d)
 
     return ResolverCandidates(
         title_candidates=title_cands,
