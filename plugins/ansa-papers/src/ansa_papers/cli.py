@@ -199,6 +199,89 @@ def paper_extract(pdf_path, pretty):
         "year": meta.year,
         "doi": meta.doi,
         "abstract": meta.abstract,
+        "title_candidates": meta.title_candidates,
+        "doi_candidates": meta.doi_candidates,
+        "arxiv_candidates": meta.arxiv_candidates,
+    }
+    click.echo(json.dumps(out, indent=2 if pretty else None))
+
+
+@paper.command("verify")
+@socket_option
+@db_option
+@pretty_option
+@click.option("--id", "paper_id", default=None, help="A single paper id.")
+@click.option("--all", "do_all", is_flag=True, help="Verify every paper.")
+@click.option("--force", is_flag=True,
+              help="Re-verify even papers already marked metadata_source != pdf-extracted.")
+@click.option("--dry-run", is_flag=True, help="Compute matches but don't write changes.")
+@click.option("--limit", type=int, default=None, help="Stop after N papers (with --all).")
+@click.option("--no-s2", is_flag=True,
+              help="Skip Semantic Scholar fallback (Crossref only).")
+@click.option("--no-rebuild-authors", is_flag=True,
+              help="Don't replace authored_by edges with the canonical author list.")
+@click.pass_context
+def paper_verify(
+    ctx, socket_path, db_url, pretty,
+    paper_id, do_all, force, dry_run, limit, no_s2, no_rebuild_authors,
+):
+    """Re-resolve paper metadata against Crossref / Semantic Scholar.
+
+    Updates title, doi, year, abstract, journal in place and rebuilds
+    authored_by edges to the canonical author list. Skips papers
+    already verified unless --force.
+    """
+    if bool(paper_id) == bool(do_all):
+        click.echo(json.dumps({"error": "specify exactly one of --id, --all"}), err=True)
+        sys.exit(1)
+
+    client = _client_ctx(ctx, socket_path, db_url)
+    from ansa_papers.metadata_resolver import verify_paper
+
+    if paper_id:
+        targets = [paper_id]
+    else:
+        papers = client.query({"type": "paper", "limit": limit or 100000})
+        targets = [p["id"] for p in papers]
+        if limit:
+            targets = targets[:limit]
+
+    results: list[dict] = []
+    for pid in targets:
+        res = verify_paper(
+            client, pid,
+            force=force, dry_run=dry_run,
+            use_s2=not no_s2,
+            rebuild_authors=not no_rebuild_authors,
+        )
+        row = {
+            "id": res.paper_id,
+            "citekey": res.citekey,
+            "status": res.status,
+            "source": res.source,
+            "score": res.score,
+        }
+        if res.old_title != res.new_title and res.new_title:
+            row["old_title"] = res.old_title
+            row["new_title"] = res.new_title
+        results.append(row)
+        # Stream progress to stderr so a long --all run is visible.
+        if do_all:
+            click.echo(
+                f"  [{len(results)}/{len(targets)}] {res.citekey or pid[:8]}: {res.status}",
+                err=True,
+            )
+
+    matched = sum(1 for r in results if r["status"] == "matched")
+    skipped = sum(1 for r in results if r["status"].startswith("skipped"))
+    failed = sum(1 for r in results if r["status"].startswith("failed"))
+    out = {
+        "total": len(results),
+        "matched": matched,
+        "skipped": skipped,
+        "failed": failed,
+        "dry_run": dry_run,
+        "results": results,
     }
     click.echo(json.dumps(out, indent=2 if pretty else None))
 

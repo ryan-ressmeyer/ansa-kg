@@ -1,5 +1,5 @@
 <script>
-  // Browser-side affordance for POST /papers/import.
+  // Browser-side affordance for POST /api/papers/import.
   // Accepts a PDF upload, a DOI, or an arXiv id; blocks on the request and
   // navigates to the new paper's detail page on success.
 
@@ -49,7 +49,7 @@
         if (!arxiv.trim()) throw new Error('enter an arXiv id');
         fd.append('arxiv', arxiv.trim());
       }
-      const r = await fetch('/papers/import', { method: 'POST', body: fd });
+      const r = await fetch('/api/papers/import', { method: 'POST', body: fd });
       if (!r.ok) {
         const text = await r.text();
         try { throw new Error(JSON.parse(text).detail ?? text); }

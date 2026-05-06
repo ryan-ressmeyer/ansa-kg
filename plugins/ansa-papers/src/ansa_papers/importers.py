@@ -529,27 +529,51 @@ def import_pdf(
     content_hash = hashlib.sha256(data).hexdigest()
 
     extracted = pdf_meta.extract(data)
-    eff_title = title or extracted.title
-    eff_authors = authors if authors else list(extracted.authors)
-    eff_year = year if year is not None else extracted.year
-    eff_doi = extracted.doi
 
-    # If we still have no title and auto-OCR-for-metadata is on, OCR the
-    # file and try once more on the cleaned bytes. The cleaned bytes
-    # become the canonical PDF stored on disk.
-    if not eff_title and _env_flag("ANSA_AUTO_OCR_FOR_METADATA", True):
+    # If extraction yielded no title at all and auto-OCR-for-metadata is
+    # on, OCR the file and try once more. The cleaned bytes become the
+    # canonical PDF stored on disk.
+    if (
+        not extracted.title
+        and not extracted.title_candidates
+        and _env_flag("ANSA_AUTO_OCR_FOR_METADATA", True)
+    ):
         ocr_bytes = _ocr_for_metadata(data)
         if ocr_bytes:
             data = ocr_bytes
             content_hash = hashlib.sha256(data).hexdigest()
             extracted = pdf_meta.extract(data)
-            eff_title = title or extracted.title
-            if not eff_authors:
-                eff_authors = list(extracted.authors)
-            if eff_year is None:
-                eff_year = extracted.year
-            if not eff_doi:
-                eff_doi = extracted.doi
+
+    # Authoritative resolution against Crossref / S2.
+    from ansa_papers.metadata_resolver import ResolverCandidates, resolve as resolve_meta
+    candidates = ResolverCandidates.from_extracted(extracted)
+    resolved = None
+    if enrich_crossref:
+        try:
+            resolved = resolve_meta(candidates, http=http)
+        except Exception:
+            resolved = None
+
+    # Apply precedence:
+    #   user flags > authoritative resolution > local extraction
+    if resolved:
+        eff_title = title or resolved.title
+        eff_authors = authors if authors else list(resolved.authors) or list(extracted.authors)
+        eff_year = year if year is not None else (resolved.year if resolved.year is not None else extracted.year)
+        eff_doi = resolved.doi or extracted.doi
+        eff_abstract = resolved.abstract or extracted.abstract
+        eff_journal = resolved.journal
+        metadata_source = resolved.source
+        metadata_score = resolved.score
+    else:
+        eff_title = title or extracted.title or (extracted.title_candidates[0] if extracted.title_candidates else None)
+        eff_authors = authors if authors else list(extracted.authors)
+        eff_year = year if year is not None else extracted.year
+        eff_doi = extracted.doi
+        eff_abstract = extracted.abstract
+        eff_journal = None
+        metadata_source = "pdf-extracted"
+        metadata_score = None
 
     if not eff_title:
         summary.skipped.append(f"{pdf_path}: could not extract title")
@@ -574,24 +598,6 @@ def import_pdf(
         summary.skipped.append(f"{citekey}: already present")
         return summary
 
-    # Optional Crossref cross-fetch when DOI was extracted from the PDF.
-    crossref_props: dict = {}
-    crossref_authors: list[str] = []
-    if eff_doi and enrich_crossref:
-        own_http = http is None
-        cr_http = http or httpx.Client(
-            headers={"User-Agent": _crossref_ua()}, timeout=30, follow_redirects=True,
-        )
-        try:
-            r = cr_http.get(f"{CROSSREF_BASE}/{eff_doi}")
-            if r.status_code == 200:
-                crossref_props, crossref_authors = _crossref_to_props(r.json()["message"])
-        except (httpx.HTTPError, ValueError, KeyError):
-            crossref_props, crossref_authors = {}, []
-        finally:
-            if own_http:
-                cr_http.close()
-
     rel_path = f"{citekey}.pdf"
     client.put_file(
         "papers", "pdfs", rel_path, data, content_type="application/pdf",
@@ -600,6 +606,7 @@ def import_pdf(
     props: dict = {
         "title": eff_title,
         "citekey": citekey,
+        "metadata_source": metadata_source,
         "pdf": {
             "kind": "file_ref",
             "path": f"papers/pdfs/{rel_path}",
@@ -607,26 +614,26 @@ def import_pdf(
             "managed_by_plugin": "papers",
         },
     }
+    if metadata_score is not None:
+        props["metadata_score"] = metadata_score
     if eff_year is not None:
         props["year"] = eff_year
     if eff_doi:
         props["doi"] = eff_doi
-    if extracted.abstract:
-        props["abstract"] = extracted.abstract
-    # Crossref fills in anything we didn't already have.
-    for k, v in crossref_props.items():
-        props.setdefault(k, v)
+    if eff_abstract:
+        props["abstract"] = eff_abstract
+    if eff_journal:
+        props["journal"] = eff_journal
     raw: dict = {"pdf_meta": extracted.as_dict()["_raw"]}
-    if crossref_props:
-        raw["crossref"] = crossref_props
+    if resolved:
+        raw.update(resolved.raw)
     props["_raw"] = raw
 
     paper = client.add_node(type="paper", properties=props, provenance=provenance)
     summary.papers_added += 1
     summary.paper_ids.append(paper["id"])
-    final_authors = crossref_authors if crossref_authors else eff_authors
     _attach_authors(
-        client, paper, final_authors,
+        client, paper, eff_authors,
         summary=summary, provenance=provenance, cache={},
     )
     _maybe_auto_enrich(client, paper["id"], has_pdf=True)

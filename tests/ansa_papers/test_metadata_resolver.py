@@ -1,0 +1,292 @@
+"""Tests for ansa_papers.metadata_resolver.
+
+All HTTP is faked via ``httpx.MockTransport``; the rate limiter is
+neutralized by patching ``S2_MIN_INTERVAL``. The S2_API_KEY env var is
+deliberately left unset for most tests so we don't accidentally send a
+real key during CI.
+"""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+
+from ansa_papers import metadata_resolver as mr
+from ansa_papers.metadata_resolver import (
+    ResolverCandidates,
+    resolve,
+    verify_paper,
+)
+from ansa_plugin_sdk.testing import make_client
+
+
+CR_TITLE = "Receptive fields, binocular interaction and functional architecture"
+CR_DOI = "10.1113/jphysiol.1962.sp006837"
+CR_PAYLOAD = {
+    "message": {
+        "DOI": CR_DOI,
+        "title": [CR_TITLE],
+        "issued": {"date-parts": [[1962]]},
+        "container-title": ["The Journal of Physiology"],
+        "abstract": "<p>The receptive fields of cells in the cat striate cortex...</p>",
+        "author": [
+            {"family": "Hubel", "given": "D. H."},
+            {"family": "Wiesel", "given": "T. N."},
+        ],
+    }
+}
+
+
+@pytest.fixture(autouse=True)
+def _no_s2_sleep(monkeypatch):
+    monkeypatch.setattr(mr, "S2_MIN_INTERVAL", 0.0)
+    monkeypatch.setattr(mr._s2_limiter, "min_interval", 0.0)
+    monkeypatch.delenv("S2_API_KEY", raising=False)
+
+
+def _mock_client(handler) -> httpx.Client:
+    return httpx.Client(
+        transport=httpx.MockTransport(handler),
+        timeout=5,
+        follow_redirects=True,
+    )
+
+
+# ---------- resolver: DOI happy path ------------------------------------
+
+
+def test_resolve_doi_match_with_title_check():
+    """DOI candidate + title that matches Crossref's title -> wins."""
+
+    def handler(req):
+        if req.url.path.endswith(f"/works/{CR_DOI}"):
+            return httpx.Response(200, json=CR_PAYLOAD)
+        return httpx.Response(404)
+
+    cands = ResolverCandidates(
+        title_candidates=[CR_TITLE],
+        doi_candidates=[CR_DOI],
+    )
+    with _mock_client(handler) as http:
+        resolved = resolve(cands, http=http)
+
+    assert resolved is not None
+    assert resolved.source == "crossref-doi"
+    assert resolved.doi == CR_DOI
+    assert resolved.title == CR_TITLE
+    assert "Hubel, D. H." in resolved.authors
+
+
+def test_resolve_doi_rejected_when_title_mismatches():
+    """DOI from a citation grabs an unrelated paper -> reject; fall through."""
+
+    def handler(req):
+        # DOI lookup returns CR_PAYLOAD (some paper).
+        if req.url.path.endswith(f"/works/{CR_DOI}"):
+            return httpx.Response(200, json=CR_PAYLOAD)
+        # Title search returns no items (we'll exercise the miss path).
+        if req.url.path.endswith("/works"):
+            return httpx.Response(200, json={"message": {"items": []}})
+        return httpx.Response(404)
+
+    cands = ResolverCandidates(
+        title_candidates=["A Completely Different Paper About Cats"],
+        doi_candidates=[CR_DOI],
+    )
+    with _mock_client(handler) as http:
+        resolved = resolve(cands, http=http, use_s2=False)
+
+    assert resolved is None
+
+
+# ---------- resolver: title search fallback -----------------------------
+
+
+def test_resolve_crossref_title_search():
+    """No DOI candidate; title search picks the best Crossref hit."""
+
+    def handler(req):
+        if req.url.path.endswith("/works"):
+            return httpx.Response(200, json={
+                "message": {
+                    "items": [
+                        {  # decoy
+                            "DOI": "10.0/decoy",
+                            "title": ["Some Unrelated Title About Mice"],
+                            "issued": {"date-parts": [[2001]]},
+                            "author": [],
+                        },
+                        CR_PAYLOAD["message"],
+                    ]
+                }
+            })
+        return httpx.Response(404)
+
+    cands = ResolverCandidates(title_candidates=[CR_TITLE])
+    with _mock_client(handler) as http:
+        resolved = resolve(cands, http=http, use_s2=False)
+
+    assert resolved is not None
+    assert resolved.source == "crossref-title"
+    assert resolved.doi == CR_DOI
+    assert resolved.score and resolved.score >= 90
+
+
+# ---------- resolver: S2 fallback ---------------------------------------
+
+
+def test_resolve_s2_match_when_crossref_misses():
+    """Crossref returns nothing; S2 match endpoint hits."""
+
+    def handler(req):
+        host = req.url.host
+        if host == "api.crossref.org":
+            return httpx.Response(200, json={"message": {"items": []}})
+        if host == "api.semanticscholar.org" and "/paper/search/match" in req.url.path:
+            return httpx.Response(200, json={"data": [{
+                "title": CR_TITLE,
+                "authors": [{"name": "D. H. Hubel"}, {"name": "T. N. Wiesel"}],
+                "year": 1962,
+                "abstract": "Receptive fields...",
+                "venue": "J. Physiol.",
+                "externalIds": {"DOI": CR_DOI},
+            }]})
+        return httpx.Response(404)
+
+    cands = ResolverCandidates(title_candidates=[CR_TITLE])
+    with _mock_client(handler) as http:
+        resolved = resolve(cands, http=http)
+
+    assert resolved is not None
+    assert resolved.source == "s2-match"
+    assert resolved.doi == CR_DOI
+
+
+# ---------- resolver: total miss ----------------------------------------
+
+
+def test_resolve_returns_none_when_nothing_matches():
+    def handler(req):
+        if req.url.host == "api.crossref.org":
+            return httpx.Response(200, json={"message": {"items": []}})
+        if req.url.host == "api.semanticscholar.org":
+            return httpx.Response(200, json={"data": []})
+        return httpx.Response(404)
+
+    cands = ResolverCandidates(
+        title_candidates=["Vague Words"],
+        first_page_text="some preamble that won't match anything",
+    )
+    with _mock_client(handler) as http:
+        resolved = resolve(cands, http=http)
+    assert resolved is None
+
+
+# ---------- verify_paper: end-to-end backfill ---------------------------
+
+
+def test_verify_paper_rewrites_props_and_authors(graph_with_papers):
+    """A paper imported with bad PDF-extracted metadata gets fixed."""
+    g = graph_with_papers
+    c = make_client(g)
+
+    # Seed a paper with wrong title/authors stamped as pdf-extracted, plus
+    # an authored_by edge to the wrong author.
+    paper = c.add_node(
+        type="paper",
+        properties={
+            "title": "WRONG TITLE FROM PDF",
+            "citekey": "wrong2099wrong",
+            "metadata_source": "pdf-extracted",
+            "_raw": {"pdf_meta": {"title_candidates": [CR_TITLE]}},
+        },
+        provenance="pdf-drop",
+    )
+    bad_author = c.add_node(type="author", properties={"name": "Wrong, Person"})
+    c.add_edge(
+        source=paper["id"], target=bad_author["id"], type="authored_by",
+        properties={}, provenance="pdf-drop",
+    )
+
+    def handler(req):
+        if req.url.path.endswith("/works"):
+            return httpx.Response(200, json={"message": {"items": [CR_PAYLOAD["message"]]}})
+        return httpx.Response(404)
+
+    with _mock_client(handler) as http:
+        result = verify_paper(c, paper["id"], http=http, use_s2=False)
+
+    assert result.status == "matched"
+    assert result.source == "crossref-title"
+
+    refreshed = c.get_node(paper["id"])
+    assert refreshed["properties"]["title"] == CR_TITLE
+    assert refreshed["properties"]["doi"] == CR_DOI
+    assert refreshed["properties"]["metadata_source"] == "crossref-title"
+
+    # Authored_by edges rebuilt to canonical authors.
+    edges = c.list_edges(source=paper["id"], type="authored_by")
+    author_names = []
+    for e in edges:
+        a = c.get_node(e["target"])
+        author_names.append(a["properties"]["name"])
+    assert "Hubel, D. H." in author_names
+    assert "Wiesel, T. N." in author_names
+    assert "Wrong, Person" not in author_names
+
+    c.close()
+
+
+def test_verify_paper_skips_already_verified(graph_with_papers):
+    g = graph_with_papers
+    c = make_client(g)
+
+    paper = c.add_node(
+        type="paper",
+        properties={
+            "title": "Already Verified",
+            "citekey": "ok2024ok",
+            "metadata_source": "crossref-doi",
+        },
+        provenance="crossref-import",
+    )
+
+    # Resolver should never be called; pass a transport that 500s if hit.
+    def handler(req):
+        return httpx.Response(500)
+
+    with _mock_client(handler) as http:
+        result = verify_paper(c, paper["id"], http=http, use_s2=False)
+
+    assert result.status.startswith("skipped:already-")
+    c.close()
+
+
+def test_verify_paper_dry_run_does_not_write(graph_with_papers):
+    g = graph_with_papers
+    c = make_client(g)
+
+    paper = c.add_node(
+        type="paper",
+        properties={
+            "title": "Old Title",
+            "citekey": "old2000old",
+            "metadata_source": "pdf-extracted",
+            "_raw": {"pdf_meta": {"title_candidates": [CR_TITLE]}},
+        },
+        provenance="pdf-drop",
+    )
+
+    def handler(req):
+        if req.url.path.endswith("/works"):
+            return httpx.Response(200, json={"message": {"items": [CR_PAYLOAD["message"]]}})
+        return httpx.Response(404)
+
+    with _mock_client(handler) as http:
+        result = verify_paper(c, paper["id"], http=http, use_s2=False, dry_run=True)
+
+    assert result.status == "matched"
+    assert result.dry_run is True
+    refreshed = c.get_node(paper["id"])
+    assert refreshed["properties"]["title"] == "Old Title"
+    c.close()

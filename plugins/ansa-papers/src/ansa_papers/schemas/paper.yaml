@@ -13,6 +13,8 @@ fields:
   text_status:     { type: string, required: false }
   embedding:       { type: "float[]", required: false }
   embedding_model: { type: string, required: false }
+  metadata_source: { type: string, required: false }
+  metadata_score:  { type: integer, required: false }
 provenance_default: "manual"
 completeness:
   weight:

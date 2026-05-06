@@ -27,6 +27,10 @@ import pymupdf
 
 
 _DOI_RE = re.compile(r"10\.\d{4,9}/[-._;()/:A-Z0-9]+", re.IGNORECASE)
+_ARXIV_RE = re.compile(
+    r"\barXiv:\s*((?:\d{4}\.\d{4,5}(?:v\d+)?)|(?:[a-z\-]+(?:\.[A-Z]{2})?/\d{7}(?:v\d+)?))",
+    re.IGNORECASE,
+)
 _YEAR_RE = re.compile(r"\b(19[5-9]\d|20[0-4]\d)\b")
 _COPYRIGHT_YEAR_RE = re.compile(
     r"(?:©|\(c\)|copyright|published)\D{0,40}((?:19|20)\d{2})",
@@ -47,6 +51,12 @@ class ExtractedMeta:
     abstract: str | None = None
     doi: str | None = None
     raw: dict = field(default_factory=dict)
+    # Candidates for downstream resolver — ordered by extraction confidence,
+    # most likely first.
+    title_candidates: list[str] = field(default_factory=list)
+    doi_candidates: list[str] = field(default_factory=list)
+    arxiv_candidates: list[str] = field(default_factory=list)
+    first_page_text: str = ""
 
     def as_dict(self) -> dict:
         return {
@@ -55,6 +65,9 @@ class ExtractedMeta:
             "year": self.year,
             "abstract": self.abstract,
             "doi": self.doi,
+            "title_candidates": list(self.title_candidates),
+            "doi_candidates": list(self.doi_candidates),
+            "arxiv_candidates": list(self.arxiv_candidates),
             "_raw": dict(self.raw),
         }
 
@@ -81,21 +94,51 @@ def extract(pdf_bytes: bytes) -> ExtractedMeta:
             out.authors = info_authors
 
         first_pages_text = _first_n_pages_text(doc, 2)
+        full_text = _first_n_pages_text(doc, doc.page_count)
+        out.first_page_text = first_pages_text[:2000]
 
-        if not out.title or not out.authors:
-            heur = _first_page_heuristics(doc)
-            out.raw["heuristic"] = heur
-            if not out.title and heur.get("title"):
-                out.title = heur["title"]
-            if not out.authors and heur.get("authors"):
-                out.authors = heur["authors"]
-            if not out.abstract and heur.get("abstract"):
-                out.abstract = heur["abstract"]
+        heur = _first_page_heuristics(doc)
+        out.raw["heuristic"] = heur
+        heur_candidates: list[str] = heur.get("title_candidates") or []
+        if not out.title and heur.get("title"):
+            out.title = heur["title"]
+        if not out.authors and heur.get("authors"):
+            out.authors = heur["authors"]
+        if not out.abstract and heur.get("abstract"):
+            out.abstract = heur["abstract"]
 
-        if not out.doi:
-            m = _DOI_RE.search(first_pages_text)
-            if m:
-                out.doi = m.group(0).rstrip(".,;)")
+        # Build title candidate set: XMP title (if usable) followed by
+        # font-size-ranked first-page candidates. De-duplicated, original
+        # order preserved.
+        title_cands: list[str] = []
+        if info_title and not _looks_like_filename(info_title):
+            title_cands.append(info_title)
+        for c in heur_candidates:
+            if c and c not in title_cands:
+                title_cands.append(c)
+        out.title_candidates = [c for c in title_cands if 5 <= len(c) <= 400]
+
+        # DOI candidates: scan the whole document. Preserve order of first
+        # occurrence; dedupe lowercased.
+        seen_dois: set[str] = set()
+        for m in _DOI_RE.finditer(full_text):
+            d = m.group(0).rstrip(".,;)")
+            key = d.lower()
+            if key in seen_dois:
+                continue
+            seen_dois.add(key)
+            out.doi_candidates.append(d)
+        if out.doi_candidates and not out.doi:
+            out.doi = out.doi_candidates[0]
+
+        # arXiv ids — same dedupe pattern.
+        seen_arxiv: set[str] = set()
+        for m in _ARXIV_RE.finditer(full_text):
+            a = m.group(1).strip()
+            if a.lower() in seen_arxiv:
+                continue
+            seen_arxiv.add(a.lower())
+            out.arxiv_candidates.append(a)
 
         if not out.year:
             cm = _COPYRIGHT_YEAR_RE.search(first_pages_text)
@@ -196,6 +239,20 @@ def _first_page_heuristics(doc) -> dict:
     if len(title) < 5 or len(title) > 400:
         title = ""
 
+    # Build alternative title candidates by font-size group, descending.
+    # Each group's spans are joined in reading order. The first group is
+    # the same as `title` above; subsequent groups give the resolver
+    # something to fall back to when the largest-font line is wrong
+    # (running heads, journal banners, decorative pull-quotes).
+    sizes = sorted({round(s[0], 1) for s in top_half}, reverse=True)
+    title_candidates: list[str] = []
+    for sz in sizes[:4]:
+        group = [s for s in top_half if abs(s[0] - sz) < 0.5]
+        group.sort(key=lambda s: s[1])
+        cand = re.sub(r"\s+", " ", " ".join(s[2] for s in group)).strip()
+        if 5 <= len(cand) <= 400 and cand not in title_candidates:
+            title_candidates.append(cand)
+
     # Authors: text immediately below the title block, font smaller than title.
     title_y_max = max((s[1] for s in title_spans), default=0)
     author_window = (title_y_max + 1, title_y_max + 200)
@@ -212,6 +269,8 @@ def _first_page_heuristics(doc) -> dict:
         out["title"] = title
     if authors:
         out["authors"] = authors
+    if title_candidates:
+        out["title_candidates"] = title_candidates
 
     return out
 
