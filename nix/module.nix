@@ -114,6 +114,14 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # Export the socket path to user shells so the `ansa` CLI defaults
+    # to the running daemon. Without this, the CLI falls through to its
+    # in-process fallback and opens a separate, default DB — which is
+    # almost never what the user wants on a deployment host. Users not
+    # in the `ansa` group will need to `unset ANSA_SOCKET` to reach the
+    # in-process path.
+    environment.sessionVariables.ANSA_SOCKET = cfg.socketPath;
+
     networking.firewall = lib.mkMerge [
       (lib.mkIf (cfg.openFirewall && !cfg.tailnetOnly) {
         allowedTCPPorts = [ cfg.port ];
