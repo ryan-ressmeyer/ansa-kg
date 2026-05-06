@@ -44,21 +44,12 @@
 # ─────────────────────────────────────────────────────────────────────
 
 let
-  workspaceSrc = lib.cleanSourceWith {
-    src = ../.;
-    filter = path: type:
-      let base = baseNameOf (toString path); in
-      !(lib.hasSuffix ".db" base)
-      && !(lib.hasSuffix ".db-journal" base)
-      && base != ".venv"
-      && base != "__pycache__"
-      && base != ".pytest_cache"
-      && base != ".ruff_cache"
-      && base != ".mypy_cache"
-      && base != "node_modules"
-      && base != "build"
-      && base != "dist"
-      && base != ".git";
+  # Source the workspace from git's index, not the working tree. This
+  # guarantees identical inputs across hosts: untracked files (.svelte-kit/,
+  # __pycache__/, nix/result, web/build/, etc.) cannot drift the build hash.
+  workspaceSrc = lib.fileset.toSource {
+    root = ../.;
+    fileset = lib.fileset.gitTracked ../.;
   };
 
   workspace = uv2nix.lib.workspace.loadWorkspace {
