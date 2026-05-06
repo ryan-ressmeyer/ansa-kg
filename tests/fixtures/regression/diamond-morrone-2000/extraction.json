@@ -1,0 +1,21 @@
+{
+  "title_candidates": [
+    "Extraretinal Control of Saccadic Suppression",
+    "Mark R. Diamond, John Ross, and M. C. Morrone Department of Psychology, The University of WA, Nedlands Western Australia 6907, Australia, and Istituto di Neuroﬁsiologia del Consiglio Nazionale delle Ricerche, 56010 Pisa, Italy",
+    "The Journal of Neuroscience, May 1, 2000, 20 (9):3449–3455"
+  ],
+  "doi_candidates": [],
+  "arxiv_candidates": [],
+  "first_page_text": "Extraretinal Control of Saccadic Suppression\nMark R. Diamond,1 John Ross,1 and M. C. Morrone2\n1Department of Psychology, The University of WA, Nedlands Western Australia 6907, Australia, and 2Istituto di\nNeuroﬁsiologia del Consiglio Nazionale delle Ricerche, 56010 Pisa, Italy\nWe measured the time course of saccadic suppression and\ntested whether suppression results entirely from retinal image\nmotion or has an extraretinal source. We measured contrast\nthresholds for low-frequency gratings modulated either in lumi-\nnance, at 17 cd/m 2 and 0.17 cd/m 2, or color at 17 cd/m 2.\nGratings were ﬂashed on a uniform background before, during,\nor after voluntary 12° saccades and, additionally in the case of\nluminance modulated gratings, saccades simulated by mirror\nmotion.\nA 10-fold decrease in contrast sensitivity was found for\nluminance-modulated gratings with saccades, but little sup-\npression was found with simulated saccades. Adding high-\ncontrast noise to the display increased the magnitude and the\nduration of the suppression during simulated saccades but had\nlittle effect on suppression produced by real saccades.\nSuppression anticipates saccades by 50 msec, is maximal at\nthe moment of saccadic onset, and outlasts saccades by ;50\nmsec. At lower luminance, suppression is reduced, and its\ncourse is shallower than at higher luminance.\nSimulated saccades produce shallower suppression over a\nlonger time course at both luminances. No suppression was\nfound for chromatically modulated gratings.\nDifferences between real and simulated saccades in the mag-\nnitude and time course of sensitivity loss suggest that saccadic\nsuppression has an extraretinal component.\nWe model the effects of saccades by adding a signal to the\nvisual input, so as to saturate the nonlinear stage of visual\nprocessing and make detection of a test stimulus more difﬁcult.\nKey words: saccades; eye movements; saccadic suppres-\nsion; magnocellular; corollary discharge; image motion; effer-\nence copy\nIt has long be",
+  "extracted": {
+    "title": "Extraretinal Control of Saccadic Suppression",
+    "authors": [
+      "Mark R. Diamond",
+      "John Ross",
+      "and M. C. Morrone"
+    ],
+    "year": 2000,
+    "doi": null,
+    "abstract": null
+  }
+}

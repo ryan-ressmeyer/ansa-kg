@@ -1,0 +1,1026 @@
+[
+  {
+    "method": "GET",
+    "url": "https://api.crossref.org/works/10.1038/ncomms9110",
+    "host": "api.crossref.org",
+    "path": "/works/10.1038/ncomms9110",
+    "params": {},
+    "status": 200,
+    "json": {
+      "status": "ok",
+      "message-type": "work",
+      "message-version": "1.0.0",
+      "message": {
+        "indexed": {
+          "date-parts": [
+            [
+              2026,
+              3,
+              19
+            ]
+          ],
+          "date-time": "2026-03-19T05:33:54Z",
+          "timestamp": 1773898434145,
+          "version": "3.50.1"
+        },
+        "reference-count": 70,
+        "publisher": "Springer Science and Business Media LLC",
+        "issue": "1",
+        "license": [
+          {
+            "start": {
+              "date-parts": [
+                [
+                  2015,
+                  9,
+                  15
+                ]
+              ],
+              "date-time": "2015-09-15T00:00:00Z",
+              "timestamp": 1442275200000
+            },
+            "content-version": "tdm",
+            "delay-in-days": 0,
+            "URL": "https://creativecommons.org/licenses/by/4.0"
+          },
+          {
+            "start": {
+              "date-parts": [
+                [
+                  2015,
+                  9,
+                  15
+                ]
+              ],
+              "date-time": "2015-09-15T00:00:00Z",
+              "timestamp": 1442275200000
+            },
+            "content-version": "vor",
+            "delay-in-days": 0,
+            "URL": "https://creativecommons.org/licenses/by/4.0"
+          }
+        ],
+        "content-domain": {
+          "domain": [
+            "link.springer.com"
+          ],
+          "crossmark-restriction": false
+        },
+        "short-container-title": [
+          "Nat Commun"
+        ],
+        "abstract": "<jats:title>Abstract</jats:title><jats:p>Saccadic eye movements play a central role in primate vision. Yet, relatively little is known about their effects on the neural processing of visual inputs. Here we examine this question in primary visual cortex (V1) using receptive-field-based models, combined with an experimental design that leaves the retinal stimulus unaffected by saccades. This approach allows us to analyse V1 stimulus processing during saccades with unprecedented detail, revealing robust perisaccadic modulation. In particular, saccades produce biphasic firing rate changes that are composed of divisive gain suppression followed by an additive rate increase. Microsaccades produce similar, though smaller, modulations. We furthermore demonstrate that this modulation is likely inherited from the LGN, and is driven largely by extra-retinal signals. These results establish a foundation for integrating saccades into existing models of visual cortical stimulus processing, and highlight the importance of studying visual neuron function in the context of eye movements.</jats:p>",
+        "DOI": "10.1038/ncomms9110",
+        "type": "journal-article",
+        "created": {
+          "date-parts": [
+            [
+              2015,
+              9,
+              15
+            ]
+          ],
+          "date-time": "2015-09-15T09:17:58Z",
+          "timestamp": 1442308678000
+        },
+        "update-policy": "https://doi.org/10.1007/springer_crossmark_policy",
+        "source": "Crossref",
+        "is-referenced-by-count": 67,
+        "title": [
+          "Saccadic modulation of stimulus processing in primary visual cortex"
+        ],
+        "prefix": "10.1038",
+        "volume": "6",
+        "author": [
+          {
+            "ORCID": "https://orcid.org/0000-0001-9978-480X",
+            "authenticated-orcid": false,
+            "given": "James M.",
+            "family": "McFarland",
+            "sequence": "first",
+            "affiliation": []
+          },
+          {
+            "given": "Adrian G.",
+            "family": "Bondy",
+            "sequence": "additional",
+            "affiliation": []
+          },
+          {
+            "given": "Richard C.",
+            "family": "Saunders",
+            "sequence": "additional",
+            "affiliation": []
+          },
+          {
+            "given": "Bruce G.",
+            "family": "Cumming",
+            "sequence": "additional",
+            "affiliation": []
+          },
+          {
+            "given": "Daniel A.",
+            "family": "Butts",
+            "sequence": "additional",
+            "affiliation": []
+          }
+        ],
+        "member": "297",
+        "published-online": {
+          "date-parts": [
+            [
+              2015,
+              9,
+              15
+            ]
+          ]
+        },
+        "reference": [
+          {
+            "key": "BFncomms9110_CR1",
+            "doi-asserted-by": "crossref",
+            "unstructured": "von Helmholtz, H. Helmholtz's Treatise on Physiological Optics Optical Society of America (1924).",
+            "DOI": "10.1037/13536-000"
+          },
+          {
+            "key": "BFncomms9110_CR2",
+            "doi-asserted-by": "publisher",
+            "first-page": "1495",
+            "DOI": "10.1152/jn.1979.42.6.1495",
+            "volume": "42",
+            "author": "Y Kayama",
+            "year": "1979",
+            "unstructured": "Kayama, Y., Riso, R. R., Bartlett, J. R. & Doty, R. W. Luxotonic responses of units in macaque striate cortex. J. Neurophsyiol. 42, 1495–1517 (1979).",
+            "journal-title": "J. Neurophsyiol."
+          },
+          {
+            "key": "BFncomms9110_CR3",
+            "doi-asserted-by": "publisher",
+            "first-page": "121",
+            "DOI": "10.1016/0006-8993(75)90139-0",
+            "volume": "89",
+            "author": "HF Duffy",
+            "year": "1975",
+            "unstructured": "Duffy, H. F. & Burchfiel, L. J. Eye movement-related inhibition of primate visual neurons. Brain Res. 89, 121–132 (1975).",
+            "journal-title": "Brain Res."
+          },
+          {
+            "key": "BFncomms9110_CR4",
+            "doi-asserted-by": "publisher",
+            "first-page": "200",
+            "DOI": "10.1093/cercor/bhm046",
+            "volume": "18",
+            "author": "C Rajkai",
+            "year": "2008",
+            "unstructured": "Rajkai, C. et al. Transient cortical excitation at the onset of visual fixation. Cereb. Cortex 18, 200–209 (2008).",
+            "journal-title": "Cereb. Cortex"
+          },
+          {
+            "key": "BFncomms9110_CR5",
+            "doi-asserted-by": "publisher",
+            "first-page": "19.1",
+            "DOI": "10.1167/8.14.19",
+            "volume": "8",
+            "author": "I Kagan",
+            "year": "2008",
+            "unstructured": "Kagan, I., Gur, M. & Snodderly, D. M. Saccades and drifts differentially modulate neuronal activity in V1: effects of retinal image motion, position, and extraretinal influences. J. Vision. 8, 19.1–25 (2008).",
+            "journal-title": "J. Vision."
+          },
+          {
+            "key": "BFncomms9110_CR6",
+            "doi-asserted-by": "publisher",
+            "first-page": "12374",
+            "DOI": "10.1523/JNEUROSCI.2908-09.2009",
+            "volume": "29",
+            "author": "F Bremmer",
+            "year": "2009",
+            "unstructured": "Bremmer, F., Kubischik, M., Hoffmann, K. P. & Krekelberg, B. Neural dynamics of saccadic suppression. J. Neurosci. 29, 12374–12383 (2009).",
+            "journal-title": "J. Neurosci."
+          },
+          {
+            "key": "BFncomms9110_CR7",
+            "doi-asserted-by": "publisher",
+            "first-page": "90",
+            "DOI": "10.1126/science.1553535",
+            "volume": "255",
+            "author": "JR Duhamel",
+            "year": "1992",
+            "unstructured": "Duhamel, J. R., Colby, C. L. & Goldberg, M. E. The updating of the representation of visual space in parietal cortex by intended eye movements. Science 255, 90–92 (1992).",
+            "journal-title": "Science"
+          },
+          {
+            "key": "BFncomms9110_CR8",
+            "doi-asserted-by": "publisher",
+            "first-page": "374",
+            "DOI": "10.1038/nature05279",
+            "volume": "444",
+            "author": "MA Sommer",
+            "year": "2006",
+            "unstructured": "Sommer, M. A. & Wurtz, R. H. Influence of the thalamus on spatial visual processing in frontal cortex. Nature 444, 374–377 (2006).",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "BFncomms9110_CR9",
+            "doi-asserted-by": "publisher",
+            "first-page": "1129",
+            "DOI": "10.1093/cercor/bhl022",
+            "volume": "17",
+            "author": "MR Ibbotson",
+            "year": "2007",
+            "unstructured": "Ibbotson, M. R., Price, N. S., Crowder, N. A., Ono, S. & Mustari, M. J. Enhanced motion sensitivity follows saccadic suppression in the superior temporal sulcus of the macaque cortex. Cereb. Cortex 17, 1129–1138 (2007).",
+            "journal-title": "Cereb. Cortex"
+          },
+          {
+            "key": "BFncomms9110_CR10",
+            "doi-asserted-by": "publisher",
+            "first-page": "553",
+            "DOI": "10.1016/j.conb.2011.05.012",
+            "volume": "21",
+            "author": "M Ibbotson",
+            "year": "2011",
+            "unstructured": "Ibbotson, M. & Krekelberg, B. Visual perception and saccadic eye movements. Curr. Opin. Neurobiol. 21, 553–558 (2011).",
+            "journal-title": "Curr. Opin. Neurobiol."
+          },
+          {
+            "key": "BFncomms9110_CR11",
+            "doi-asserted-by": "publisher",
+            "first-page": "961",
+            "DOI": "10.1016/S0896-6273(02)00823-1",
+            "volume": "35",
+            "author": "JB Reppas",
+            "year": "2002",
+            "unstructured": "Reppas, J. B., Usrey, W. M. & Reid, R. C. Saccadic eye movements modulate visual responses in the lateral geniculate nucleus. Neuron 35, 961–974 (2002).",
+            "journal-title": "Neuron"
+          },
+          {
+            "key": "BFncomms9110_CR12",
+            "doi-asserted-by": "publisher",
+            "first-page": "922",
+            "DOI": "10.1152/jn.1998.79.2.922",
+            "volume": "79",
+            "author": "D Lee",
+            "year": "1998",
+            "unstructured": "Lee, D. & Malpeli, J. G. Effects of saccades on the activity of neurons in the cat lateral geniculate nucleus. J. Neurophysiol. 79, 922–936 (1998).",
+            "journal-title": "J. Neurophysiol."
+          },
+          {
+            "key": "BFncomms9110_CR13",
+            "doi-asserted-by": "publisher",
+            "first-page": "62",
+            "DOI": "10.1007/s00221-005-0093-z",
+            "volume": "168",
+            "author": "DW Royal",
+            "year": "2006",
+            "unstructured": "Royal, D. W., Sáry, G., Schall, J. D. & Casagrande, V. A. Correlates of motor planning and postsaccadic fixation in the macaque monkey lateral geniculate nucleus. Exp. Brain Res. 168, 62–75 (2006).",
+            "journal-title": "Exp. Brain Res."
+          },
+          {
+            "key": "BFncomms9110_CR14",
+            "doi-asserted-by": "publisher",
+            "first-page": "10577",
+            "DOI": "10.1523/JNEUROSCI.3726-05.2005",
+            "volume": "25",
+            "author": "M Carandini",
+            "year": "2005",
+            "unstructured": "Carandini, M. et al. Do we know what the early visual system does? J. Neurosci. 25, 10577–10597 (2005).",
+            "journal-title": "J. Neurosci."
+          },
+          {
+            "key": "BFncomms9110_CR15",
+            "unstructured": "Livingstone, M. S., Freeman, D. C. & Hubel, D. H. Visual responses in V1 of freely viewing monkeys. in Cold Spring Harb. Symp. Quant. Biol. 27–37 (1996)."
+          },
+          {
+            "key": "BFncomms9110_CR16",
+            "doi-asserted-by": "publisher",
+            "first-page": "2153",
+            "DOI": "10.1097/00001756-199806220-00045",
+            "volume": "9",
+            "author": "JL Gallant",
+            "year": "1998",
+            "unstructured": "Gallant, J. L., Connor, C. E. & Van Essen, D. C. Neural activity in areas V1, V2 and V4 during free viewing of natural scenes compared to controlled viewing. Neuroreport 9, 2153–2158 (1998).",
+            "journal-title": "Neuroreport"
+          },
+          {
+            "key": "BFncomms9110_CR17",
+            "doi-asserted-by": "publisher",
+            "first-page": "6978",
+            "DOI": "10.1523/JNEUROSCI.21-17-06978.2001",
+            "volume": "21",
+            "author": "JR Muller",
+            "year": "2001",
+            "unstructured": "Muller, J. R., Metha, A. B., Krauskopf, J. & Lennie, P. Information conveyed by onset transients in responses of striate cortical neurons. J. Neurosci. 21, 6978–6990 (2001).",
+            "journal-title": "J. Neurosci."
+          },
+          {
+            "key": "BFncomms9110_CR18",
+            "doi-asserted-by": "publisher",
+            "first-page": "975",
+            "DOI": "10.1152/jn.1969.32.6.975",
+            "volume": "32",
+            "author": "RH Wurtz",
+            "year": "1969",
+            "unstructured": "Wurtz, R. H. Response of striate cortex neurons to stimuli during rapid eye movements in the monkey. J. Neurophysiol. 32, 975–986 (1969).",
+            "journal-title": "J. Neurophysiol."
+          },
+          {
+            "key": "BFncomms9110_CR19",
+            "doi-asserted-by": "publisher",
+            "first-page": "2178",
+            "DOI": "10.1152/jn.00151.200",
+            "volume": "88",
+            "author": "TJ Gawne",
+            "year": "2002",
+            "unstructured": "Gawne, T. J. & Martin, J. M. Responses of primate visual cortical neurons to stimuli presented by flash, saccade, blink, and external darkening. J. Neurophysiol. 88, 2178–2186 (2002).",
+            "journal-title": "J. Neurophysiol."
+          },
+          {
+            "key": "BFncomms9110_CR20",
+            "doi-asserted-by": "publisher",
+            "first-page": "1133",
+            "DOI": "10.1152/jn.1980.43.4.1133",
+            "volume": "43",
+            "author": "SJ Judge",
+            "year": "1980",
+            "unstructured": "Judge, S. J., Wurtz, R. H. & Richmond, B. J. Vision during saccadic eye movements. I. Visual interactions in striate cortex. J. Neurophysiol. 43, 1133–1155 (1980).",
+            "journal-title": "J. Neurophysiol."
+          },
+          {
+            "key": "BFncomms9110_CR21",
+            "doi-asserted-by": "publisher",
+            "first-page": "460",
+            "DOI": "10.1152/jn.00612.2007",
+            "volume": "99",
+            "author": "SP MacEvoy",
+            "year": "2008",
+            "unstructured": "MacEvoy, S. P., Hanks, T. D. & Paradiso, M. A. Macaque V1 activity during natural vision: effects of natural scenes and saccades. J. Neurophysiol. 99, 460–472 (2008).",
+            "journal-title": "J. Neurophysiol."
+          },
+          {
+            "key": "BFncomms9110_CR22",
+            "doi-asserted-by": "publisher",
+            "first-page": "324",
+            "DOI": "10.1152/jn.00733.2011",
+            "volume": "108",
+            "author": "O Ruiz",
+            "year": "2012",
+            "unstructured": "Ruiz, O. & Paradiso, M. A. Macaque V1 representations in natural and reduced visual contexts: spatial and temporal properties and influence of saccadic eye movements. J.Neurophysiol. 108, 324–333 (2012).",
+            "journal-title": "J.Neurophysiol."
+          },
+          {
+            "key": "BFncomms9110_CR23",
+            "doi-asserted-by": "publisher",
+            "first-page": "945",
+            "DOI": "10.1016/j.neuron.2005.05.021",
+            "volume": "46",
+            "author": "NC Rust",
+            "year": "2005",
+            "unstructured": "Rust, N. C., Schwartz, O., Movshon, J. A. & Simoncelli, E. P. Spatiotemporal elements of macaque v1 receptive fields. Neuron 46, 945–956 (2005).",
+            "journal-title": "Neuron"
+          },
+          {
+            "key": "BFncomms9110_CR24",
+            "doi-asserted-by": "publisher",
+            "first-page": "1193",
+            "DOI": "10.1016/0042-6989(78)90104-9",
+            "volume": "18",
+            "author": "FC Volkmann",
+            "year": "1978",
+            "unstructured": "Volkmann, F. C., Riggs, L. A., White, K. D. & Moore, R. K. Contrast sensitivity during saccadic eye movements. Vision Res. 18, 1193–1199 (1978).",
+            "journal-title": "Vision Res."
+          },
+          {
+            "key": "BFncomms9110_CR25",
+            "doi-asserted-by": "publisher",
+            "first-page": "511",
+            "DOI": "10.1038/371511a0",
+            "volume": "371",
+            "author": "DC Burr",
+            "year": "1994",
+            "unstructured": "Burr, D. C., Morrone, M. C. & Ross, J. Selective suppression of the magnocellular visual pathway during saccadic eye movements. Nature 371, 511–513 (1994).",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "BFncomms9110_CR26",
+            "doi-asserted-by": "publisher",
+            "first-page": "1",
+            "DOI": "10.1167/11.3.3",
+            "volume": "11",
+            "author": "CA Hass",
+            "year": "2011",
+            "unstructured": "Hass, C. A. & Horwitz, G. D. Effects of microsaccades on contrast detection and V1 responses in macaques. J. Vis. 11, 1–17 (2011).",
+            "journal-title": "J. Vis."
+          },
+          {
+            "key": "BFncomms9110_CR27",
+            "doi-asserted-by": "publisher",
+            "first-page": "687",
+            "DOI": "10.1037/h0057754",
+            "volume": "40",
+            "author": "F Ratliff",
+            "year": "1950",
+            "unstructured": "Ratliff, F. & Riggs, L. A. Involuntary motions of the eye during monocular fixation. J. Exp. Psychol. 40, 687–701 (1950).",
+            "journal-title": "J. Exp. Psychol."
+          },
+          {
+            "key": "BFncomms9110_CR28",
+            "doi-asserted-by": "publisher",
+            "first-page": "83",
+            "DOI": "10.1038/nrn3405",
+            "volume": "14",
+            "author": "S Martinez-Conde",
+            "year": "2013",
+            "unstructured": "Martinez-Conde, S., Otero-Millan, J. & Macknik, S. L. The impact of microsaccades on vision: towards a unified theory of saccadic function. Nat. Rev. Neurosci. 14, 83–96 (2013).",
+            "journal-title": "Nat. Rev. Neurosci."
+          },
+          {
+            "key": "BFncomms9110_CR29",
+            "doi-asserted-by": "publisher",
+            "first-page": "251",
+            "DOI": "10.1038/72961",
+            "volume": "3",
+            "author": "S Martinez-Conde",
+            "year": "2000",
+            "unstructured": "Martinez-Conde, S., Macknik, S. L. & Hubel, D. H. Microsaccadic eye movements and firing of single cells in the striate cortex of macaque monkeys. Nat. Neurosci. 3, 251–258 (2000).",
+            "journal-title": "Nat. Neurosci."
+          },
+          {
+            "key": "BFncomms9110_CR30",
+            "doi-asserted-by": "publisher",
+            "first-page": "341",
+            "DOI": "10.1007/s002210050577",
+            "volume": "123",
+            "author": "DA Leopold",
+            "year": "1998",
+            "unstructured": "Leopold, D. A. & Logothetis, N. K. Microsaccades differentially modulate neural activity in the striate and extrastriate visual cortex. Exp. Brain Res. 123, 341–345 (1998).",
+            "journal-title": "Exp. Brain Res."
+          },
+          {
+            "key": "BFncomms9110_CR31",
+            "doi-asserted-by": "publisher",
+            "first-page": "4605",
+            "DOI": "10.1038/ncomms5605",
+            "volume": "5",
+            "author": "JM McFarland",
+            "year": "2014",
+            "unstructured": "McFarland, J. M., Bondy, A. G., Cumming, B. G. & Butts, D. A. High-resolution eye tracking using V1 neuron activity. Nat. Commun. 5, 4605 (2014).",
+            "journal-title": "Nat. Commun."
+          },
+          {
+            "key": "BFncomms9110_CR32",
+            "first-page": "1692",
+            "volume": "24",
+            "author": "IM Park",
+            "year": "2011",
+            "unstructured": "Park, I. M. & Pillow, J. W. Bayesian spike-triggered covariance analysis. Adv. Neural. Inf. Process. Syst. 24, 1692–1700 (2011).",
+            "journal-title": "Adv. Neural. Inf. Process. Syst."
+          },
+          {
+            "key": "BFncomms9110_CR33",
+            "doi-asserted-by": "publisher",
+            "first-page": "e1003143",
+            "DOI": "10.1371/journal.pcbi.1003143",
+            "volume": "9",
+            "author": "JM McFarland",
+            "year": "2013",
+            "unstructured": "McFarland, J. M., Cui, Y. & Butts, D. A. Inferring nonlinear neuronal computation based on physiologically plausible inputs. PLoS Comput. Biol. 9, e1003143 (2013).",
+            "journal-title": "PLoS Comput. Biol."
+          },
+          {
+            "key": "BFncomms9110_CR34",
+            "doi-asserted-by": "publisher",
+            "first-page": "1531",
+            "DOI": "10.1162/089976600300015259",
+            "volume": "12",
+            "author": "N Brenner",
+            "year": "2000",
+            "unstructured": "Brenner, N., Strong, S. P., Koberle, R., Bialek, W. & de Ruyter van Steveninck, R. R. Synergy in a neural code. Neural Comput. 12, 1531–1552 (2000).",
+            "journal-title": "Neural Comput."
+          },
+          {
+            "key": "BFncomms9110_CR35",
+            "doi-asserted-by": "publisher",
+            "first-page": "107",
+            "DOI": "10.1111/j.1749-6632.2011.06177.x",
+            "volume": "1233",
+            "author": "J Otero-Millan",
+            "year": "2011",
+            "unstructured": "Otero-Millan, J., Macknik, S. L., Serra, A., Leigh, R. J. & Martinez-Conde, S. Triggering mechanisms in microsaccade and saccade generation: a novel proposal. Ann. NY Acad. Sci. 1233, 107–116 (2011).",
+            "journal-title": "Ann. NY Acad. Sci."
+          },
+          {
+            "key": "BFncomms9110_CR36",
+            "doi-asserted-by": "publisher",
+            "first-page": "6175",
+            "DOI": "10.1073/pnas.1222715110",
+            "volume": "110",
+            "author": "J Otero-Millan",
+            "year": "2013",
+            "unstructured": "Otero-Millan, J., Macknik, S. L., Langston, R. E. & Martinez-Conde, S. An oculomotor continuum from exploration to fixation. Proc. Natl Acad. Sci. USA 110, 6175–6180 (2013).",
+            "journal-title": "Proc. Natl Acad. Sci. USA"
+          },
+          {
+            "key": "BFncomms9110_CR37",
+            "doi-asserted-by": "publisher",
+            "first-page": "1691",
+            "DOI": "10.1016/j.cub.2013.07.007",
+            "volume": "23",
+            "author": "M Poletti",
+            "year": "2013",
+            "unstructured": "Poletti, M., Listorti, C. & Rucci, M. Microscopic eye movements compensate for nonhomogeneous vision within the fovea. Curr. Biol. 23, 1691–1695 (2013).",
+            "journal-title": "Curr. Biol."
+          },
+          {
+            "key": "BFncomms9110_CR38",
+            "doi-asserted-by": "publisher",
+            "first-page": "123",
+            "DOI": "10.1002/cne.901820108",
+            "volume": "182",
+            "author": "AE Hendrickson",
+            "year": "1978",
+            "unstructured": "Hendrickson, A. E., Wilson, J. R. & Ogren, M. P. The neuroanatomical organization of pathways between the dorsal lateral geniculate nucleus and visual cortex in Old World and New World primates. J. Comp. Neurol. 182, 123–136 (1978).",
+            "journal-title": "J. Comp. Neurol."
+          },
+          {
+            "key": "BFncomms9110_CR39",
+            "doi-asserted-by": "publisher",
+            "first-page": "47",
+            "DOI": "10.1146/annurev.neuro.21.1.47",
+            "volume": "21",
+            "author": "EM Callaway",
+            "year": "1998",
+            "unstructured": "Callaway, E. M. Local circuits in primary visual cortex of the macaque monkey. Annu. Rev. Neurosci. 21, 47–74 (1998).",
+            "journal-title": "Annu. Rev. Neurosci."
+          },
+          {
+            "key": "BFncomms9110_CR40",
+            "doi-asserted-by": "publisher",
+            "first-page": "1332",
+            "DOI": "10.1152/jn.1992.68.4.1332",
+            "volume": "68",
+            "author": "JH Maunsell",
+            "year": "1992",
+            "unstructured": "Maunsell, J. H. & Gibson, J. R. Visual response latencies in striate cortex of the macaque monkey. J. Neurophysiol. 68, 1332–1344 (1992).",
+            "journal-title": "J. Neurophysiol."
+          },
+          {
+            "key": "BFncomms9110_CR41",
+            "doi-asserted-by": "publisher",
+            "first-page": "2121",
+            "DOI": "10.1016/j.cub.2013.09.013",
+            "volume": "23",
+            "author": "MW Self",
+            "year": "2013",
+            "unstructured": "Self, M. W., van Kerkoerle, T., Supèr, H. & Roelfsema, P. R. Distinct roles of the cortical layers of area V1 in figure-ground segregation. Curr. Biol. 23, 2121–2129 (2013).",
+            "journal-title": "Curr. Biol."
+          },
+          {
+            "key": "BFncomms9110_CR42",
+            "doi-asserted-by": "publisher",
+            "first-page": "19",
+            "DOI": "10.1016/0006-8993(79)90260-9",
+            "volume": "167",
+            "author": "M Rezak",
+            "year": "1979",
+            "unstructured": "Rezak, M. & Benevento, L. A. A comparison of the organization of the projections of the dorsal lateral geniculate nucleus, the inferior pulvinar and adjacent lateral pulvinar to primary visual cortex (area 17) in the macaque monkey. Brain Res. 167, 19–40 (1979).",
+            "journal-title": "Brain Res."
+          },
+          {
+            "key": "BFncomms9110_CR43",
+            "doi-asserted-by": "publisher",
+            "first-page": "1",
+            "DOI": "10.1093/cercor/1.1.1",
+            "volume": "1",
+            "author": "DJ Felleman",
+            "year": "1991",
+            "unstructured": "Felleman, D. J. & Van Essen, D. C. Distributed hierarchical processing in the primate cerebral cortex. Cereb. Cortex 1, 1–47 (1991).",
+            "journal-title": "Cereb. Cortex"
+          },
+          {
+            "key": "BFncomms9110_CR44",
+            "doi-asserted-by": "publisher",
+            "first-page": "1154",
+            "DOI": "10.1152/jn.1964.27.6.1154",
+            "volume": "27",
+            "author": "JT McIlwain",
+            "year": "1964",
+            "unstructured": "McIlwain, J. T. Receptive fields of optic tract axons and lateral geniculate cells: peripheral extent and barbituate sensitivity. J. Neurophysiol. 27, 1154–1173 (1964).",
+            "journal-title": "J. Neurophysiol."
+          },
+          {
+            "key": "BFncomms9110_CR45",
+            "first-page": "316",
+            "volume": "18",
+            "author": "J Krüger",
+            "year": "1973",
+            "unstructured": "Krüger, J. & Fischer, B. Strong periphery effect in cat retinal ganglion cells. Excitatory responses in ON- and OFF- center neurones to single grid displacements. Exp. Brain Res. 18, 316–318 (1973).",
+            "journal-title": "Exp. Brain Res."
+          },
+          {
+            "key": "BFncomms9110_CR46",
+            "doi-asserted-by": "publisher",
+            "first-page": "600",
+            "DOI": "10.1038/nn1061",
+            "volume": "6",
+            "author": "B Roska",
+            "year": "2003",
+            "unstructured": "Roska, B. & Werblin, F. Rapid global shifts in natural scenes block spiking in specific ganglion cell types. Nat. Neurosci. 6, 600–608 (2003).",
+            "journal-title": "Nat. Neurosci."
+          },
+          {
+            "key": "BFncomms9110_CR47",
+            "doi-asserted-by": "publisher",
+            "first-page": "443",
+            "DOI": "10.1007/BF00238025",
+            "volume": "23",
+            "author": "J Krüger",
+            "year": "1975",
+            "unstructured": "Krüger, J., Fischer, B. & Barth, R. The shift-effect in retinal ganglion cells of the rhesus monkey. Exp. Brain Res. 23, 443–446 (1975).",
+            "journal-title": "Exp. Brain Res."
+          },
+          {
+            "key": "BFncomms9110_CR48",
+            "doi-asserted-by": "publisher",
+            "first-page": "8114",
+            "DOI": "10.1038/ncomms9114",
+            "volume": "6",
+            "author": "X Troncoso",
+            "year": "2015",
+            "unstructured": "Troncoso, X. et al. V1 neurons respond differently to object motion versus motion from eye movements. Nat. Commun. 6, 8114 (2015).",
+            "journal-title": "Nat. Commun."
+          },
+          {
+            "key": "BFncomms9110_CR49",
+            "doi-asserted-by": "publisher",
+            "first-page": "209",
+            "DOI": "10.1017/S0952523801182064",
+            "volume": "18",
+            "author": "F Felisberti",
+            "year": "2001",
+            "unstructured": "Felisberti, F. & Derrington, A. M. Long-range interactions in the lateral geniculate nucleus of the New-World monkey, Callithrix jacchus. Vis. Neurosci. 18, 209–218 (2001).",
+            "journal-title": "Vis. Neurosci."
+          },
+          {
+            "key": "BFncomms9110_CR50",
+            "doi-asserted-by": "publisher",
+            "first-page": "617",
+            "DOI": "10.1364/JOSA.59.000617",
+            "volume": "59",
+            "author": "W Richards",
+            "year": "1969",
+            "unstructured": "Richards, W. Saccadic suppression. J. Opt. Soc. Am. 59, 617–623 (1969).",
+            "journal-title": "J. Opt. Soc. Am."
+          },
+          {
+            "key": "BFncomms9110_CR51",
+            "doi-asserted-by": "publisher",
+            "first-page": "529",
+            "DOI": "10.1016/0042-6989(94)00146-D",
+            "volume": "35",
+            "author": "H Deubel",
+            "year": "1995",
+            "unstructured": "Deubel, H. & Bridgeman, B. Fourth Purkinje image signals reveal eye-lens deviations and retinal image distortions during saccades. Vis. Res. 35, 529–538 (1995).",
+            "journal-title": "Vis. Res."
+          },
+          {
+            "key": "BFncomms9110_CR52",
+            "doi-asserted-by": "publisher",
+            "first-page": "625",
+            "DOI": "10.1007/BF00238857",
+            "volume": "62",
+            "author": "DL Robinson",
+            "year": "1986",
+            "unstructured": "Robinson, D. L., Petersen, S. E. & Keys, W. Saccade-related and visual activities in the pulvinar nuclei of the behaving rhesus monkey. Exp. Brain Res. 62, 625–634 (1986).",
+            "journal-title": "Exp. Brain Res."
+          },
+          {
+            "key": "BFncomms9110_CR53",
+            "doi-asserted-by": "publisher",
+            "first-page": "373",
+            "DOI": "10.1523/JNEUROSCI.4738-10.2011",
+            "volume": "31",
+            "author": "RA Berman",
+            "year": "2011",
+            "unstructured": "Berman, R. A. & Wurtz, R. H. Signals conveyed in the pulvinar pathway from superior colliculus to cortical area MT. J. Neurosci. 31, 373–384 (2011).",
+            "journal-title": "J. Neurosci."
+          },
+          {
+            "key": "BFncomms9110_CR54",
+            "doi-asserted-by": "publisher",
+            "first-page": "181",
+            "DOI": "10.1017/S0952523800009640",
+            "volume": "9",
+            "author": "DJ Heeger",
+            "year": "1992",
+            "unstructured": "Heeger, D. J. Normalization of cell responses in cat striate cortex. Vis. Neurosci. 9, 181–197 (1992).",
+            "journal-title": "Vis. Neurosci."
+          },
+          {
+            "key": "BFncomms9110_CR55",
+            "doi-asserted-by": "publisher",
+            "first-page": "51",
+            "DOI": "10.1038/nrn3136",
+            "volume": "13",
+            "author": "M Carandini",
+            "year": "2012",
+            "unstructured": "Carandini, M. & Heeger, D. J. Normalization as a canonical neural computation. Nat. Rev. Neurosci. 13, 51–62 (2012).",
+            "journal-title": "Nat. Rev. Neurosci."
+          },
+          {
+            "key": "BFncomms9110_CR56",
+            "first-page": "1",
+            "volume": "4",
+            "author": "EB Holt",
+            "year": "1903",
+            "unstructured": "Holt, E. B. Eye-movements and central anaesthesia. Psychol. Rev. 4, 1–45 (1903).",
+            "journal-title": "Psychol. Rev."
+          },
+          {
+            "key": "BFncomms9110_CR57",
+            "doi-asserted-by": "publisher",
+            "first-page": "113",
+            "DOI": "10.1016/S0166-2236(00)01685-4",
+            "volume": "24",
+            "author": "J Ross",
+            "year": "2001",
+            "unstructured": "Ross, J., Morrone, M. C., Goldberg, M. E. & Burr, D. C. Changes in visual perception at the time of saccades. Trends Neurosci. 24, 113–121 (2001).",
+            "journal-title": "Trends Neurosci."
+          },
+          {
+            "key": "BFncomms9110_CR58",
+            "doi-asserted-by": "publisher",
+            "first-page": "189",
+            "DOI": "10.1146/annurev.ne.03.030180.001201",
+            "volume": "3",
+            "author": "RH Wurtz",
+            "year": "1980",
+            "unstructured": "Wurtz, R. H. & Albano, J. E. Visual-motor function of the primate superior colliculus. Annu. Rev. Neurosci. 3, 189–226 (1980).",
+            "journal-title": "Annu. Rev. Neurosci."
+          },
+          {
+            "key": "BFncomms9110_CR59",
+            "doi-asserted-by": "publisher",
+            "first-page": "11",
+            "DOI": "10.1167/12.13.11",
+            "volume": "12",
+            "author": "MA Paradiso",
+            "year": "2012",
+            "unstructured": "Paradiso, M. A., Meshi, D., Pisarcik, J. & Levine, S. Eye movements reset visual perception. J. Vis. 12, 11 (2012).",
+            "journal-title": "J. Vis."
+          },
+          {
+            "key": "BFncomms9110_CR60",
+            "doi-asserted-by": "publisher",
+            "first-page": "946",
+            "DOI": "10.1152/jn.01068.2002",
+            "volume": "90",
+            "author": "JC Read",
+            "year": "2003",
+            "unstructured": "Read, J. C. & Cumming, B. G. Measuring V1 receptive fields despite eye movements in awake monkeys. J. Neurophysiol. 90, 946–960 (2003).",
+            "journal-title": "J. Neurophysiol."
+          },
+          {
+            "key": "BFncomms9110_CR61",
+            "doi-asserted-by": "publisher",
+            "first-page": "1",
+            "DOI": "10.1016/j.neuroscience.2004.09.066",
+            "volume": "131",
+            "author": "N Schmitzer-Torbert",
+            "year": "2005",
+            "unstructured": "Schmitzer-Torbert, N., Jackson, J., Henze, D., Harris, K. & Redish, A. D. Quantitative measures of cluster quality for use in extracellular recordings. Neuroscience 131, 1–11 (2005).",
+            "journal-title": "Neuroscience"
+          },
+          {
+            "key": "BFncomms9110_CR62",
+            "doi-asserted-by": "publisher",
+            "first-page": "359",
+            "DOI": "10.1098/rspb.1998.0303",
+            "volume": "265",
+            "author": "JH van Hateren",
+            "year": "1998",
+            "unstructured": "van Hateren, J. H. & van der Schaaf, A. Independent component filters of natural images compared with simple cells in primary visual cortex. Proc. Biol. Sci. 265, 359–366 (1998).",
+            "journal-title": "Proc. Biol. Sci."
+          },
+          {
+            "key": "BFncomms9110_CR63",
+            "doi-asserted-by": "publisher",
+            "first-page": "987",
+            "DOI": "10.1364/JOSA.46.000987",
+            "volume": "46",
+            "author": "TN Cornsweet",
+            "year": "1956",
+            "unstructured": "Cornsweet, T. N. Determination of the stimuli for involuntary drifts and saccadic eye movements. J. Opt. Soc. Am. 46, 987–993 (1956).",
+            "journal-title": "J. Opt. Soc. Am."
+          },
+          {
+            "key": "BFncomms9110_CR64",
+            "doi-asserted-by": "publisher",
+            "first-page": "4379",
+            "DOI": "10.1523/JNEUROSCI.2600-10.2011",
+            "volume": "31",
+            "author": "J Otero-Millan",
+            "year": "2011",
+            "unstructured": "Otero-Millan, J. et al. Distinctive features of saccadic intrusions and microsaccades in progressive supranuclear palsy. J. Neurosci. 31, 4379–4387 (2011).",
+            "journal-title": "J. Neurosci."
+          },
+          {
+            "key": "BFncomms9110_CR65",
+            "doi-asserted-by": "publisher",
+            "first-page": "11313",
+            "DOI": "10.1523/JNEUROSCI.0434-11.2011",
+            "volume": "31",
+            "author": "DA Butts",
+            "year": "2011",
+            "unstructured": "Butts, D. A., Weng, C., Jin, J., Alonso, J. M. & Paninski, L. Temporal precision in the visual pathway through the interplay of excitation and stimulus-driven suppression. J. Neurosci. 31, 11313–11327 (2011).",
+            "journal-title": "J. Neurosci."
+          },
+          {
+            "key": "BFncomms9110_CR66",
+            "first-page": "3113",
+            "volume": "25",
+            "author": "B Vintch",
+            "year": "2012",
+            "unstructured": "Vintch, B., Zaharia, A., Movshon, J. A. & Simoncelli, E. P. Efficient and direct estimation of a neural subunit model for sensory coding. Adv. Neural. Inf. Process. Syst. 25, 3113–3121 (2012).",
+            "journal-title": "Adv. Neural. Inf. Process. Syst."
+          },
+          {
+            "key": "BFncomms9110_CR67",
+            "doi-asserted-by": "publisher",
+            "first-page": "116",
+            "DOI": "10.1016/j.jneumeth.2005.12.005",
+            "volume": "154",
+            "author": "KH Pettersen",
+            "year": "2006",
+            "unstructured": "Pettersen, K. H., Devor, A., Ulbert, I., Dale, A. M. & Einevoll, G. T. Current-source density estimation based on inversion of electrostatic forward solution: effects of finite extent of neuronal activity and conductivity discontinuities. J. Neurosci. Methods 154, 116–133 (2006).",
+            "journal-title": "J. Neurosci. Methods"
+          },
+          {
+            "key": "BFncomms9110_CR68",
+            "doi-asserted-by": "publisher",
+            "first-page": "37",
+            "DOI": "10.1152/physrev.1985.65.1.37",
+            "volume": "65",
+            "author": "U Mitzdorf",
+            "year": "1985",
+            "unstructured": "Mitzdorf, U. Current source-density method and application in cat cerebral cortex: investigation of evoked potentials and EEG phenomena. Physiol. Rev. 65, 37–100 (1985).",
+            "journal-title": "Physiol. Rev."
+          },
+          {
+            "key": "BFncomms9110_CR69",
+            "doi-asserted-by": "publisher",
+            "first-page": "575",
+            "DOI": "10.1093/cercor/8.7.575",
+            "volume": "8",
+            "author": "CE Schroeder",
+            "year": "1998",
+            "unstructured": "Schroeder, C. E., Mehta, A. D. & Givre, S. J. A spatiotemporal profile of visual system activation revealed by current source density analysis in the awake macaque. Cereb. Cortex 8, 575–592 (1998).",
+            "journal-title": "Cereb. Cortex"
+          },
+          {
+            "key": "BFncomms9110_CR70",
+            "doi-asserted-by": "publisher",
+            "first-page": "13871",
+            "DOI": "10.1073/pnas.1201478109",
+            "volume": "109",
+            "author": "D Xing",
+            "year": "2012",
+            "unstructured": "Xing, D., Yeh, C. I., Burns, S. & Shapley, R. M. Laminar analysis of visually evoked activity in the primary visual cortex. Proc. Natl Acad. Sci. USA 109, 13871–13876 (2012).",
+            "journal-title": "Proc. Natl Acad. Sci. USA"
+          }
+        ],
+        "container-title": [
+          "Nature Communications"
+        ],
+        "original-title": [],
+        "language": "en",
+        "link": [
+          {
+            "URL": "https://www.nature.com/articles/ncomms9110.pdf",
+            "content-type": "application/pdf",
+            "content-version": "vor",
+            "intended-application": "text-mining"
+          },
+          {
+            "URL": "https://www.nature.com/articles/ncomms9110",
+            "content-type": "text/html",
+            "content-version": "vor",
+            "intended-application": "text-mining"
+          },
+          {
+            "URL": "https://www.nature.com/articles/ncomms9110.pdf",
+            "content-type": "application/pdf",
+            "content-version": "vor",
+            "intended-application": "similarity-checking"
+          }
+        ],
+        "deposited": {
+          "date-parts": [
+            [
+              2023,
+              1,
+              5
+            ]
+          ],
+          "date-time": "2023-01-05T10:55:03Z",
+          "timestamp": 1672916103000
+        },
+        "score": 1,
+        "resource": {
+          "primary": {
+            "URL": "https://www.nature.com/articles/ncomms9110"
+          }
+        },
+        "subtitle": [],
+        "short-title": [],
+        "issued": {
+          "date-parts": [
+            [
+              2015,
+              9,
+              15
+            ]
+          ]
+        },
+        "references-count": 70,
+        "journal-issue": {
+          "issue": "1",
+          "published-online": {
+            "date-parts": [
+              [
+                2015,
+                11,
+                24
+              ]
+            ]
+          }
+        },
+        "alternative-id": [
+          "BFncomms9110"
+        ],
+        "URL": "https://doi.org/10.1038/ncomms9110",
+        "relation": {},
+        "ISSN": [
+          "2041-1723"
+        ],
+        "issn-type": [
+          {
+            "value": "2041-1723",
+            "type": "electronic"
+          }
+        ],
+        "subject": [],
+        "published": {
+          "date-parts": [
+            [
+              2015,
+              9,
+              15
+            ]
+          ]
+        },
+        "assertion": [
+          {
+            "value": "13 June 2015",
+            "order": 1,
+            "name": "received",
+            "label": "Received",
+            "group": {
+              "name": "ArticleHistory",
+              "label": "Article History"
+            }
+          },
+          {
+            "value": "20 July 2015",
+            "order": 2,
+            "name": "accepted",
+            "label": "Accepted",
+            "group": {
+              "name": "ArticleHistory",
+              "label": "Article History"
+            }
+          },
+          {
+            "value": "15 September 2015",
+            "order": 3,
+            "name": "first_online",
+            "label": "First Online",
+            "group": {
+              "name": "ArticleHistory",
+              "label": "Article History"
+            }
+          },
+          {
+            "value": "The authors declare no competing financial interests.",
+            "order": 1,
+            "name": "Ethics",
+            "group": {
+              "name": "EthicsHeading",
+              "label": "Competing interests"
+            }
+          }
+        ],
+        "article-number": "8110"
+      }
+    },
+    "text": null
+  }
+]

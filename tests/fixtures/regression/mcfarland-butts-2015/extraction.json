@@ -1,0 +1,21 @@
+{
+  "title_candidates": [
+    "Saccadic modulation of stimulus processing in primary visual cortex",
+    "ARTICLE",
+    "James M. McFarland , Adrian G. Bondy , Richard C. Saunders , Bruce G. Cumming * & Daniel A. Butts *"
+  ],
+  "doi_candidates": [
+    "10.1038/ncomms9110"
+  ],
+  "arxiv_candidates": [],
+  "first_page_text": "ARTICLE\nReceived 13 Jun 2015 | Accepted 20 Jul 2015 | Published 15 Sep 2015\nSaccadic modulation of stimulus processing\nin primary visual cortex\nJames M. McFarland1, Adrian G. Bondy2,3, Richard C. Saunders4, Bruce G. Cumming2,* & Daniel A. Butts1,*\nSaccadic eye movements play a central role in primate vision. Yet, relatively little is known\nabout their effects on the neural processing of visual inputs. Here we examine this question\nin primary visual cortex (V1) using receptive-ﬁeld-based models, combined with an\nexperimental design that leaves the retinal stimulus unaffected by saccades. This approach\nallows us to analyse V1 stimulus processing during saccades with unprecedented detail,\nrevealing robust perisaccadic modulation. In particular, saccades produce biphasic ﬁring rate\nchanges that are composed of divisive gain suppression followed by an additive rate increase.\nMicrosaccades produce similar, though smaller, modulations. We furthermore demonstrate\nthat this modulation is likely inherited from the LGN, and is driven largely by extra-retinal\nsignals. These results establish a foundation for integrating saccades into existing models of\nvisual cortical stimulus processing, and highlight the importance of studying visual neuron\nfunction in the context of eye movements.\nDOI: 10.1038/ncomms9110\nOPEN\n1 Department of Biology and Program in Neuroscience and Cognitive Science, University of Maryland, College Park, Maryland 20742, USA. 2 Laboratory of\nSensorimotor Research, National Eye Institute, National Institutes of Health, Bethesda, Maryland 20892, USA. 3 Brown-NIH Neuroscience Graduate\nPartnership Program, Brown University, Providence, Rhode Island 02912, USA. 4 Laboratory of Neuropsychology, National Institute of Mental Health, National\nInstitutes of Health, Bethesda, Maryland 20892, USA. * These authors contributed equally to this work. Correspondence and requests for materials should be\naddressed to J.M.M. (email: jmmcfarl@umd.edu).\nNATURE COMMUNICATIONS | 6:81",
+  "extracted": {
+    "title": "Saccadic modulation of stimulus processing in primary visual cortex",
+    "authors": [
+      "Adrian G. Bondy"
+    ],
+    "year": 2015,
+    "doi": "10.1038/ncomms9110",
+    "abstract": null
+  }
+}

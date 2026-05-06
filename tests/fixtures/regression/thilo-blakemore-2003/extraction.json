@@ -1,0 +1,22 @@
+{
+  "title_candidates": [
+    "BRIEF COMMUNICATIONS",
+    "The site of saccadic suppression",
+    "http://www.nature.com/natureneuroscience"
+  ],
+  "doi_candidates": [
+    "10.1038/nn1171"
+  ],
+  "arxiv_candidates": [],
+  "first_page_text": "BRIEF COMMUNICATIONS\nThe site of saccadic suppression\nKai V Thilo1, Loredana Santoro1,Vincent Walsh2 & Colin Blakemore1\nDuring rapid eye movements, or saccades, stable vision is\nmaintained by active reduction of visual sensitivity. The site \nof this saccadic suppression remains uncertain. Here we show\nthat phosphenes—small illusory visual perceptions—induced by\ntranscranial magnetic stimulation (TMS) to the human occipital\ncortex are immune to saccadic suppression, whereas phosphenes\ninduced by retinal stimulation are not, thus providing direct\nphysiological evidence that saccadic suppression occurs between\nthe retina and the occipital visual cortex.\nAlthough vision is disrupted several times a second by high-velocity\nsaccadic eye movements, which cause substantial slip and blurring of\nthe retinal image, stable visual perception is maintained throughout1,2.\nOne reason for this perceptual stability is a reduction of visual sensitiv-\nity during saccades. This is due, in part, to purely visual factors, such as\nsmearing of the retinal image and backward masking resulting from the\ndisplaced image at the end of the eye movement3, and perhaps even to\nmechanical disturbance in the retina4. However, there is strong evi-\ndence for active extra-retinal inhibition of the flow of visual informa-\ntion, starting approximately 100 ms before the onset of each saccade5.\nThis saccadic suppression principally affects the magnocellular path-\nway6, but little is known about the anatomical site at which it occurs.\nSome psychophysical evidence suggests that the suppressive mechanism\nlies early in the visual system6. Indeed, the responses of neurons of the\nlateral geniculate nucleus in cats are affected by saccades7, and neu-\nroimaging in humans has shown that activity in the primary visual cor-\ntex (V1) is modulated during saccades, even in the dark8. Recently,\nneurons in areas MT and MST of the primate visual cortex have been\nshown to discriminate between saccade-induced and externally ge",
+  "extracted": {
+    "title": "BRIEF COMMUNICATIONS",
+    "authors": [
+      "The site of saccadic suppression lies early in the visual system . Indeed",
+      "and neu-"
+    ],
+    "year": 2004,
+    "doi": "10.1038/nn1171",
+    "abstract": null
+  }
+}

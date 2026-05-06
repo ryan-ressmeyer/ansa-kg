@@ -1,0 +1,19 @@
+{
+  "title_candidates": [
+    "Specificity and Strength of Retinogeniculate Connections",
+    "Speciﬁcity and Strength of Retinogeniculate Connections"
+  ],
+  "doi_candidates": [],
+  "arxiv_candidates": [],
+  "first_page_text": "Speciﬁcity and Strength of Retinogeniculate Connections\nW. MARTIN USREY, JOHN B. REPPAS, AND R. CLAY REID\nDepartment of Neurobiology, Harvard Medical School, Boston, Massachusetts 02115\nUsrey, W. Martin, John B. Reppas, and R. Clay Reid. Speciﬁcity\nand strength of retinogeniculate connections. J. Neurophysiol. 82:\n3527–3540, 1999. Retinal ganglion cells and their target neurons in\nthe principal layers of the lateral geniculate nucleus (LGN) of the\nthalamus have very similar, center-surround receptive ﬁelds. Al-\nthough some geniculate neurons are dominated by a single retinal\nafferent, others receive both strong and weak inputs from several\nretinal afferents. In the present study, experiments were performed in\nthe cat that examined the speciﬁcity and strength of monosynaptic\nconnections between retinal ganglion cells and their target neurons.\nThe responses of 205 pairs of retinal ganglion cells and geniculate\nneurons with overlapping receptive-ﬁeld centers or surrounds were\nstudied. Receptive ﬁelds were mapped quantitatively using a white-\nnoise stimulus; connectivity was assessed by cross-correlating the\nretinal and geniculate spike trains. Of the 205 pairs, 12 were deter-\nmined to have monosynaptic connections. Both the likelihood that\ncells were connected and the strength of connections increased with\nincreasing similarity between retinal and geniculate receptive ﬁelds.\nConnections were never found between cells with ,50% spatial\noverlap between their centers. The results suggest that although genic-\nulate neurons often receive input from several retinal afferents, these\nmultiple afferents represent a select subset of the retinal ganglion cells\nwith overlapping receptive-ﬁeld centers.\nI N T R O D U C T I O N\nNeurons in the dorsal lateral geniculate nucleus (LGN) of\nthe thalamus are the major relay for visual information travel-\ning from the retina to the primary visual cortex. Anatomic\n(Hamos et al. 1987) and physiological (Cleland et al. 1971a,b;\nMastronarde 1992",
+  "extracted": {
+    "title": "Specificity and Strength of Retinogeniculate Connections",
+    "authors": [
+      "W. Martin Usrey, John B. Reppas,",
+      "R. Clay Reid"
+    ],
+    "year": 1999,
+    "doi": null,
+    "abstract": null
+  }
+}

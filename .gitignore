@@ -17,6 +17,10 @@ build/
 # deployment details that shouldn't live on a public remote).
 CLAUDE.md
 
+# Regression PDFs — copyrighted journal articles kept locally only.
+# JSON snapshots in tests/fixtures/regression/ are checked in.
+tests/fixtures/papers/*.pdf
+
 # nix build symlinks
 result
 result-*

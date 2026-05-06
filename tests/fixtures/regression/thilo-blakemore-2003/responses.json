@@ -1,0 +1,385 @@
+[
+  {
+    "method": "GET",
+    "url": "https://api.crossref.org/works/10.1038/nn1171",
+    "host": "api.crossref.org",
+    "path": "/works/10.1038/nn1171",
+    "params": {},
+    "status": 200,
+    "json": {
+      "status": "ok",
+      "message-type": "work",
+      "message-version": "1.0.0",
+      "message": {
+        "indexed": {
+          "date-parts": [
+            [
+              2026,
+              2,
+              26
+            ]
+          ],
+          "date-time": "2026-02-26T19:38:31Z",
+          "timestamp": 1772134711299,
+          "version": "3.50.1"
+        },
+        "reference-count": 14,
+        "publisher": "Springer Science and Business Media LLC",
+        "issue": "1",
+        "license": [
+          {
+            "start": {
+              "date-parts": [
+                [
+                  2003,
+                  12,
+                  21
+                ]
+              ],
+              "date-time": "2003-12-21T00:00:00Z",
+              "timestamp": 1071964800000
+            },
+            "content-version": "tdm",
+            "delay-in-days": 0,
+            "URL": "http://www.springer.com/tdm"
+          }
+        ],
+        "content-domain": {
+          "domain": [],
+          "crossmark-restriction": false
+        },
+        "short-container-title": [
+          "Nat Neurosci"
+        ],
+        "published-print": {
+          "date-parts": [
+            [
+              2004,
+              1
+            ]
+          ]
+        },
+        "DOI": "10.1038/nn1171",
+        "type": "journal-article",
+        "created": {
+          "date-parts": [
+            [
+              2003,
+              12,
+              29
+            ]
+          ],
+          "date-time": "2003-12-29T16:36:27Z",
+          "timestamp": 1072715787000
+        },
+        "page": "13-14",
+        "source": "Crossref",
+        "is-referenced-by-count": 81,
+        "title": [
+          "The site of saccadic suppression"
+        ],
+        "prefix": "10.1038",
+        "volume": "7",
+        "author": [
+          {
+            "given": "Kai V",
+            "family": "Thilo",
+            "sequence": "first",
+            "affiliation": []
+          },
+          {
+            "given": "Loredana",
+            "family": "Santoro",
+            "sequence": "additional",
+            "affiliation": []
+          },
+          {
+            "given": "Vincent",
+            "family": "Walsh",
+            "sequence": "additional",
+            "affiliation": []
+          },
+          {
+            "given": "Colin",
+            "family": "Blakemore",
+            "sequence": "additional",
+            "affiliation": []
+          }
+        ],
+        "member": "297",
+        "published-online": {
+          "date-parts": [
+            [
+              2003,
+              12,
+              21
+            ]
+          ]
+        },
+        "reference": [
+          {
+            "key": "BFnn1171_CR1",
+            "doi-asserted-by": "publisher",
+            "first-page": "1297",
+            "DOI": "10.1016/0042-6989(78)90219-5",
+            "volume": "18",
+            "author": "FW Campbell",
+            "year": "1978",
+            "unstructured": "Campbell, F.W. & Wurtz, R.H. Vision Res. 18, 1297–1303 (1978).",
+            "journal-title": "Vision Res."
+          },
+          {
+            "key": "BFnn1171_CR2",
+            "doi-asserted-by": "publisher",
+            "first-page": "1133",
+            "DOI": "10.1152/jn.1980.43.4.1133",
+            "volume": "43",
+            "author": "SJ Judge",
+            "year": "1980",
+            "unstructured": "Judge, S.J., Wurtz, R.H. & Richmond, B.J. J. Neurophysiol. 43, 1133–1155 (1980).",
+            "journal-title": "J. Neurophysiol."
+          },
+          {
+            "key": "BFnn1171_CR3",
+            "doi-asserted-by": "publisher",
+            "first-page": "177",
+            "DOI": "10.1038/72124",
+            "volume": "3",
+            "author": "E Castet",
+            "year": "2000",
+            "unstructured": "Castet, E. & Masson, G.S. Nat. Neurosci. 3, 177–183 (2000).",
+            "journal-title": "Nat. Neurosci."
+          },
+          {
+            "key": "BFnn1171_CR4",
+            "doi-asserted-by": "publisher",
+            "first-page": "1159",
+            "DOI": "10.1364/JOSA.58.001159",
+            "volume": "58",
+            "author": "W Richards",
+            "year": "1968",
+            "unstructured": "Richards, W. J. Opt. Soc. Am. 58, 1159–1160 (1968).",
+            "journal-title": "J. Opt. Soc. Am."
+          },
+          {
+            "key": "BFnn1171_CR5",
+            "doi-asserted-by": "publisher",
+            "first-page": "3449",
+            "DOI": "10.1523/JNEUROSCI.20-09-03449.2000",
+            "volume": "20",
+            "author": "MR Diamond",
+            "year": "2000",
+            "unstructured": "Diamond, M.R., Ross, J. & Morrone, M.C. J. Neurosci. 20, 3449–3455 (2000).",
+            "journal-title": "J. Neurosci."
+          },
+          {
+            "key": "BFnn1171_CR6",
+            "doi-asserted-by": "publisher",
+            "first-page": "511",
+            "DOI": "10.1038/371511a0",
+            "volume": "371",
+            "author": "DC Burr",
+            "year": "1994",
+            "unstructured": "Burr, D.C., Morrone, M.C. & Ross, J. Nature 371, 511–513 (1994).",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "BFnn1171_CR7",
+            "doi-asserted-by": "publisher",
+            "first-page": "922",
+            "DOI": "10.1152/jn.1998.79.2.922",
+            "volume": "79",
+            "author": "P Lee",
+            "year": "1998",
+            "unstructured": "Lee, P. & Malpeli, J.G. J. Neurophysiol. 79, 922–936 (1998).",
+            "journal-title": "J. Neurophysiol."
+          },
+          {
+            "key": "BFnn1171_CR8",
+            "doi-asserted-by": "publisher",
+            "first-page": "1800",
+            "DOI": "10.1212/WNL.53.8.1800",
+            "volume": "53",
+            "author": "I Bodis-Wollner",
+            "year": "1999",
+            "unstructured": "Bodis-Wollner, I., Bucher, S.F. & Seelos, K.C. Neurology 53, 1800–1805 (1999).",
+            "journal-title": "Neurology"
+          },
+          {
+            "key": "BFnn1171_CR9",
+            "doi-asserted-by": "publisher",
+            "first-page": "2460",
+            "DOI": "10.1126/science.1068788",
+            "volume": "295",
+            "author": "A Thiele",
+            "year": "2002",
+            "unstructured": "Thiele, A., Henning, P., Kubischik, M. & Hoffmann, K.-P. Science 295, 2460–2462 (2002).",
+            "journal-title": "Science"
+          },
+          {
+            "issue": "Suppl.",
+            "key": "BFnn1171_CR10",
+            "first-page": "121",
+            "volume": "43",
+            "author": "BU Meyer",
+            "year": "1991",
+            "unstructured": "Meyer, B.U., Diehl, R.R., Steinmetz, H.H., Britton, T.C. & Benecke, R. Electroencephalogr. Clin. Neurophysiol. 43 (Suppl.), 121–134 (1991).",
+            "journal-title": "Electroencephalogr. Clin. Neurophysiol."
+          },
+          {
+            "key": "BFnn1171_CR11",
+            "doi-asserted-by": "publisher",
+            "first-page": "997",
+            "DOI": "10.1016/0042-6989(74)90169-2",
+            "volume": "14",
+            "author": "LA Riggs",
+            "year": "1974",
+            "unstructured": "Riggs, L.A., Merton, P.A. & Morton, H.B. Vision Res. 14, 997–1011 (1974).",
+            "journal-title": "Vision Res."
+          },
+          {
+            "key": "BFnn1171_CR12",
+            "doi-asserted-by": "publisher",
+            "first-page": "137",
+            "DOI": "10.3758/BF03203817",
+            "volume": "20",
+            "author": "RA Tyrrell",
+            "year": "1988",
+            "unstructured": "Tyrrell, R.A. & Owens, D.A. Behav. Res. Methods Instrum. Comput. 20, 137–141 (1988).",
+            "journal-title": "Behav. Res. Methods Instrum. Comput."
+          },
+          {
+            "key": "BFnn1171_CR13",
+            "doi-asserted-by": "publisher",
+            "first-page": "243",
+            "DOI": "10.1029/RS012i06Sp00243",
+            "volume": "12",
+            "author": "DJ Adrian",
+            "year": "1977",
+            "unstructured": "Adrian, D.J. Radio Sci. 12, 243–250 (1977).",
+            "journal-title": "Radio Sci."
+          },
+          {
+            "key": "BFnn1171_CR14",
+            "doi-asserted-by": "publisher",
+            "first-page": "571",
+            "DOI": "10.1364/JOSA.52.000571",
+            "volume": "52",
+            "author": "F Volkmann",
+            "year": "1962",
+            "unstructured": "Volkmann, F. J. Opt. Soc. Am. 52, 571–578 (1962).",
+            "journal-title": "J. Opt. Soc. Am."
+          }
+        ],
+        "container-title": [
+          "Nature Neuroscience"
+        ],
+        "original-title": [],
+        "language": "en",
+        "link": [
+          {
+            "URL": "http://www.nature.com/articles/nn1171.pdf",
+            "content-type": "application/pdf",
+            "content-version": "vor",
+            "intended-application": "text-mining"
+          },
+          {
+            "URL": "http://www.nature.com/articles/nn1171",
+            "content-type": "text/html",
+            "content-version": "vor",
+            "intended-application": "text-mining"
+          },
+          {
+            "URL": "http://www.nature.com/articles/nn1171.pdf",
+            "content-type": "application/pdf",
+            "content-version": "vor",
+            "intended-application": "similarity-checking"
+          }
+        ],
+        "deposited": {
+          "date-parts": [
+            [
+              2023,
+              5,
+              18
+            ]
+          ],
+          "date-time": "2023-05-18T19:50:45Z",
+          "timestamp": 1684439445000
+        },
+        "score": 1,
+        "resource": {
+          "primary": {
+            "URL": "https://www.nature.com/articles/nn1171"
+          }
+        },
+        "subtitle": [],
+        "short-title": [],
+        "issued": {
+          "date-parts": [
+            [
+              2003,
+              12,
+              21
+            ]
+          ]
+        },
+        "references-count": 14,
+        "journal-issue": {
+          "issue": "1",
+          "published-print": {
+            "date-parts": [
+              [
+                2004,
+                1
+              ]
+            ]
+          }
+        },
+        "alternative-id": [
+          "BFnn1171"
+        ],
+        "URL": "https://doi.org/10.1038/nn1171",
+        "relation": {
+          "has-review": [
+            {
+              "id-type": "doi",
+              "id": "10.3410/f.1012342.201417",
+              "asserted-by": "object"
+            },
+            {
+              "id-type": "doi",
+              "id": "10.3410/f.1012342.202116",
+              "asserted-by": "object"
+            }
+          ]
+        },
+        "ISSN": [
+          "1097-6256",
+          "1546-1726"
+        ],
+        "issn-type": [
+          {
+            "value": "1097-6256",
+            "type": "print"
+          },
+          {
+            "value": "1546-1726",
+            "type": "electronic"
+          }
+        ],
+        "subject": [],
+        "published": {
+          "date-parts": [
+            [
+              2003,
+              12,
+              21
+            ]
+          ]
+        }
+      }
+    },
+    "text": null
+  }
+]
