@@ -13,6 +13,7 @@ let
     ANSA_STORAGE_ROOT = cfg.storageDir;
     ANSA_DB_URL       = dbUrl;
     ANSA_SOCKET       = cfg.socketPath;
+    ANSA_WEB_BUILD    = "${cfg.package}/share/ansa/web";
     XDG_RUNTIME_DIR   = "/run/ansa";
     HOME              = cfg.dataDir;
   };
