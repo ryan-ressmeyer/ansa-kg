@@ -240,10 +240,13 @@
   }
   async function onWindowDrop(e) {
     if (!hasFiles(e)) return;
+    // A drop ends the drag, but the browser doesn't fire a final
+    // dragleave — reset the overlay counter unconditionally before any
+    // early returns or the overlay sticks until page reload.
+    dragDepth = 0;
     // Don't double-handle drops aimed at the open dialog.
     if (dialog?.open && dialog.contains(e.target)) return;
     e.preventDefault();
-    dragDepth = 0;
     if (busy) return;
     mode = 'pdf';
     const added = addFiles(e.dataTransfer.files);
