@@ -105,6 +105,46 @@ def test_extract_no_title_path():
     assert meta.title is None
 
 
+def test_extract_rejects_pii_xmp_title_and_recovers_doi():
+    """PSCRIPT-era Elsevier PDFs put a PII string in the XMP title slot.
+
+    The PII (e.g. S0959-4388(99)80026-9) is not a real title — it's the
+    publisher's tracking ID and also the DOI suffix under 10.1016/. The
+    extractor should reject it as a title and reconstruct the DOI.
+    """
+    pdf = _build_pdf(
+        title="Time as coding space?",
+        info_title="PII: S0959-4388(99)80026-9",
+        body="Some body text.",
+    )
+    meta = pdf_meta.extract(pdf)
+    assert meta.title != "PII: S0959-4388(99)80026-9"
+    assert "10.1016/s0959-4388(99)80026-9" in meta.doi_candidates
+
+
+def test_extract_recovers_doi_from_pii_in_body_text():
+    pdf = _build_pdf(
+        title="Some Paper",
+        body="PII S0896-6273(00)80060-6 published by Cell Press.",
+    )
+    meta = pdf_meta.extract(pdf)
+    assert "10.1016/s0896-6273(00)80060-6" in meta.doi_candidates
+
+
+def test_looks_like_name_filters_body_text_fragments():
+    # Real names — accept.
+    assert pdf_meta._looks_like_name("Wolf Singer")
+    assert pdf_meta._looks_like_name("Jane M. Smith")
+    assert pdf_meta._looks_like_name("J. Smith")
+    # Body-text fragments — reject.
+    assert not pdf_meta._looks_like_name(
+        "electrophysiological analysis of synaptic integration in principle",
+    )
+    assert not pdf_meta._looks_like_name("this provides the option to encode information")
+    assert not pdf_meta._looks_like_name("single-")  # no capitalization
+    assert not pdf_meta._looks_like_name("psychophysical analysis")  # no capital
+
+
 def test_split_author_string_handles_semicolons():
     assert pdf_meta._split_author_string("Smith, J.; Doe, J.; Brown, T.") == [
         "Smith, J.", "Doe, J.", "Brown, T.",

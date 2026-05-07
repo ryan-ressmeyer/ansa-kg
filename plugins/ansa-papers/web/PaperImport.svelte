@@ -16,7 +16,8 @@
 
   let dialog;
   let mode = 'pdf'; // 'pdf' | 'doi' | 'arxiv'
-  let queue = []; // [{ file, status, paperId, error }]
+  let queue = []; // [{ file, status, paperId, error, controller }]
+  const inflight = new Set(); // active AbortControllers, for Stop
   let doi = '';
   let arxiv = '';
   // Single-file metadata overrides only apply when queue has exactly one
@@ -78,15 +79,25 @@
       if (authors) fd.append('authors', authors);
       if (year) fd.append('year', year);
     }
-    const r = await fetch('/api/papers/import', { method: 'POST', body: fd });
-    if (!r.ok) {
-      const text = await r.text();
-      let msg = text;
-      try { msg = JSON.parse(text).detail ?? text; } catch {}
-      throw new Error(msg);
+    const controller = new AbortController();
+    item.controller = controller;
+    inflight.add(controller);
+    try {
+      const r = await fetch('/api/papers/import', {
+        method: 'POST', body: fd, signal: controller.signal,
+      });
+      if (!r.ok) {
+        const text = await r.text();
+        let msg = text;
+        try { msg = JSON.parse(text).detail ?? text; } catch {}
+        throw new Error(msg);
+      }
+      const body = await r.json();
+      return { paperId: body.paper_id ?? null, skipped: body.skipped ?? [] };
+    } finally {
+      inflight.delete(controller);
+      item.controller = null;
     }
-    const body = await r.json();
-    return { paperId: body.paper_id ?? null, skipped: body.skipped ?? [] };
   }
 
   async function runQueue() {
@@ -111,8 +122,22 @@
             queue[i].error = skipped[0] ?? 'no paper imported';
           }
         } catch (e) {
-          queue[i].status = 'failed';
-          queue[i].error = e.message;
+          // AbortError (user pressed Stop) gets its own status so it's
+          // distinguishable from a real failure.
+          if (e.name === 'AbortError' || cancelled) {
+            queue[i].status = 'cancelled';
+            queue[i].error = null;
+          } else {
+            queue[i].status = 'failed';
+            queue[i].error = e.message;
+          }
+        }
+        queue = queue;
+      }
+      // Mark any still-pending rows as cancelled once we're bailing out.
+      if (cancelled) {
+        for (const item of queue) {
+          if (item.status === 'pending') item.status = 'cancelled';
         }
         queue = queue;
       }
@@ -172,6 +197,11 @@
   function cancel() {
     if (busy) {
       cancelled = true;
+      // Abort every in-flight upload so awaited fetches throw, workers
+      // exit, and Promise.all resolves — busy flips false on its own.
+      for (const c of inflight) {
+        try { c.abort(); } catch {}
+      }
     } else {
       close();
     }
@@ -238,9 +268,9 @@
   $: doneCount = queue.filter((q) => q.status === 'done').length;
   $: failedCount = queue.filter((q) => q.status === 'failed').length;
   $: skippedCount = queue.filter((q) => q.status === 'skipped').length;
-  $: allSettled = queue.length > 0 && queue.every(
-    (q) => q.status === 'done' || q.status === 'failed' || q.status === 'skipped',
-  );
+  $: cancelledCount = queue.filter((q) => q.status === 'cancelled').length;
+  $: settledCount = doneCount + failedCount + skippedCount + cancelledCount;
+  $: allSettled = queue.length > 0 && settledCount === queue.length;
 </script>
 
 <button on:click={open}>+ Import paper</button>
@@ -282,6 +312,7 @@
               {:else if item.status === 'done'}
                 <a href={`/nodes/${item.paperId}`}>imported</a>
               {:else if item.status === 'skipped'}skipped: {item.error}
+              {:else if item.status === 'cancelled'}cancelled
               {:else if item.status === 'failed'}failed: {item.error}
               {/if}
             </span>
@@ -318,12 +349,12 @@
     <p class="busy">
       Importing… (auto-OCR + embed can take 10–60s per file)
       {#if mode === 'pdf' && queue.length}
-        — {doneCount + failedCount + skippedCount}/{queue.length} settled
+        — {settledCount}/{queue.length} settled
       {/if}
     </p>
   {:else if mode === 'pdf' && allSettled}
     <p class="summary">
-      {doneCount} imported · {skippedCount} skipped · {failedCount} failed
+      {doneCount} imported · {skippedCount} skipped · {failedCount} failed{cancelledCount ? ` · ${cancelledCount} cancelled` : ''}
     </p>
   {/if}
 
@@ -355,6 +386,7 @@
   .row.done { background: #dcfce7; }
   .row.failed { background: #fee2e2; }
   .row.skipped { background: #f1f5f9; }
+  .row.cancelled { background: #f5f5f4; color: #78716c; }
   .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .status { color: #525252; font-size: 0.8rem; flex-shrink: 0; }
   .x { background: none; border: none; cursor: pointer; color: #6b7280; font-size: 1rem; padding: 0 0.25rem; }

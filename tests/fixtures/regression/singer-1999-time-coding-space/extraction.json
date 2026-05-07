@@ -1,0 +1,19 @@
+{
+  "title_candidates": [
+    "Time as coding space? Wolf Singer",
+    "Transmission of temporal stimulus features",
+    "There is increasing evidence that neuronal networks can operate with a temporal resolution in the millisecond range. In principle, this provides the option to encode information not only in the amplitude of neuronal responses but also in the precise temporal relations between the discharges of distributed neurons."
+  ],
+  "doi_candidates": [
+    "10.1016/s0959-4388(99)80026-9"
+  ],
+  "arxiv_candidates": [],
+  "first_page_text": "189\nThere is increasing evidence that neuronal networks can\noperate with a temporal resolution in the millisecond range. In\nprinciple, this provides the option to encode information not\nonly in the amplitude of neuronal responses but also in the\nprecise temporal relations between the discharges of\ndistributed neurons. \nAddresses\nMax Planck Institute for Brain Research, Deutschordenstraße 46,\n60528 Frankfurt/Main, Germany; e-mail: singer@mpih-frankfurt.mpg.de\nCurrent Opinion in Neurobiology 1999, 9:189–194\nhttp://biomednet.com/elecref/0959438800900189\n© Elsevier Science Ltd ISSN 0959-4388\nAbbreviations\nEEG\nelectroencephalograph\nEPSP\nexcitatory postsynaptic potential\nGABA\nγ-aminobutyric acid\nLTD\nlong-term depression\nLTP\nlong-term potentiation\nMEG\nmagnetoencephalograph\nMT\nmediotemporal cortex\nIntroduction\nIn investigations of neuronal correlates of behaviour, the\nmeasured neuronal variable is typically the stimulus- or\naction-related modulation of the discharge rate of neurons.\nThis approach has led to an impressive body of evidence\nrelating variations in the discharge rate of individual neu-\nrons to specific cognitive and motor processes. However,\nunless these variations of discharge rate are tightly time-\nlocked to stimuli or motor events, this approach precludes\nassessment of information that could, in principle, be\nencoded in the precise temporal relations between the dis-\ncharges of ensembles of neurons that contribute\ncollectively to a particular function. Such information can\nbe extracted only from multi-cell recordings and correlation\nanalysis of simultaneously registered neuronal responses.\nA steadily increasing number of studies has focused on the\ntemporal properties of neuronal responses (reviewed in\n[1–3]). These follow the discovery of precise synchronisa-\ntion of neuronal responses in the visual cortex induced by\nstimuli but resulting from internal interactions and there-\nfore not time-locked to the temporal structure of the\ninducing stimulus. It is undis",
+  "extracted": {
+    "title": "Time as coding space? Wolf Singer",
+    "authors": [],
+    "year": 1999,
+    "doi": "10.1016/s0959-4388(99)80026-9",
+    "abstract": null
+  }
+}

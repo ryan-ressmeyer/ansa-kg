@@ -31,6 +31,19 @@ _ARXIV_RE = re.compile(
     r"\barXiv:\s*((?:\d{4}\.\d{4,5}(?:v\d+)?)|(?:[a-z\-]+(?:\.[A-Z]{2})?/\d{7}(?:v\d+)?))",
     re.IGNORECASE,
 )
+# Elsevier/Pergamon Publication Item Identifier. The DOI suffix for these
+# journals is the lowercased PII (e.g. PII S0959-4388(99)80026-9 →
+# 10.1016/s0959-4388(99)80026-9). PSCRIPT.DRV-era PDFs often carry only
+# the PII in the XMP title; capturing it gives the resolver an
+# authoritative DOI candidate.
+_PII_RE = re.compile(
+    r"\b(?:PII\s*:?\s*)?(S\d{4}-\d{3,4}\(\d{2}\)\d{5}-\d)\b",
+    re.IGNORECASE,
+)
+_PII_TITLE_RE = re.compile(
+    r"^\s*(?:PII\s*:?\s*)?S\d{4}-\d{3,4}\(\d{2}\)\d{5}-\d\s*$",
+    re.IGNORECASE,
+)
 _YEAR_RE = re.compile(r"\b(19[5-9]\d|20[0-4]\d)\b")
 _COPYRIGHT_YEAR_RE = re.compile(
     r"(?:©|\(c\)|copyright|published)\D{0,40}((?:19|20)\d{2})",
@@ -86,7 +99,7 @@ def extract(pdf_bytes: bytes) -> ExtractedMeta:
         out.raw["info"] = info
 
         info_title = (info.get("title") or "").strip()
-        if info_title and not _looks_like_filename(info_title):
+        if info_title and not _looks_like_placeholder_title(info_title):
             out.title = info_title
 
         info_authors = _split_author_string(info.get("author") or "")
@@ -111,7 +124,7 @@ def extract(pdf_bytes: bytes) -> ExtractedMeta:
         # font-size-ranked first-page candidates. De-duplicated, original
         # order preserved.
         title_cands: list[str] = []
-        if info_title and not _looks_like_filename(info_title):
+        if info_title and not _looks_like_placeholder_title(info_title):
             title_cands.append(info_title)
         for c in heur_candidates:
             if c and c not in title_cands:
@@ -128,6 +141,22 @@ def extract(pdf_bytes: bytes) -> ExtractedMeta:
                 continue
             seen_dois.add(key)
             out.doi_candidates.append(d)
+        # Elsevier/Pergamon PII reconstruction. Scan XMP title and the
+        # first few KB of body text; reconstruct the DOI as
+        # `10.1016/<pii.lower()>` and append to candidates if not already
+        # present. The resolver's DOI branch is authoritative, so this
+        # bypasses the title-search author guard for old Elsevier PDFs
+        # whose XMP carries only the PII.
+        for src in (info_title, full_text[:3000]):
+            if not src:
+                continue
+            for m in _PII_RE.finditer(src):
+                doi = f"10.1016/{m.group(1).lower()}"
+                if doi.lower() in seen_dois:
+                    continue
+                seen_dois.add(doi.lower())
+                out.doi_candidates.append(doi)
+
         if out.doi_candidates and not out.doi:
             out.doi = out.doi_candidates[0]
 
@@ -159,8 +188,15 @@ def extract(pdf_bytes: bytes) -> ExtractedMeta:
     return out
 
 
-def _looks_like_filename(s: str) -> bool:
-    return s.lower().endswith((".pdf", ".doc", ".docx")) or s.startswith("Microsoft Word")
+def _looks_like_placeholder_title(s: str) -> bool:
+    sl = s.strip().lower()
+    if sl.endswith((".pdf", ".doc", ".docx")):
+        return True
+    if sl.startswith("microsoft word"):
+        return True
+    if _PII_TITLE_RE.match(s):
+        return True
+    return False
 
 
 def _split_author_string(raw: str) -> list[str]:
@@ -299,7 +335,40 @@ def _parse_author_line(line: str) -> list[str]:
             continue
         if not re.search(r"[A-Za-z]", p):
             continue
+        if not _looks_like_name(p):
+            continue
         out.append(p)
     if len(out) > 30:
         return []
     return out
+
+
+# Common English function/sentence words that don't appear in real
+# bylines. Surname particles ("von", "de", "van", "del", "der") and
+# generational suffixes ("jr") are deliberately absent.
+_SENTENCE_WORDS = frozenset({
+    "the", "of", "is", "for", "with", "this", "that", "from", "they",
+    "them", "are", "was", "were", "been", "to", "in", "on", "at", "by",
+    "an", "as", "be", "or", "not", "but", "into", "over", "than", "then",
+    "their", "we", "our", "us", "it", "its", "which", "where", "when",
+    "have", "has", "had", "can", "could", "should", "would", "may",
+    "might", "will", "about", "between", "such", "these", "those",
+})
+
+
+def _looks_like_name(s: str) -> bool:
+    """Reject body-text fragments that the heuristic mis-identifies as authors.
+
+    Real bylines are short (≤5 words), have at least one capitalized
+    token, and don't contain English function words. PSCRIPT.DRV-era
+    PDFs that put the byline at the same font size as the next text
+    block leak fragments like "electrophysiological analysis of synaptic
+    integration in principle" into the author slot — these poison the
+    resolver's author-overlap guard, so we filter them at extraction.
+    """
+    words = s.split()
+    if not words or len(words) > 5:
+        return False
+    if not any(w[:1].isupper() for w in words):
+        return False
+    return not any(w.lower() in _SENTENCE_WORDS for w in words)

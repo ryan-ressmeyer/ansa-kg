@@ -1,0 +1,983 @@
+[
+  {
+    "method": "GET",
+    "url": "https://api.crossref.org/works/10.1016/s0959-4388(99)80026-9",
+    "host": "api.crossref.org",
+    "path": "/works/10.1016/s0959-4388(99)80026-9",
+    "params": {},
+    "status": 200,
+    "json": {
+      "status": "ok",
+      "message-type": "work",
+      "message-version": "1.0.0",
+      "message": {
+        "indexed": {
+          "date-parts": [
+            [
+              2025,
+              10,
+              18
+            ]
+          ],
+          "date-time": "2025-10-18T00:21:26Z",
+          "timestamp": 1760746886672,
+          "version": "build-2065373602"
+        },
+        "reference-count": 70,
+        "publisher": "Elsevier BV",
+        "issue": "2",
+        "license": [
+          {
+            "start": {
+              "date-parts": [
+                [
+                  1999,
+                  4,
+                  1
+                ]
+              ],
+              "date-time": "1999-04-01T00:00:00Z",
+              "timestamp": 922924800000
+            },
+            "content-version": "tdm",
+            "delay-in-days": 0,
+            "URL": "https://www.elsevier.com/tdm/userlicense/1.0/"
+          },
+          {
+            "start": {
+              "date-parts": [
+                [
+                  1999,
+                  4,
+                  1
+                ]
+              ],
+              "date-time": "1999-04-01T00:00:00Z",
+              "timestamp": 922924800000
+            },
+            "content-version": "tdm",
+            "delay-in-days": 0,
+            "URL": "https://www.elsevier.com/legal/tdmrep-license"
+          }
+        ],
+        "content-domain": {
+          "domain": [
+            "bmn.com",
+            "clinicalkey.com",
+            "clinicalkey.com.au",
+            "clinicalkey.es",
+            "clinicalkey.fr",
+            "clinicalkey.jp",
+            "elsevier.com",
+            "sciencedirect.com"
+          ],
+          "crossmark-restriction": true
+        },
+        "short-container-title": [
+          "Current Opinion in Neurobiology"
+        ],
+        "published-print": {
+          "date-parts": [
+            [
+              1999,
+              4
+            ]
+          ]
+        },
+        "DOI": "10.1016/s0959-4388(99)80026-9",
+        "type": "journal-article",
+        "created": {
+          "date-parts": [
+            [
+              2002,
+              7,
+              25
+            ]
+          ],
+          "date-time": "2002-07-25T15:06:41Z",
+          "timestamp": 1027609601000
+        },
+        "page": "189-194",
+        "update-policy": "https://doi.org/10.1016/elsevier_cm_policy",
+        "source": "Crossref",
+        "is-referenced-by-count": 108,
+        "title": [
+          "Time as coding space?"
+        ],
+        "prefix": "10.1016",
+        "volume": "9",
+        "author": [
+          {
+            "given": "Wolf",
+            "family": "Singer",
+            "sequence": "first",
+            "affiliation": []
+          }
+        ],
+        "member": "78",
+        "reference": [
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB1",
+            "doi-asserted-by": "crossref",
+            "first-page": "555",
+            "DOI": "10.1146/annurev.ne.18.030195.003011",
+            "article-title": "Visual feature integration and the temporal correlation hypothesis",
+            "volume": "18",
+            "author": "Singer",
+            "year": "1995",
+            "journal-title": "Annu Rev Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB2",
+            "doi-asserted-by": "crossref",
+            "first-page": "252",
+            "DOI": "10.1016/S1364-6613(97)01079-6",
+            "article-title": "Neuronal assemblies: necessity, signature and detectability",
+            "volume": "1",
+            "author": "Singer",
+            "year": "1997",
+            "journal-title": "Trends Cogn Sci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB3",
+            "doi-asserted-by": "crossref",
+            "first-page": "511",
+            "DOI": "10.1016/0959-4388(95)80013-1",
+            "article-title": "Correlated firing in sensory–motor systems",
+            "volume": "5",
+            "author": "König",
+            "year": "1995",
+            "journal-title": "Curr Opin Neurobiol"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB4",
+            "doi-asserted-by": "crossref",
+            "first-page": "506",
+            "DOI": "10.1016/0166-2236(95)92775-L",
+            "article-title": "Current issues in directional motor control",
+            "volume": "18",
+            "author": "Georgopoulos",
+            "year": "1995",
+            "journal-title": "Trends Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB5",
+            "doi-asserted-by": "crossref",
+            "first-page": "223",
+            "DOI": "10.1146/annurev.ne.16.030193.001255",
+            "article-title": "Processing of temporal information in the brain",
+            "volume": "16",
+            "author": "Carr",
+            "year": "1993",
+            "journal-title": "Annu Rev Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB6",
+            "doi-asserted-by": "crossref",
+            "first-page": "1439",
+            "DOI": "10.1126/science.280.5368.1439",
+            "article-title": "Optimizing sound features for cortical neurons",
+            "volume": "280",
+            "author": "DeCharms",
+            "year": "1998",
+            "journal-title": "Science"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB7",
+            "doi-asserted-by": "crossref",
+            "first-page": "727",
+            "DOI": "10.1038/3729",
+            "article-title": "Plasticity of temporal information processing in the primary auditory cortex",
+            "volume": "1",
+            "author": "Kilgard",
+            "year": "1998",
+            "journal-title": "Nat Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB8",
+            "doi-asserted-by": "crossref",
+            "first-page": "1871",
+            "DOI": "10.1126/science.273.5283.1871",
+            "article-title": "Temporal hierarchical control of singing in birds",
+            "volume": "273",
+            "author": "Yu",
+            "year": "1996",
+            "journal-title": "Science"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB9",
+            "doi-asserted-by": "crossref",
+            "first-page": "1147",
+            "DOI": "10.1523/JNEUROSCI.17-03-01147.1997",
+            "article-title": "Song- and order-selective neurons in the songbird anterior forebrain and their emergence during vocal development",
+            "volume": "17",
+            "author": "Doupe",
+            "year": "1997",
+            "journal-title": "J Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB10",
+            "doi-asserted-by": "crossref",
+            "first-page": "1856",
+            "DOI": "10.1046/j.1460-9568.1998.00197.x",
+            "article-title": "The response of cat visual cortex to flicker stimuli of variable frequency",
+            "volume": "10",
+            "author": "Rager",
+            "year": "1998",
+            "journal-title": "Eur J Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB11",
+            "doi-asserted-by": "crossref",
+            "first-page": "6395",
+            "DOI": "10.1523/JNEUROSCI.18-16-06395.1998",
+            "article-title": "Synchronization of visual responses between the cortex, lateral geniculate nucleus, and retina in the anesthetized cat",
+            "volume": "18",
+            "author": "Castelo-Branco",
+            "year": "1998",
+            "journal-title": "J Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB12",
+            "doi-asserted-by": "crossref",
+            "first-page": "728",
+            "DOI": "10.1038/379728a0",
+            "article-title": "Long-range synchronization of oscillatory light responses in the cat retina and lateral geniculate nucleus",
+            "volume": "379",
+            "author": "Neuenschwander",
+            "year": "1996",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB13",
+            "doi-asserted-by": "crossref",
+            "DOI": "10.1523/JNEUROSCI.19-10-03992.1999",
+            "article-title": "Precisely synchronized oscillatory firing patterns require EEG activation",
+            "author": "Herculano",
+            "year": "1999",
+            "journal-title": "J Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB14",
+            "doi-asserted-by": "crossref",
+            "first-page": "959",
+            "DOI": "10.1016/S0896-6273(00)80477-8",
+            "article-title": "Efficient discrimination of temporal patterns by motion-sensitive neurons in primate visual cortex",
+            "volume": "20",
+            "author": "Buracas",
+            "year": "1998",
+            "journal-title": "Neuron"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB15",
+            "article-title": "Temporal dynamics of neuronal activity in the striate cortex of alert macaque: I. Incidence and stimulus-dependence of oscillations",
+            "author": "Friedman-Hill",
+            "year": "1999",
+            "journal-title": "J Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB16",
+            "article-title": "Temporal dynamics of neuronal activity in the striate cortex of alert macaque: II. Short and long-range temporally-correlated activity",
+            "author": "Maldonado",
+            "year": "1999",
+            "journal-title": "J Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB17",
+            "doi-asserted-by": "crossref",
+            "first-page": "2467",
+            "DOI": "10.1152/jn.1996.75.6.2467",
+            "article-title": "Oscillatory firing and interneuronal correlations in squirrel monkey striate cortex",
+            "volume": "75",
+            "author": "Livingstone",
+            "year": "1996",
+            "journal-title": "J Neurophysiol"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB18",
+            "doi-asserted-by": "crossref",
+            "first-page": "2394",
+            "DOI": "10.1152/jn.1998.79.5.2394",
+            "article-title": "Correlation analysis of corticotectal interactions in the cat visual system",
+            "volume": "79",
+            "author": "Brecht",
+            "year": "1998",
+            "journal-title": "J Neurophysiol"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB19",
+            "doi-asserted-by": "crossref",
+            "first-page": "1135",
+            "DOI": "10.1152/jn.1998.79.3.1135",
+            "article-title": "Coding strategies in monkey V1 and inferior temporal cortices",
+            "volume": "79",
+            "author": "Gershon",
+            "year": "1998",
+            "journal-title": "J Neurophysiol"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB20",
+            "doi-asserted-by": "crossref",
+            "first-page": "315",
+            "DOI": "10.1016/S0306-4522(97)00281-9",
+            "article-title": "The significance of precisely replicating patterns in mammalian CNS spike trains",
+            "volume": "82",
+            "author": "Lestienne",
+            "year": "1998",
+            "journal-title": "Neuroscience"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB21",
+            "doi-asserted-by": "crossref",
+            "first-page": "2857",
+            "DOI": "10.1152/jn.1998.79.6.2857",
+            "article-title": "Spatiotemporal structure of cortical activity: properties and behavioral relevance",
+            "volume": "79",
+            "author": "Prut",
+            "year": "1998",
+            "journal-title": "J Neurophysiol"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB22",
+            "doi-asserted-by": "crossref",
+            "first-page": "3870",
+            "DOI": "10.1523/JNEUROSCI.18-10-03870.1998",
+            "article-title": "The variable discharge of cortical neurons: implications for connectivity, computation, and information coding",
+            "volume": "18",
+            "author": "Shadlen",
+            "year": "1998",
+            "journal-title": "J Neurosci"
+          },
+          {
+            "year": "1991",
+            "author": "Abeles",
+            "series-title": "Corticonics: Neural Circuits of Cerebral Cortex",
+            "key": "10.1016/S0959-4388(99)80026-9_BIB23"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB24",
+            "doi-asserted-by": "crossref",
+            "first-page": "243",
+            "DOI": "10.1016/S0928-4257(97)81432-5",
+            "article-title": "Propagation of synchronous spiking activity in feedforward neural networks",
+            "volume": "90",
+            "author": "Aertsen",
+            "year": "1996",
+            "journal-title": "J Physiol (Paris)"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB25",
+            "series-title": "From Membrane to Mind. Proceedings of the 25th Göttinger Neurobiology Conference",
+            "first-page": "62",
+            "article-title": "Cortical synfire activity — a two dimensional state space analysis",
+            "author": "Diesmann",
+            "year": "1997"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB26",
+            "doi-asserted-by": "crossref",
+            "first-page": "207",
+            "DOI": "10.1093/cercor/7.3.207",
+            "article-title": "Neural dynamic in a model of the thalamocortical system. I. Layers, loops and the emergence of fast synchronous rhythms",
+            "volume": "7",
+            "author": "Lumer",
+            "year": "1997",
+            "journal-title": "Cereb Cortex"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB27",
+            "doi-asserted-by": "crossref",
+            "first-page": "228",
+            "DOI": "10.1093/cercor/7.3.228",
+            "article-title": "Neural dynamics in a model of the thalamocortical system. II. The role of neural synchrony tested through perturbations of spike timing",
+            "volume": "7",
+            "author": "Lumer",
+            "year": "1997",
+            "journal-title": "Cereb Cortex"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB28",
+            "doi-asserted-by": "crossref",
+            "first-page": "210",
+            "DOI": "10.1038/659",
+            "article-title": "Input synchrony and the irregular firing of cortical neurons",
+            "volume": "1",
+            "author": "Stevens",
+            "year": "1998",
+            "journal-title": "Nat Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB29",
+            "doi-asserted-by": "crossref",
+            "first-page": "7757",
+            "DOI": "10.1523/JNEUROSCI.16-23-07757.1996",
+            "article-title": "Synaptic interactions between primate precentral cortex neurons revealed by spike-triggered averaging of intracellular membrane potentials in vivo",
+            "volume": "16",
+            "author": "Matsumura",
+            "year": "1996",
+            "journal-title": "J Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB30",
+            "doi-asserted-by": "crossref",
+            "first-page": "815",
+            "DOI": "10.1038/383815a0",
+            "article-title": "Precisely correlated firing in cells of the lateral geniculate nucleus",
+            "volume": "383",
+            "author": "Alonso",
+            "year": "1996",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB31",
+            "doi-asserted-by": "crossref",
+            "first-page": "395",
+            "DOI": "10.1038/1609",
+            "article-title": "Functional connectivity between simple cells and complex cells in cat striate cortex",
+            "volume": "1",
+            "author": "Alonso",
+            "year": "1998",
+            "journal-title": "Nat Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB32",
+            "doi-asserted-by": "crossref",
+            "first-page": "12699",
+            "DOI": "10.1073/pnas.94.23.12699",
+            "article-title": "Synchronization of oscillatory responses in visual cortex correlates with perception in interocular rivalry",
+            "volume": "94",
+            "author": "Fries",
+            "year": "1997",
+            "journal-title": "Proc Natl Acad Sci USA"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB33",
+            "doi-asserted-by": "crossref",
+            "first-page": "1846",
+            "DOI": "10.1126/science.282.5395.1846",
+            "article-title": "Consciousness and complexity",
+            "volume": "282",
+            "author": "Tononi",
+            "year": "1998",
+            "journal-title": "Science"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB34",
+            "doi-asserted-by": "crossref",
+            "first-page": "3198",
+            "DOI": "10.1073/pnas.95.6.3198",
+            "article-title": "Investigating neural correlates of conscious perception by frequency-tagged neuromagnetic responses",
+            "volume": "95",
+            "author": "Tononi",
+            "year": "1998",
+            "journal-title": "Proc Natl Acad Sci USA"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB35",
+            "doi-asserted-by": "crossref",
+            "first-page": "3837",
+            "DOI": "10.1523/JNEUROSCI.16-12-03837.1996",
+            "article-title": "Temporal representations of odors in an olfactory network",
+            "volume": "16",
+            "author": "Laurent",
+            "year": "1996",
+            "journal-title": "J Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB36",
+            "doi-asserted-by": "crossref",
+            "first-page": "489",
+            "DOI": "10.1016/S0166-2236(96)10054-0",
+            "article-title": "Dynamical representation of odors by oscillating and evolving neural assemblies",
+            "volume": "19",
+            "author": "Laurent",
+            "year": "1996",
+            "journal-title": "Trends Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB37",
+            "doi-asserted-by": "crossref",
+            "first-page": "976",
+            "DOI": "10.1126/science.274.5289.976",
+            "article-title": "Distinct mechanisms for synchronization and temporal patterning of odor-encoding neural assemblies",
+            "volume": "274",
+            "author": "MacLeod",
+            "year": "1996",
+            "journal-title": "Science"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB38",
+            "doi-asserted-by": "crossref",
+            "first-page": "162",
+            "DOI": "10.1038/384162a0",
+            "article-title": "Odour encoding by temporal sequences of firing in oscillating neural assemblies",
+            "volume": "384",
+            "author": "Wehr",
+            "year": "1996",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB39",
+            "doi-asserted-by": "crossref",
+            "first-page": "70",
+            "DOI": "10.1038/36335",
+            "article-title": "Impaired odour discrimination on desynchronization of odour-encoding neural assemblies",
+            "volume": "390",
+            "author": "Stopfer",
+            "year": "1997",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB40",
+            "doi-asserted-by": "crossref",
+            "first-page": "693",
+            "DOI": "10.1038/27201",
+            "article-title": "Who reads temporal information contained across synchronized and oscillatory spike trains?",
+            "volume": "395",
+            "author": "MacLeod",
+            "year": "1998",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB41",
+            "doi-asserted-by": "crossref",
+            "first-page": "147",
+            "DOI": "10.1016/0165-0173(85)90022-0",
+            "article-title": "Spatial EEG-patterns, non-linear dynamics and perception: the neo-Sherrington view",
+            "volume": "10",
+            "author": "Freeman",
+            "year": "1985",
+            "journal-title": "Brain Res Rev"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB42",
+            "doi-asserted-by": "crossref",
+            "first-page": "761",
+            "DOI": "10.1126/science.2772635",
+            "article-title": "Neuronal correlates of subjective visual perception",
+            "volume": "245",
+            "author": "Logothetis",
+            "year": "1989",
+            "journal-title": "Science"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB43",
+            "doi-asserted-by": "crossref",
+            "first-page": "2381",
+            "DOI": "10.1523/JNEUROSCI.16-07-02381.1996",
+            "article-title": "Stimulus-dependent synchronization of neuronal responses in the visual cortex of the awake macaque monkey",
+            "volume": "16",
+            "author": "Kreiter",
+            "year": "1996",
+            "journal-title": "J Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB44",
+            "doi-asserted-by": "crossref",
+            "first-page": "9248",
+            "DOI": "10.1523/JNEUROSCI.17-23-09248.1997",
+            "article-title": "Synchronization of neuronal activity during stimulus expectation in a direction discrimination task",
+            "volume": "17",
+            "author": "De Oliveira",
+            "year": "1997",
+            "journal-title": "J Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB45",
+            "doi-asserted-by": "crossref",
+            "first-page": "3949",
+            "DOI": "10.1152/jn.1996.76.6.3949",
+            "article-title": "Oscillatory activity in sensorimotor cortex of awake monkeys: synchronization of local field potentials and relation to behavior",
+            "volume": "76",
+            "author": "Murthy",
+            "year": "1996",
+            "journal-title": "J Neurophysiol"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB46",
+            "doi-asserted-by": "crossref",
+            "first-page": "3968",
+            "DOI": "10.1152/jn.1996.76.6.3968",
+            "article-title": "Synchronization of neurons during local field potential oscillations in sensorimotor cortex of awake monkeys",
+            "volume": "76",
+            "author": "Murthy",
+            "year": "1996",
+            "journal-title": "J Neurophysiol"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB47",
+            "doi-asserted-by": "crossref",
+            "first-page": "1950",
+            "DOI": "10.1126/science.278.5345.1950",
+            "article-title": "Spike synchronization and rate modulation differentially involved in motor cortical function",
+            "volume": "278",
+            "author": "Riehle",
+            "year": "1997",
+            "journal-title": "Science"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB48",
+            "doi-asserted-by": "crossref",
+            "first-page": "159",
+            "DOI": "10.1152/jn.1998.79.1.159",
+            "article-title": "Neural discharge and local field potential oscillations in primate motor cortex during voluntary movements",
+            "volume": "79",
+            "author": "Donoghue",
+            "year": "1998",
+            "journal-title": "J Neurophysiol"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB49",
+            "first-page": "1399",
+            "article-title": "Reorganization of neuronal synchrony in M1 during visuomotor adaptation",
+            "volume": "23",
+            "author": "Ojakangas",
+            "year": "1997",
+            "journal-title": "Soc Neurosci Abstr"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB50",
+            "first-page": "1400",
+            "article-title": "Planning of sequential arm movements from simultaneously recorded motor cortical neurons",
+            "volume": "23",
+            "author": "Hatsopoulos",
+            "year": "1997",
+            "journal-title": "Soc Neurosci Abstr"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB51",
+            "doi-asserted-by": "crossref",
+            "first-page": "362",
+            "DOI": "10.1038/24608",
+            "article-title": "Neuronal synchrony does not represent texture segregation",
+            "volume": "396",
+            "author": "Lamme",
+            "year": "1998",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB52",
+            "doi-asserted-by": "crossref",
+            "first-page": "4240",
+            "DOI": "10.1523/JNEUROSCI.16-13-04240.1996",
+            "article-title": "Stimulus specificity of phase-locked and non-phase-locked 40 Hz visual responses in human",
+            "volume": "16",
+            "author": "Tallon-Baudry",
+            "year": "1996",
+            "journal-title": "J Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB53",
+            "doi-asserted-by": "crossref",
+            "first-page": "722",
+            "DOI": "10.1523/JNEUROSCI.17-02-00722.1997",
+            "article-title": "Oscillatory-band (30-70 Hz) activity induced by a visual search task in humans",
+            "volume": "17",
+            "author": "Tallon-Baudry",
+            "year": "1997",
+            "journal-title": "J Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB54",
+            "doi-asserted-by": "crossref",
+            "first-page": "4244",
+            "DOI": "10.1523/JNEUROSCI.18-11-04244.1998",
+            "article-title": "Induced-band activity during the delay of a visual short-term memory task in humans",
+            "volume": "18",
+            "author": "Tallon-Baudry",
+            "year": "1998",
+            "journal-title": "J Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB55",
+            "doi-asserted-by": "crossref",
+            "DOI": "10.1017/S0952523899163065",
+            "article-title": "Sustained and transient oscillatory responses in the gamma and beta bands in a visual short-term memory task in humans",
+            "author": "Tallon-Baudry",
+            "year": "1999",
+            "journal-title": "Vision Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB56",
+            "doi-asserted-by": "crossref",
+            "first-page": "430",
+            "DOI": "10.1038/17120",
+            "article-title": "Perception’s shadow: long-distance gamma band synchronization of human brain activity",
+            "volume": "397",
+            "author": "Rodriguez",
+            "year": "1999",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB57",
+            "doi-asserted-by": "crossref",
+            "first-page": "434",
+            "DOI": "10.1038/17126",
+            "article-title": "Coherence of gamma-band EEG activity as a basis for associative learning",
+            "volume": "397",
+            "author": "Miltner",
+            "year": "1999",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB58",
+            "doi-asserted-by": "crossref",
+            "first-page": "157",
+            "DOI": "10.1038/385157a0",
+            "article-title": "Visuomotor integration is associated with zero time-lag synchronization among cortical areas",
+            "volume": "385",
+            "author": "Roelfsema",
+            "year": "1997",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB59",
+            "doi-asserted-by": "crossref",
+            "first-page": "271",
+            "DOI": "10.1126/science.272.5259.271",
+            "article-title": "Role of reticular activation in the modulation of intracortical synchronization",
+            "volume": "272",
+            "author": "Munk",
+            "year": "1996",
+            "journal-title": "Science"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB60",
+            "doi-asserted-by": "crossref",
+            "first-page": "59",
+            "DOI": "10.1038/364059a0",
+            "article-title": "Selective attention enhances the auditory 40-Hz transient response in humans",
+            "volume": "364",
+            "author": "Tiitinen",
+            "year": "1993",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB61",
+            "doi-asserted-by": "crossref",
+            "first-page": "2078",
+            "DOI": "10.1073/pnas.90.5.2078",
+            "article-title": "Coherent 40 Hz oscillation characterizes dream state in humans",
+            "volume": "90",
+            "author": "Llinas",
+            "year": "1993",
+            "journal-title": "Proc Natl Acad Sci USA"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB62",
+            "doi-asserted-by": "crossref",
+            "first-page": "213",
+            "DOI": "10.1126/science.275.5297.213",
+            "article-title": "Regulation of synaptic efficacy by coincidence of postsynaptic APs and EPSPs",
+            "volume": "275",
+            "author": "Markram",
+            "year": "1997",
+            "journal-title": "Science"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB63",
+            "doi-asserted-by": "crossref",
+            "first-page": "37",
+            "DOI": "10.1038/25665",
+            "article-title": "A critical window for cooperation and competition among developing retinotectal synapses",
+            "volume": "395",
+            "author": "Zhang",
+            "year": "1998",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB64",
+            "doi-asserted-by": "crossref",
+            "first-page": "76",
+            "DOI": "10.1038/383076a0",
+            "article-title": "A neuronal learning rule for sub-millisecond temporal coding",
+            "volume": "383",
+            "author": "Gerstner",
+            "year": "1996",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB65",
+            "doi-asserted-by": "crossref",
+            "first-page": "877",
+            "DOI": "10.1152/jn.1996.75.2.877",
+            "article-title": "Low-frequency stimulation at the troughs of Θ-oscillation induces long-term depression of previously potentiated CA1 synapses",
+            "volume": "75",
+            "author": "Huerta",
+            "year": "1996",
+            "journal-title": "J Neurophysiol"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB66",
+            "doi-asserted-by": "crossref",
+            "first-page": "2689",
+            "DOI": "10.1016/0042-6989(96)86829-5",
+            "article-title": "The influence of temporal phase differences on texture segmentation",
+            "volume": "36",
+            "author": "Leonards",
+            "year": "1996",
+            "journal-title": "Vision Res"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB67",
+            "doi-asserted-by": "crossref",
+            "first-page": "179",
+            "DOI": "10.1038/28166",
+            "article-title": "Visual synchrony affects binding and segmentation in perception",
+            "volume": "394",
+            "author": "Usher",
+            "year": "1998",
+            "journal-title": "Nature"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB68",
+            "doi-asserted-by": "crossref",
+            "first-page": "160",
+            "DOI": "10.1038/414",
+            "article-title": "Visual features that vary together over time group together over space",
+            "volume": "1",
+            "author": "Alais",
+            "year": "1998",
+            "journal-title": "Nat Neurosci"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB69",
+            "doi-asserted-by": "crossref",
+            "first-page": "101",
+            "DOI": "10.1016/S0042-6989(97)00148-X",
+            "article-title": "Two segmentation mechanisms with differential sensitivity for colour and luminance contrast",
+            "volume": "38",
+            "author": "Leonards",
+            "year": "1998",
+            "journal-title": "Vision Res"
+          },
+          {
+            "key": "10.1016/S0959-4388(99)80026-9_BIB70",
+            "doi-asserted-by": "crossref",
+            "first-page": "277",
+            "DOI": "10.1111/1467-9280.00055",
+            "article-title": "Synchronous information presented in 40 Hz flicker enhances visual feature binding",
+            "volume": "9",
+            "author": "Elliot",
+            "year": "1998",
+            "journal-title": "Psychol Sci"
+          }
+        ],
+        "container-title": [
+          "Current Opinion in Neurobiology"
+        ],
+        "original-title": [],
+        "language": "en",
+        "link": [
+          {
+            "URL": "https://api.elsevier.com/content/article/PII:S0959438899800269?httpAccept=text/xml",
+            "content-type": "text/xml",
+            "content-version": "vor",
+            "intended-application": "text-mining"
+          },
+          {
+            "URL": "https://api.elsevier.com/content/article/PII:S0959438899800269?httpAccept=text/plain",
+            "content-type": "text/plain",
+            "content-version": "vor",
+            "intended-application": "text-mining"
+          }
+        ],
+        "deposited": {
+          "date-parts": [
+            [
+              2025,
+              10,
+              17
+            ]
+          ],
+          "date-time": "2025-10-17T12:14:44Z",
+          "timestamp": 1760703284000
+        },
+        "score": 1,
+        "resource": {
+          "primary": {
+            "URL": "https://linkinghub.elsevier.com/retrieve/pii/S0959438899800269"
+          }
+        },
+        "subtitle": [],
+        "short-title": [],
+        "issued": {
+          "date-parts": [
+            [
+              1999,
+              4
+            ]
+          ]
+        },
+        "references-count": 70,
+        "journal-issue": {
+          "issue": "2",
+          "published-print": {
+            "date-parts": [
+              [
+                1999,
+                4
+              ]
+            ]
+          }
+        },
+        "alternative-id": [
+          "S0959438899800269"
+        ],
+        "URL": "https://doi.org/10.1016/s0959-4388(99)80026-9",
+        "relation": {},
+        "ISSN": [
+          "0959-4388"
+        ],
+        "issn-type": [
+          {
+            "type": "print",
+            "value": "0959-4388"
+          }
+        ],
+        "subject": [],
+        "published": {
+          "date-parts": [
+            [
+              1999,
+              4
+            ]
+          ]
+        },
+        "assertion": [
+          {
+            "value": "Elsevier",
+            "name": "publisher",
+            "label": "This article is maintained by"
+          },
+          {
+            "value": "Time as coding space?",
+            "name": "articletitle",
+            "label": "Article Title"
+          },
+          {
+            "value": "Current Opinion in Neurobiology",
+            "name": "journaltitle",
+            "label": "Journal Title"
+          },
+          {
+            "value": "https://doi.org/10.1016/S0959-4388(99)80026-9",
+            "name": "articlelink",
+            "label": "CrossRef DOI link to publisher maintained version"
+          },
+          {
+            "value": "converted-article",
+            "name": "content_type",
+            "label": "Content Type"
+          },
+          {
+            "value": "Copyright © 1999 Elsevier Science Ltd. All rights reserved.",
+            "name": "copyright",
+            "label": "Copyright"
+          }
+        ]
+      }
+    },
+    "text": null
+  }
+]
