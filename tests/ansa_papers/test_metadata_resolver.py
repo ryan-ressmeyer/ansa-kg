@@ -9,6 +9,7 @@ real key during CI.
 from __future__ import annotations
 
 import httpx
+import pymupdf
 import pytest
 
 from ansa_papers import metadata_resolver as mr
@@ -52,6 +53,31 @@ def _mock_client(handler) -> httpx.Client:
     )
 
 
+def _build_old_apa_matin_pdf() -> bytes:
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72, 52), "VOL. 81, No. 12", fontsize=9)
+    page.insert_text((200, 75), "Psychological", fontsize=27)
+    page.insert_text((345, 75), "Bulletin", fontsize=28)
+    page.insert_text(
+        (120, 116),
+        "Copyright © 1974 by the American Psychological Association, Inc.",
+        fontsize=7,
+    )
+    page.insert_text((160, 145), "SACCADIC SUPPRESSION:", fontsize=12)
+    page.insert_text((158, 163), "A REVIEW AND AN ANALYSIS", fontsize=10.5)
+    page.insert_text((230, 187), "ETHEL MATIN", fontsize=8.8)
+    page.insert_text((220, 203), "Columbia University", fontsize=8.5)
+    page.insert_text(
+        (72, 230),
+        "The history of saccadic suppression is reviewed and the suggested causes",
+        fontsize=8.5,
+    )
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
 # ---------- resolver: DOI happy path ------------------------------------
 
 
@@ -92,6 +118,35 @@ def test_resolve_doi_rejected_when_title_mismatches():
     cands = ResolverCandidates(
         title_candidates=["A Completely Different Paper About Cats"],
         doi_candidates=[CR_DOI],
+    )
+    with _mock_client(handler) as http:
+        resolved = resolve(cands, http=http, use_s2=False)
+
+    assert resolved is None
+
+
+def test_resolve_doi_rejects_non_paper_crossref_type():
+    """A dataset DOI must not verify a paper even when titles match."""
+    dataset_payload = {
+        "message": {
+            "DOI": "10.31905/d808b830",
+            "title": ["ISC Bulletin"],
+            "issued": {"date-parts": [[None]]},
+            "container-title": ["ISC Bulletin"],
+            "type": "dataset",
+        }
+    }
+
+    def handler(req):
+        if req.url.path.endswith("/works/10.31905/d808b830"):
+            return httpx.Response(200, json=dataset_payload)
+        if req.url.path.endswith("/works"):
+            return httpx.Response(200, json={"message": {"items": []}})
+        return httpx.Response(404)
+
+    cands = ResolverCandidates(
+        title_candidates=["ISC Bulletin"],
+        doi_candidates=["10.31905/d808b830"],
     )
     with _mock_client(handler) as http:
         resolved = resolve(cands, http=http, use_s2=False)
@@ -334,6 +389,78 @@ def test_verify_paper_dry_run_does_not_write(graph_with_papers):
     assert result.dry_run is True
     refreshed = c.get_node(paper["id"])
     assert refreshed["properties"]["title"] == "Old Title"
+    c.close()
+
+
+def test_verify_paper_reextracts_when_cached_pdf_meta_is_poisoned(graph_with_papers):
+    """Legacy cached fragments plus a wrong stored DOI must not self-validate."""
+    g = graph_with_papers
+    c = make_client(g)
+    c.put_file("papers", "pdfs", "anon1974isc.pdf", _build_old_apa_matin_pdf())
+
+    paper = c.add_node(
+        type="paper",
+        properties={
+            "title": "ISC Bulletin",
+            "citekey": "anon1974isc",
+            "metadata_source": "crossref-title",
+            "metadata_score": 100,
+            "doi": "10.31905/d808b830",
+            "pdf": {
+                "kind": "file_ref",
+                "path": "papers/pdfs/anon1974isc.pdf",
+                "managed_by_plugin": "papers",
+            },
+            "_raw": {
+                "pdf_meta": {
+                    "heuristic": {
+                        "title": "Bulletin",
+                        "title_candidates": [
+                            "Bulletin",
+                            "Psychological",
+                            "SACCADIC SUPPRESSION:",
+                        ],
+                    }
+                }
+            },
+        },
+        provenance="pdf-drop-web",
+    )
+
+    matin_payload = {
+        "DOI": "10.1037/h0037368",
+        "title": ["Saccadic suppression: A review and an analysis."],
+        "issued": {"date-parts": [[1974]]},
+        "container-title": ["Psychological Bulletin"],
+        "author": [{"family": "Matin", "given": "Ethel"}],
+        "type": "journal-article",
+    }
+    isc_payload = {
+        "DOI": "10.31905/d808b830",
+        "title": ["ISC Bulletin"],
+        "issued": {"date-parts": [[None]]},
+        "container-title": ["ISC Bulletin"],
+        "type": "dataset",
+    }
+
+    def handler(req):
+        if req.url.path.endswith("/works/10.31905/d808b830"):
+            return httpx.Response(200, json={"message": isc_payload})
+        if req.url.path.endswith("/works"):
+            q = req.url.params.get("query.bibliographic") or ""
+            if "A REVIEW AND AN ANALYSIS" in q:
+                return httpx.Response(200, json={"message": {"items": [matin_payload]}})
+            return httpx.Response(200, json={"message": {"items": []}})
+        return httpx.Response(404)
+
+    with _mock_client(handler) as http:
+        result = verify_paper(c, paper["id"], http=http, use_s2=False, force=True)
+
+    assert result.status == "matched"
+    assert result.source == "crossref-title"
+    refreshed = c.get_node(paper["id"])
+    assert refreshed["properties"]["title"] == "Saccadic suppression: A review and an analysis."
+    assert refreshed["properties"]["doi"] == "10.1037/h0037368"
     c.close()
 
 

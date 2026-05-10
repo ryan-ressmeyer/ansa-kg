@@ -253,6 +253,12 @@ def _try_crossref_doi(
         return None
     if not msg:
         return None
+    if not _crossref_type_is_paper(msg):
+        logger.info(
+            "crossref-doi %s: rejected non-paper type %r",
+            doi, msg.get("type"),
+        )
+        return None
     resolved = _crossref_msg_to_resolved(msg, source="crossref-doi", score=None)
     if not resolved:
         return None
@@ -504,20 +510,25 @@ def _candidates_for_paper(paper: dict, *, get_pdf_bytes) -> ResolverCandidates:
     # Re-extract from the stored PDF whenever the cached candidate sets
     # are missing or thin — this is the common case for legacy imports
     # (pre-resolver), where `_raw.pdf_meta` only carries the old
-    # single-best fields. Stored title/doi may be wrong, so we don't
-    # treat them as a substitute for re-extraction.
-    needs_reextract = not title_cands and not doi_cands
+    # single-best fields. Also re-extract when legacy caches lack
+    # first-page text; that tells us they predate the richer candidate
+    # capture needed for old journal-masthead PDFs.
+    needs_reextract = (not title_cands and not doi_cands) or not snippet
+    did_reextract = False
+    extracted_doi_keys: set[str] = set()
     if needs_reextract and get_pdf_bytes is not None:
         data = get_pdf_bytes()
         if data:
             from ansa_papers import pdf_meta
             extracted = pdf_meta.extract(data)
+            did_reextract = True
             if extracted.title and extracted.title not in title_cands:
                 title_cands.append(extracted.title)
             for c in extracted.title_candidates:
                 if c not in title_cands:
                     title_cands.append(c)
             for c in extracted.doi_candidates:
+                extracted_doi_keys.add(c.lower())
                 if c not in doi_cands:
                     doi_cands.append(c)
             for c in extracted.arxiv_candidates:
@@ -526,13 +537,22 @@ def _candidates_for_paper(paper: dict, *, get_pdf_bytes) -> ResolverCandidates:
             if not snippet:
                 snippet = extracted.first_page_text
 
-    # Fold in the paper's stored title/doi after re-extraction. They
-    # tend to be the most authoritative candidates when correct (manual
-    # overrides win), but we never let them suppress fresh extraction.
+    # Fold in the paper's stored title/doi after re-extraction. Stored
+    # DOI can be poisoned by a previous bad resolver pass; when fresh PDF
+    # evidence exists and the stored DOI was not found in the PDF, don't
+    # let a stored title+DOI pair validate itself.
     if (t := (props.get("title") or "").strip()) and t not in title_cands:
         title_cands.insert(0, t)
-    if (d := props.get("doi")) and d not in doi_cands:
-        doi_cands.insert(0, d)
+    if d := props.get("doi"):
+        d_key = str(d).lower()
+        current_source = props.get("metadata_source") or ""
+        skip_poisoned_stored_doi = (
+            did_reextract
+            and d_key not in extracted_doi_keys
+            and current_source in {"crossref-doi", "crossref-title"}
+        )
+        if not skip_poisoned_stored_doi and d not in doi_cands:
+            doi_cands.insert(0, d)
 
     return ResolverCandidates(
         title_candidates=title_cands,
