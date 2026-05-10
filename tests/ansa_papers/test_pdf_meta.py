@@ -69,6 +69,39 @@ def test_extract_first_page_heuristic_when_xmp_missing():
     assert any("Mountcastle" in a for a in meta.authors)
 
 
+def test_extract_reconstructs_old_apa_two_line_title_candidate():
+    """Old APA PDFs use a large journal masthead above a smaller title.
+
+    The resolver needs the article title candidate, not just font-size groups
+    like "Bulletin" or the first title line "SACCADIC SUPPRESSION:".
+    """
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72, 52), "VOL. 81, No. 12", fontsize=9)
+    page.insert_text((200, 75), "Psychological", fontsize=27)
+    page.insert_text((345, 75), "Bulletin", fontsize=28)
+    page.insert_text(
+        (120, 116),
+        "Copyright © 1974 by the American Psychological Association, Inc.",
+        fontsize=7,
+    )
+    page.insert_text((160, 145), "SACCADIC SUPPRESSION:", fontsize=12)
+    page.insert_text((158, 163), "A REVIEW AND AN ANALYSIS", fontsize=10.5)
+    page.insert_text((230, 187), "ETHEL MATIN", fontsize=8.8)
+    page.insert_text((220, 203), "Columbia University", fontsize=8.5)
+    page.insert_text(
+        (72, 230),
+        "The history of saccadic suppression is reviewed and the suggested causes",
+        fontsize=8.5,
+    )
+    data = doc.tobytes()
+    doc.close()
+
+    meta = pdf_meta.extract(data)
+
+    assert "SACCADIC SUPPRESSION: A REVIEW AND AN ANALYSIS" in meta.title_candidates
+
+
 def test_extract_doi_from_first_pages():
     pdf = _build_pdf(
         title="Some Paper",

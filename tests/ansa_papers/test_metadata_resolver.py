@@ -132,6 +132,56 @@ def test_resolve_crossref_title_search():
     assert resolved.score and resolved.score >= 90
 
 
+def test_resolve_crossref_title_search_matches_case_and_punctuation_drift():
+    """Uppercase PDF titles should match sentence-case Crossref records."""
+    matin_payload = {
+        "DOI": "10.1037/h0037368",
+        "title": ["Saccadic suppression: A review and an analysis."],
+        "issued": {"date-parts": [[1974]]},
+        "container-title": ["Psychological Bulletin"],
+        "author": [{"family": "Matin", "given": "Ethel"}],
+        "type": "journal-article",
+    }
+
+    def handler(req):
+        if req.url.path.endswith("/works"):
+            return httpx.Response(200, json={"message": {"items": [matin_payload]}})
+        return httpx.Response(404)
+
+    cands = ResolverCandidates(
+        title_candidates=["SACCADIC SUPPRESSION: A REVIEW AND AN ANALYSIS"],
+    )
+    with _mock_client(handler) as http:
+        resolved = resolve(cands, http=http, use_s2=False)
+
+    assert resolved is not None
+    assert resolved.source == "crossref-title"
+    assert resolved.doi == "10.1037/h0037368"
+
+
+def test_resolve_crossref_title_search_rejects_short_subset_dataset_match():
+    """A masthead fragment like "Bulletin" must not accept "ISC Bulletin"."""
+    isc_payload = {
+        "DOI": "10.31905/d808b830",
+        "title": ["ISC Bulletin"],
+        "issued": {"date-parts": [[None]]},
+        "container-title": ["ISC Bulletin"],
+        "author": [],
+        "type": "dataset",
+    }
+
+    def handler(req):
+        if req.url.path.endswith("/works"):
+            return httpx.Response(200, json={"message": {"items": [isc_payload]}})
+        return httpx.Response(404)
+
+    cands = ResolverCandidates(title_candidates=["Bulletin"])
+    with _mock_client(handler) as http:
+        resolved = resolve(cands, http=http, use_s2=False)
+
+    assert resolved is None
+
+
 # ---------- resolver: S2 fallback ---------------------------------------
 
 

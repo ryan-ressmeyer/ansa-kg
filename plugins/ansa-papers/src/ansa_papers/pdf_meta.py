@@ -246,17 +246,26 @@ def _first_page_heuristics(doc) -> dict:
     h = page.rect.height
 
     spans: list[tuple[float, float, str]] = []  # (size, y, text)
+    lines: list[tuple[float, float, str]] = []  # (max_size, y, text)
     for block in page_dict.get("blocks", []):
         if block.get("type") != 0:  # 0 = text
             continue
         for line in block.get("lines", []):
+            line_spans: list[tuple[float, float, str]] = []
             for span in line.get("spans", []):
                 text = (span.get("text") or "").strip()
                 if not text:
                     continue
                 size = float(span.get("size") or 0)
                 bbox = span.get("bbox") or [0, 0, 0, 0]
-                spans.append((size, float(bbox[1]), text))
+                item = (size, float(bbox[1]), text)
+                spans.append(item)
+                line_spans.append(item)
+            if line_spans:
+                y = min(s[1] for s in line_spans)
+                size = max(s[0] for s in line_spans)
+                text = re.sub(r"\s+", " ", " ".join(s[2] for s in line_spans)).strip()
+                lines.append((size, y, text))
 
     if not spans:
         return {}
@@ -289,6 +298,10 @@ def _first_page_heuristics(doc) -> dict:
         if 5 <= len(cand) <= 400 and cand not in title_candidates:
             title_candidates.append(cand)
 
+    for cand in _old_style_multiline_title_candidates(lines, h):
+        if cand not in title_candidates:
+            title_candidates.append(cand)
+
     # Authors: text immediately below the title block, font smaller than title.
     title_y_max = max((s[1] for s in title_spans), default=0)
     author_window = (title_y_max + 1, title_y_max + 200)
@@ -309,6 +322,55 @@ def _first_page_heuristics(doc) -> dict:
         out["title_candidates"] = title_candidates
 
     return out
+
+
+def _old_style_multiline_title_candidates(
+    lines: list[tuple[float, float, str]], page_height: float,
+) -> list[str]:
+    """Recover two-line article titles from journal-masthead first pages.
+
+    Older scans often put the journal name in the largest font and the
+    article title underneath in smaller all-caps lines. Font-size grouping
+    alone sees only fragments, so join adjacent all-caps title-like lines.
+    """
+    out: list[str] = []
+    top_lines = sorted(
+        (l for l in lines if l[1] < page_height * 0.45),
+        key=lambda l: l[1],
+    )
+    for i, (size, y, text) in enumerate(top_lines):
+        if size < 10 or not _looks_like_all_caps_title_line(text):
+            continue
+        parts = [text]
+        prev_y = y
+        for next_size, next_y, next_text in top_lines[i + 1:i + 4]:
+            if next_y - prev_y > 28:
+                break
+            if next_size < 9 or not _looks_like_all_caps_title_line(next_text):
+                break
+            parts.append(next_text)
+            prev_y = next_y
+        if len(parts) >= 2:
+            cand = re.sub(r"\s+", " ", " ".join(parts)).strip()
+            cand = re.sub(r"\s+[\d\*†‡§¶]+$", "", cand).strip()
+            if 15 <= len(cand) <= 400 and cand not in out:
+                out.append(cand)
+    return out
+
+
+def _looks_like_all_caps_title_line(text: str) -> bool:
+    stripped = text.strip()
+    skip_re = (
+        r"\b(?:copyright|©|vol\.|no\.|december|january|february|march|april|"
+        r"may|june|july|august|september|october|november)\b"
+    )
+    if not stripped or re.search(skip_re, stripped, re.IGNORECASE):
+        return False
+    letters = [ch for ch in stripped if ch.isalpha()]
+    if len(letters) < 6:
+        return False
+    upper = sum(1 for ch in letters if ch.isupper())
+    return upper / len(letters) >= 0.8
 
 
 def _parse_author_line(line: str) -> list[str]:

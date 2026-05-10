@@ -48,8 +48,8 @@ CROSSREF_BASE = "https://api.crossref.org/works"
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
 DEFAULT_UA = "ansa-kg/0.x (mailto:ryan.ressmeyer@gmail.com)"
 
-# Title-similarity threshold (rapidfuzz token_set_ratio). 90 is strict
-# enough to reject most false positives but tolerates Unicode noise and
+# Title-similarity threshold (rapidfuzz ratio after case/whitespace normalization).
+# 90 is strict enough to reject subset false positives but tolerates case and
 # punctuation drift between PDF text and API records.
 TITLE_MATCH_THRESHOLD = 90
 # Score range to log for tuning visibility.
@@ -136,13 +136,58 @@ def _crossref_headers() -> dict:
 
 
 def _norm_title(s: str) -> str:
-    return " ".join((s or "").split()).strip()
+    return " ".join((s or "").casefold().split()).strip()
+
+
+def _usable_title_query(title: str) -> bool:
+    """Reject masthead fragments that create high-scoring subset matches."""
+    norm = _norm_title(title)
+    words = [w for w in norm.split() if any(ch.isalnum() for ch in w)]
+    return len(norm) >= 15 and len(words) >= 2
+
+
+def _crossref_type_is_paper(msg: dict) -> bool:
+    kind = (msg.get("type") or "").lower()
+    if not kind:
+        return True
+    return kind in {
+        "book-chapter",
+        "journal-article",
+        "posted-content",
+        "proceedings-article",
+        "reference-entry",
+        "report",
+    }
 
 
 def _score_title(a: str, b: str) -> int:
     if not a or not b:
         return 0
-    return int(fuzz.token_set_ratio(_norm_title(a), _norm_title(b)))
+    return int(fuzz.ratio(_norm_title(a), _norm_title(b)))
+
+
+def _score_title_for_doi(candidate: str, resolved_title: str) -> int:
+    """DOI validation allows a title with a short appended byline.
+
+    Some PDFs glue the first author to the extracted title. Accept that
+    pattern for DOI validation while still rejecting short masthead subsets.
+    """
+    score = _score_title(candidate, resolved_title)
+    if score >= TITLE_MATCH_THRESHOLD:
+        return score
+    a = _norm_title(candidate).strip(" .:;,-")
+    b = _norm_title(resolved_title).strip(" .:;,-")
+    shorter, longer = (a, b) if len(a) <= len(b) else (b, a)
+    extra = longer.replace(shorter, "", 1).strip(" .:;,-") if shorter in longer else ""
+    if (
+        len(shorter) >= 15
+        and extra
+        and len(extra) <= 20
+        and len(extra.split()) <= 3
+        and fuzz.token_set_ratio(a, b) >= TITLE_MATCH_THRESHOLD
+    ):
+        return TITLE_MATCH_THRESHOLD
+    return score
 
 
 def _best_title_score(title: str, candidates: list[str]) -> int:
@@ -150,7 +195,7 @@ def _best_title_score(title: str, candidates: list[str]) -> int:
         return 0
     best = 0
     for c in candidates:
-        s = _score_title(c, title)
+        s = _score_title_for_doi(c, title)
         if s > best:
             best = s
     return best
@@ -242,7 +287,12 @@ def _try_crossref_title_search(
 
     best_resolved: ResolvedMeta | None = None
     best_score = 0
+    if not _usable_title_query(title):
+        return None
+
     for msg in items:
+        if not _crossref_type_is_paper(msg):
+            continue
         cand_title = (msg.get("title") or [""])[0]
         score = _score_title(title, cand_title)
         if score > best_score:
