@@ -351,6 +351,40 @@ def paper_rekey(
     click.echo(json.dumps(out, indent=2 if pretty else None))
 
 
+@paper.command("set-doi")
+@socket_option
+@db_option
+@pretty_option
+@click.argument("paper_id")
+@click.argument("doi")
+@click.option("--fetch/--no-fetch", default=True, show_default=True,
+              help="Fetch Crossref metadata for the DOI and update descriptive fields.")
+@click.option("--dry-run", is_flag=True, help="Show the proposed update without writing.")
+@click.option("--rebuild-authors/--no-rebuild-authors", default=True, show_default=True,
+              help="When fetching Crossref metadata, replace authored_by edges.")
+@click.pass_context
+def paper_set_doi(
+    ctx, socket_path, db_url, pretty, paper_id, doi, fetch, dry_run, rebuild_authors,
+):
+    """Set PAPER_ID's DOI; optionally refresh metadata from Crossref."""
+    client = _client_ctx(ctx, socket_path, db_url)
+    try:
+        from ansa_papers.doi_override import set_paper_doi
+
+        result = set_paper_doi(
+            client,
+            paper_id,
+            doi,
+            fetch=fetch,
+            dry_run=dry_run,
+            rebuild_authors=rebuild_authors,
+        )
+    except Exception as e:
+        click.echo(json.dumps({"error": str(e)}), err=True)
+        sys.exit(1)
+    click.echo(json.dumps(result.as_dict(), indent=2 if pretty else None))
+
+
 @paper.command("similar")
 @socket_option
 @db_option

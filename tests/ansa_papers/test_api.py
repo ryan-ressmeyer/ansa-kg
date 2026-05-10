@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from ansa_api.app import create_app
+from ansa_cli.client import Client
 
 
 @pytest.fixture
@@ -76,3 +77,51 @@ def test_import_route_rejects_empty_pdf(http):
     r = http.post("/api/papers/import", files=files)
     assert r.status_code == 400
     assert "empty" in r.json()["detail"]
+
+
+def test_set_doi_route_updates_paper_without_fetch(http, graph_with_papers):
+    paper = graph_with_papers.add_node(
+        "paper",
+        {"title": "Saccadic Suppression", "doi": "10.2307/j.ctvwh8dr6.50"},
+    )
+
+    r = http.post(
+        f"/api/papers/{paper.id}/doi",
+        json={"doi": "https://doi.org/10.1037/H0037368", "fetch": False},
+    )
+
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "updated"
+    assert body["old_doi"] == "10.2307/j.ctvwh8dr6.50"
+    assert body["new_doi"] == "10.1037/h0037368"
+    updated = graph_with_papers.get_node(paper.id)
+    assert updated.properties["doi"] == "10.1037/h0037368"
+    assert updated.properties["metadata_source"] == "doi-override"
+
+
+def test_set_doi_route_reports_duplicate_conflict(http, graph_with_papers):
+    graph_with_papers.add_node("paper", {"title": "Existing", "doi": "10.1037/h0037368"})
+    target = graph_with_papers.add_node("paper", {"title": "Target"})
+
+    r = http.post(
+        f"/api/papers/{target.id}/doi",
+        json={"doi": "10.1037/h0037368", "fetch": False},
+    )
+
+    assert r.status_code == 409
+    assert "already used" in r.json()["detail"]
+
+
+def test_client_set_paper_doi_method(graph_with_papers):
+    paper = graph_with_papers.add_node("paper", {"title": "Saccadic Suppression"})
+    client = Client.in_process(graph_with_papers)
+    try:
+        result = client.set_paper_doi(paper.id, doi="https://doi.org/10.1037/H0037368", fetch=False)
+    finally:
+        client.close()
+
+    assert result["status"] == "updated"
+    assert result["new_doi"] == "10.1037/h0037368"
+    updated = graph_with_papers.get_node(paper.id)
+    assert updated.properties["doi"] == "10.1037/h0037368"

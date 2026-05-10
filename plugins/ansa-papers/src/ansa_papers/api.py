@@ -17,11 +17,19 @@ import tempfile
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from pydantic import BaseModel
 
 from ansa_cli.client import Client
 
 
 _DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$")
+
+
+class DOIUpdateBody(BaseModel):
+    doi: str
+    fetch: bool = True
+    dry_run: bool = False
+    rebuild_authors: bool = True
 
 
 def _split_authors(raw: str | None) -> list[str] | None:
@@ -113,3 +121,27 @@ def register(app: FastAPI) -> None:
 
         paper_id = summary.paper_ids[0] if summary.paper_ids else None
         return _summary_to_dict(summary, paper_id)
+
+    @app.post("/api/papers/{paper_id}/doi")
+    def papers_set_doi(paper_id: str, body: DOIUpdateBody, request: Request):
+        graph = request.app.state.graph
+        client = Client.in_process(graph)
+        try:
+            from ansa_papers.doi_override import DOIOverrideError, set_paper_doi
+
+            result = set_paper_doi(
+                client,
+                paper_id,
+                body.doi,
+                fetch=body.fetch,
+                dry_run=body.dry_run,
+                rebuild_authors=body.rebuild_authors,
+            )
+            return result.as_dict()
+        except DOIOverrideError as e:
+            status = 409 if "already used" in str(e) else 400
+            raise HTTPException(status_code=status, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        finally:
+            client.close()

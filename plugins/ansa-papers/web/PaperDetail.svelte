@@ -14,6 +14,44 @@
   let similarLoading = false;
   let similarError = null;
 
+  let doiEditing = false;
+  let doiInput = '';
+  let doiFetch = true;
+  let doiSaving = false;
+  let doiError = null;
+  let doiMessage = null;
+
+  function editDoi() {
+    doiInput = props.doi ? `https://doi.org/${props.doi}` : '';
+    doiFetch = true;
+    doiError = null;
+    doiMessage = null;
+    doiEditing = true;
+  }
+
+  async function saveDoi() {
+    doiSaving = true;
+    doiError = null;
+    doiMessage = null;
+    try {
+      const result = await api.setPaperDoi(node.id, {
+        doi: doiInput,
+        fetch: doiFetch,
+        rebuild_authors: true,
+      });
+      [node, neighbors] = await Promise.all([api.getNode(node.id), api.neighbors(node.id)]);
+      doiMessage = doiFetch
+        ? `Updated DOI and metadata to ${result.new_doi}`
+        : `Updated DOI to ${result.new_doi}`;
+      doiEditing = false;
+      similar = [];
+    } catch (e) {
+      doiError = String(e.message || e);
+    } finally {
+      doiSaving = false;
+    }
+  }
+
   async function loadSimilar() {
     similarLoading = true;
     similarError = null;
@@ -52,12 +90,31 @@
     </p>
     <p class="ids">
       {#if props.doi}<span>DOI: <a href="https://doi.org/{props.doi}" target="_blank" rel="noopener">{props.doi}</a></span>{/if}
+      <span><button class="linkbtn" type="button" on:click={editDoi}>{props.doi ? 'Edit DOI' : 'Add DOI'}</button></span>
       {#if props.arxiv_id}<span>arXiv: <a href="https://arxiv.org/abs/{props.arxiv_id}" target="_blank" rel="noopener">{props.arxiv_id}</a></span>{/if}
       {#if props.citekey}<span>citekey: <code>{props.citekey}</code></span>{/if}
       <span>provenance: {node.provenance}</span>
       {#if props.text_status}<span>text: {props.text_status}</span>{/if}
       {#if hasEmbedding}<span>embed: {props.embedding_model || 'yes'} ({props.embedding.length}d)</span>{/if}
     </p>
+    {#if doiEditing}
+      <form class="doi-edit" on:submit|preventDefault={saveDoi}>
+        <label>
+          DOI or DOI URL
+          <input bind:value={doiInput} placeholder="https://doi.org/10.…" required />
+        </label>
+        <label class="check">
+          <input type="checkbox" bind:checked={doiFetch} />
+          Fetch Crossref metadata and rebuild authors
+        </label>
+        <div class="doi-actions">
+          <button type="submit" disabled={doiSaving}>{doiSaving ? 'Saving…' : 'Set DOI'}</button>
+          <button type="button" on:click={() => (doiEditing = false)} disabled={doiSaving}>Cancel</button>
+        </div>
+        {#if doiError}<p class="err">DOI update failed: {doiError}</p>{/if}
+      </form>
+    {/if}
+    {#if doiMessage}<p class="ok">{doiMessage}</p>{/if}
     <p class="enrich">
       {#if textUrl}<a href={textUrl} target="_blank" rel="noopener">View plain text</a>{/if}
       {#if hasEmbedding}
@@ -124,6 +181,13 @@
   .meta { color: #3f3f46; margin: 0.25rem 0; }
   .ids { display: flex; gap: 1rem; flex-wrap: wrap; color: #71717a; font-size: 0.85rem; margin: 0.25rem 0 1rem; }
   .ids span { white-space: nowrap; }
+  .linkbtn { border: 0; background: none; color: #2563eb; padding: 0; font: inherit; cursor: pointer; text-decoration: underline; }
+  .doi-edit { display: grid; gap: 0.5rem; max-width: 620px; margin: 0.75rem 0; padding: 0.75rem; border: 1px solid #e4e4e7; border-radius: 0.5rem; background: #fafafa; }
+  .doi-edit label { display: grid; gap: 0.25rem; font-size: 0.85rem; color: #52525b; }
+  .doi-edit input:not([type]) { padding: 0.35rem 0.45rem; border: 1px solid #d4d4d8; border-radius: 0.25rem; font: inherit; }
+  .doi-edit .check { display: flex; align-items: center; gap: 0.4rem; }
+  .doi-actions { display: flex; gap: 0.5rem; }
+  .ok { color: #15803d; font-size: 0.85rem; }
   .abstract p { line-height: 1.5; }
   .pdf iframe { width: 100%; height: 70vh; border: 1px solid #e4e4e7; }
   .dl { font-size: 0.85rem; }

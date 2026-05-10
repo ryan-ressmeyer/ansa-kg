@@ -250,6 +250,28 @@ class Client:
     def rebuild_fts(self) -> dict:
         return self._request("POST", "/fts/rebuild")
 
+    # ---- papers plugin -------------------------------------------------
+
+    def set_paper_doi(
+        self,
+        paper_id: UUID | str,
+        *,
+        doi: str,
+        fetch: bool = True,
+        dry_run: bool = False,
+        rebuild_authors: bool = True,
+    ) -> dict:
+        return self._request(
+            "POST",
+            f"/papers/{paper_id}/doi",
+            json={
+                "doi": doi,
+                "fetch": fetch,
+                "dry_run": dry_run,
+                "rebuild_authors": rebuild_authors,
+            },
+        )
+
     # ---- storage -------------------------------------------------------
 
     def put_file(

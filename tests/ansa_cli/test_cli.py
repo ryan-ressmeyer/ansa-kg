@@ -88,3 +88,31 @@ def test_serve_help(runner):
     assert r.exit_code == 0
     assert "--socket" in r.output
     assert "--host" in r.output
+
+
+def test_paper_set_doi_cli_updates_without_fetch(runner, db_url):
+    r = _run(
+        runner,
+        "node", "add", "--db", db_url,
+        "--type", "paper",
+        "--props", '{"title":"Saccadic Suppression","doi":"10.2307/j.ctvwh8dr6.50"}',
+    )
+    paper_id = json.loads(r.output)["id"]
+
+    r = _run(
+        runner,
+        "paper", "set-doi", "--db", db_url,
+        "--no-fetch",
+        paper_id,
+        "https://doi.org/10.1037/H0037368",
+    )
+
+    body = json.loads(r.output)
+    assert body["status"] == "updated"
+    assert body["old_doi"] == "10.2307/j.ctvwh8dr6.50"
+    assert body["new_doi"] == "10.1037/h0037368"
+
+    r = _run(runner, "node", "get", "--db", db_url, paper_id)
+    updated = json.loads(r.output)
+    assert updated["properties"]["doi"] == "10.1037/h0037368"
+    assert updated["properties"]["metadata_source"] == "doi-override"
