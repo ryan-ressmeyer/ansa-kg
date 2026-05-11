@@ -22,6 +22,7 @@ def _isolate_user_config(monkeypatch, tmp_path_factory):
     monkeypatch.delenv("ANSA_SOCKET", raising=False)
     monkeypatch.setenv("HOME", str(fake_home))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(fake_home / ".config"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(fake_home / ".cache"))
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(fake_home / "runtime"))
     (fake_home / "runtime").mkdir()
 

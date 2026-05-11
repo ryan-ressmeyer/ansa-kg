@@ -24,6 +24,7 @@ one path through the API layer for both modes.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from contextlib import contextmanager
 from pathlib import Path
@@ -51,6 +52,16 @@ class _SyncBackend:
     def request(self, method: str, path: str, **kwargs) -> httpx.Response:
         raise NotImplementedError
 
+    def stream_lines(
+        self, method: str, path: str, **kwargs,
+    ) -> Iterator[bytes]:
+        """Yield response body line-by-line for streaming endpoints.
+
+        Convention: each line is a JSON object on the server side
+        (NDJSON). Caller is responsible for parsing.
+        """
+        raise NotImplementedError
+
     def close(self) -> None:
         raise NotImplementedError
 
@@ -62,6 +73,15 @@ class _UdsBackend(_SyncBackend):
 
     def request(self, method, path, **kwargs):
         return self._http.request(method, path, **kwargs)
+
+    def stream_lines(self, method, path, **kwargs):
+        with self._http.stream(method, path, **kwargs) as r:
+            if r.status_code >= 400:
+                detail = r.read().decode("utf-8", "replace")
+                raise ClientError(r.status_code, detail)
+            for line in r.iter_lines():
+                if line:
+                    yield line
 
     def close(self):
         self._http.close()
@@ -83,6 +103,15 @@ class _HttpBackend(_SyncBackend):
 
     def request(self, method, path, **kwargs):
         return self._http.request(method, path, **kwargs)
+
+    def stream_lines(self, method, path, **kwargs):
+        with self._http.stream(method, path, **kwargs) as r:
+            if r.status_code >= 400:
+                detail = r.read().decode("utf-8", "replace")
+                raise ClientError(r.status_code, detail)
+            for line in r.iter_lines():
+                if line:
+                    yield line
 
     def close(self):
         self._http.close()
@@ -107,6 +136,33 @@ class _AsgiBackend(_SyncBackend):
         return self._loop.run_until_complete(
             self._http.request(method, path, **kwargs)
         )
+
+    def stream_lines(self, method, path, **kwargs):
+        # Bridge async streaming to sync. We hold the request context
+        # open via __aenter__/__aexit__ pumped through the private loop,
+        # pulling one line at a time. Cleanup runs in a finally so an
+        # early break doesn't leak the response.
+        loop = self._loop
+        req = self._http.build_request(method, path, **kwargs)
+        send = loop.run_until_complete(
+            self._http.send(req, stream=True)
+        )
+        try:
+            if send.status_code >= 400:
+                body = loop.run_until_complete(send.aread())
+                raise ClientError(
+                    send.status_code, body.decode("utf-8", "replace"),
+                )
+            aiter = send.aiter_lines()
+            while True:
+                try:
+                    line = loop.run_until_complete(aiter.__anext__())
+                except StopAsyncIteration:
+                    break
+                if line:
+                    yield line.encode("utf-8")
+        finally:
+            loop.run_until_complete(send.aclose())
 
     def close(self):
         self._loop.run_until_complete(self._http.aclose())
@@ -159,6 +215,21 @@ class Client:
         if r.status_code == 204 or not r.content:
             return None
         return r.json()
+
+    def _request_stream(
+        self, method: str, path: str, **kwargs,
+    ) -> Iterator[dict]:
+        """Yield parsed NDJSON events from a streaming endpoint.
+
+        Server-side convention: each line is a JSON object with a
+        `type` discriminator — `info` for mid-stream events,
+        `result` for the terminal payload. Endpoint authors decide
+        the payload shape inside each event.
+        """
+        for raw in self._backend.stream_lines(
+            method, "/api" + path, **kwargs,
+        ):
+            yield json.loads(raw)
 
     # ---- nodes ---------------------------------------------------------
 
@@ -317,6 +388,108 @@ class Client:
         return self._request(
             "PUT", f"/papers/{paper_id}/scratchpad", json={"body": body},
         )
+
+    def extract_pdf(self, pdf_bytes: bytes) -> dict:
+        """Dry-run metadata extraction. Returns the ExtractedMeta dict."""
+        files = {"pdf": ("upload.pdf", pdf_bytes, "application/pdf")}
+        return self._request("POST", "/papers/extract", files=files)
+
+    def verify_paper(
+        self,
+        paper_id: UUID | str,
+        *,
+        dry_run: bool = False,
+        force: bool = False,
+        no_s2: bool = False,
+        no_rebuild_authors: bool = False,
+    ) -> dict:
+        return self._request(
+            "POST", f"/papers/{paper_id}/verify",
+            json={
+                "dry_run": dry_run, "force": force,
+                "no_s2": no_s2, "no_rebuild_authors": no_rebuild_authors,
+            },
+        )
+
+    def verify_papers(
+        self,
+        *,
+        ids: list[str] | None = None,
+        all: bool = False,
+        limit: int | None = None,
+        dry_run: bool = False,
+        force: bool = False,
+        no_s2: bool = False,
+        no_rebuild_authors: bool = False,
+    ) -> Iterator[dict]:
+        """Stream NDJSON events from `POST /papers/verify`."""
+        body = {
+            "ids": ids, "all": all, "limit": limit,
+            "dry_run": dry_run, "force": force,
+            "no_s2": no_s2, "no_rebuild_authors": no_rebuild_authors,
+        }
+        return self._request_stream("POST", "/papers/verify", json=body)
+
+    def rekey_paper(
+        self, paper_id: UUID | str, *, dry_run: bool = False,
+    ) -> dict:
+        return self._request(
+            "POST", f"/papers/{paper_id}/rekey",
+            json={"dry_run": dry_run},
+        )
+
+    def rekey_papers(
+        self,
+        *,
+        ids: list[str] | None = None,
+        all: bool = False,
+        limit: int | None = None,
+        dry_run: bool = False,
+    ) -> Iterator[dict]:
+        """Stream NDJSON events from `POST /papers/rekey`."""
+        body = {
+            "ids": ids, "all": all, "limit": limit, "dry_run": dry_run,
+        }
+        return self._request_stream("POST", "/papers/rekey", json=body)
+
+    def enrich_paper(
+        self,
+        paper_id: UUID | str,
+        *,
+        ocr: bool = False,
+        refresh_text: bool = False,
+        embed: bool = False,
+        force: bool = False,
+        model: str | None = None,
+    ) -> dict:
+        return self._request(
+            "POST", f"/papers/{paper_id}/enrich",
+            json={
+                "ocr": ocr, "refresh_text": refresh_text, "embed": embed,
+                "force": force, "model": model,
+            },
+        )
+
+    def enrich_papers(
+        self,
+        *,
+        ids: list[str] | None = None,
+        all_missing: bool = False,
+        all: bool = False,
+        limit: int | None = None,
+        ocr: bool = False,
+        refresh_text: bool = False,
+        embed: bool = False,
+        force: bool = False,
+        model: str | None = None,
+    ) -> Iterator[dict]:
+        """Stream NDJSON events from `POST /papers/enrich`."""
+        body = {
+            "ids": ids, "all_missing": all_missing, "all": all, "limit": limit,
+            "ocr": ocr, "refresh_text": refresh_text, "embed": embed,
+            "force": force, "model": model,
+        }
+        return self._request_stream("POST", "/papers/enrich", json=body)
 
     # ---- storage -------------------------------------------------------
 

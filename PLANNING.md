@@ -122,30 +122,31 @@ A known, predictable markdown file per paper, owned by the human. Depends on A1 
 
 #### Stage A3a — HTTP endpoint coverage for paper subcommands
 
-Prerequisite for A3b. Today only `POST /api/papers/import` and `POST /api/papers/{id}/doi` exist; the rest of `ansa paper …` mutates through CLI-only code paths. A3b's "spec references existing HTTP routes" model requires every command to have a real endpoint.
+**Shipped:** every `ansa paper …` subcommand now dispatches through an HTTP route. Routes added on the papers plugin (all under `/api/papers/`):
 
-Endpoints to add (mirroring existing CLI flags):
+- `POST /{id}/verify`, `POST /verify` (bulk) — single returns a `VerifyResult` dict; bulk is `StreamingResponse` NDJSON (`{type:info}` per paper, terminal `{type:result, total, matched, skipped, failed, dry_run, results}`).
+- `POST /{id}/rekey`, `POST /rekey` (bulk) — single returns a `RekeyResult` dict; bulk streams the same shape with a `{scanned, changed, dry_run, results}` result.
+- `POST /{id}/enrich`, `POST /enrich` (bulk) — body selects kinds (`ocr` / `refresh_text` / `embed`). Single returns a per-kind dict; bulk streams per-kind info events and a terminal `{ocr?, embed?, refresh_text?}` result.
+- `POST /extract` — multipart PDF upload, returns the `ExtractedMeta` dict (no DB write).
 
-- `POST /api/papers/{id}/verify` — `{dry_run?, force?, no_s2?, no_rebuild_authors?}`. Bulk form: `POST /api/papers/verify` `{ids?, all?, limit?, ...}`.
-- `POST /api/papers/{id}/rekey` — `{dry_run?}`. Bulk: `POST /api/papers/rekey` `{ids?, all?, limit?, dry_run?}`.
-- `POST /api/papers/{id}/enrich` — `{ocr?, refresh_text?, embed?, force?}`. Bulk: `POST /api/papers/enrich` `{all_missing?, ...}`.
-- `POST /api/papers/extract` — multipart PDF, returns `ExtractedMeta` dict (dry-run, no DB write).
+Client methods: `verify_paper` / `verify_papers` (iter), `rekey_paper` / `rekey_papers`, `enrich_paper` / `enrich_papers`, `extract_pdf`. The bulk methods return an `Iterator[dict]` over NDJSON events; the streaming primitive (`_SyncBackend.stream_lines` + `Client._request_stream`) is general — any future plugin's bulk endpoint can reuse it.
 
-For each: add `Client.<method>` and route the CLI command through it. Existing CLI behavior must not regress — same flags, same exit codes, same stdout shape.
+CLI: `paper verify`, `paper rekey`, `paper enrich`, `paper extract` rewired through `Client`. Stdout/stderr byte-identical to legacy on a scratch DB (verified by stash-and-diff). `paper extract` uses an in-process `sqlite:///:memory:` fallback so it doesn't drop a `graph.db` in CWD when no daemon is configured.
 
-**Verification for A3a.** Every `ansa paper …` subcommand works identically against a UDS daemon, against `--remote`, and in-process. Existing tests pass; new tests cover each endpoint directly.
+**Verified.** `uv run pytest` clean (214 passed). Manual: `ansa paper {verify,rekey,enrich,extract}` byte-identical before/after the rewire. Remote-mode verification against kamaji deferred until A3a+A3b deploy together.
 
 #### Stage A3b — dynamic remote CLI (`ansa_describe_commands`)
 
-With A3a landed, local plugin installs are no longer required to drive a remote daemon.
+**Shipped:**
 
-- New hookspec: `ansa_describe_commands() -> list[CommandSpec]`. Each `CommandSpec` is a JSON-serializable description of a Click command — name, help text, arguments, options with types/defaults, and the **target HTTP route + arg→body/query mapping**. (No generic invoke endpoint; everything dispatches through real routes per the A3 design decision.)
-- Daemon serves `GET /api/plugins/{name}/commands` and aggregate `GET /api/commands`.
-- **Scope: all commands, not just plugin commands.** Core commands describe themselves via the same mechanism so a remote-only CLI install is fully functional. Local in-process mode continues to use entry-point-registered commands; the dynamic path activates only when `--remote` / `ANSA_REMOTE` / config-default is in effect.
-- Client behavior: when a remote is active, fetch the command specs once per session (cached by daemon ETag / manifest hash), generate Click groups dynamically, dispatch each command's args back to the declared HTTP route.
-- Constraint: the daemon still owns its plugin set; what's eliminated is the local-install requirement.
+- New hookspec `ansa_describe_commands() -> list[CommandSpec]` and the matching pydantic models in `ansa_plugin_sdk.command_spec` (`CommandSpec` / `Arg` / `ArgBind` / `Route` / `Render`). Specs describe Click args (positional vs option, types, defaults, flags, dual flags via `flag_pair`) and how each arg lands on the wire (`path_param` / `query` / `body` / `multipart_field` / `multipart_file_bytes` / `client_only`). Small extras: `transform="singleton_list"` (for `--id X → ids:[X]`) and `Route.body_defaults` (for constants like `type=paper`).
+- `ansa-papers` implements the hook for every `paper …` subcommand. Core commands are described in `ansa_api.command_specs.core_command_specs` and served alongside plugin specs.
+- Daemon serves `GET /api/commands` (aggregate, with `ETag` header; honors `If-None-Match → 304`) and `GET /api/plugins/{name}/commands` (per-plugin).
+- Output-shape unification: paper single-id verify/rekey/enrich routes and the bulk routes' `result` events now return the exact JSON the static CLI prints (trim/wrap logic lives in `ansa_papers.api`, not the CLI). Both static and dynamic CLI render via plain `json.dumps`.
+- Client-side: `ansa_cli.dynamic` fetches specs lazily from a custom `click.Group` (`_AnsaGroup`) whose `parse_args` peeks for `--remote`/`ANSA_REMOTE`/config-default and installs dynamic commands before Click handles `--help`. Cache at `${XDG_CACHE_HOME:-~/.cache}/ansa/commands/<remote>-<etag>.json`.
+- Fallback: any error fetching `/api/commands` (404, network) silently falls through to locally-installed static commands. A remote-only install (no `ansa-papers` locally) hits an empty `paper` tree when the daemon doesn't expose the endpoint.
 
-**Verification for A3b.** On a totoro install without `ansa-papers` installed locally, `ansa --remote kamaji paper import --doi <doi>` works end-to-end. `ansa --help` against a remote shows the daemon's full command tree, not the local stub.
+**Verification.** `uv run pytest` clean (235 passed). Static CLI smoke against an in-process graph produces the new server-side shape end-to-end. Remote-mode verification against kamaji deferred until A3a+A3b deploy together.
 
 **Overall verification for Phase A.** From totoro: `ansa connect add kamaji http://kamaji:7327 --use && ansa paper import --doi <doi>` adds a paper to the kamaji daemon and `ansa paper scratchpad <id> --edit` round-trips through the daemon over HTTP. Agent on totoro reads `/api/manifest`, then issues only manifest-derived calls.
 

@@ -73,6 +73,21 @@ class PluginHost:
     def call_register_routes(self, app) -> None:
         self.pm.hook.ansa_register_routes(app=app)
 
+    def describe_commands(self) -> dict[str, list]:
+        """Map plugin name -> list[CommandSpec] for that plugin's CLI.
+
+        Each plugin implements `ansa_describe_commands` to return a JSON-
+        serializable description of its commands. Plugins without the hook
+        contribute nothing. The host does not aggregate across plugins —
+        the caller (the daemon's /api/commands route) flattens.
+        """
+        out: dict[str, list] = {}
+        for rec in self.records:
+            specs = _direct_call(rec.module, "ansa_describe_commands")
+            if specs:
+                out[rec.name] = list(specs)
+        return out
+
     def storage_roots(self) -> dict[str, list[str]]:
         """Map plugin name -> declared storage-root names."""
         out: dict[str, list[str]] = {}

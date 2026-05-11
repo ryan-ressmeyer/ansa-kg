@@ -1,25 +1,29 @@
 """HTTP routes for the papers plugin.
 
 Mounted on the running FastAPI app via the `ansa_register_routes` hook.
-Single endpoint for now: `POST /papers/import`, accepting either a PDF
-upload (multipart `pdf` part) or a `doi` / `arxiv` form field. Dispatches
-to the existing importers in `ansa_papers.importers`.
 
-The handler is sync so FastAPI runs it in its threadpool; this lets us
+Handlers are sync so FastAPI runs them in its threadpool; this lets us
 spin a private event loop inside `Client.in_process(graph)` without
-nesting against the request's running loop.
+nesting against the request's running loop. Bulk endpoints return
+`StreamingResponse` over NDJSON — each line is a JSON object with a
+`type` field: `info` for mid-stream progress events, `result` for the
+terminal summary payload (always exactly one).
 """
 
 from __future__ import annotations
 
+import json
 import re
 import tempfile
+from dataclasses import asdict
 from pathlib import Path
+from uuid import UUID
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from ansa_cli.client import Client
+from ansa_cli.client import Client, ClientError
 
 
 _DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$")
@@ -34,6 +38,88 @@ class DOIUpdateBody(BaseModel):
 
 class ScratchpadBody(BaseModel):
     body: str
+
+
+class VerifyBody(BaseModel):
+    dry_run: bool = False
+    force: bool = False
+    no_s2: bool = False
+    no_rebuild_authors: bool = False
+
+
+class BulkVerifyBody(VerifyBody):
+    ids: list[str] | None = None
+    all: bool = False
+    limit: int | None = None
+
+
+class RekeyBody(BaseModel):
+    dry_run: bool = False
+
+
+class BulkRekeyBody(RekeyBody):
+    ids: list[str] | None = None
+    all: bool = False
+    limit: int | None = None
+
+
+class EnrichBody(BaseModel):
+    ocr: bool = False
+    refresh_text: bool = False
+    embed: bool = False
+    force: bool = False
+    model: str | None = None
+
+
+class BulkEnrichBody(EnrichBody):
+    ids: list[str] | None = None
+    all_missing: bool = False
+    all: bool = False
+    limit: int | None = None
+
+
+def _require_paper(graph, paper_id: str) -> None:
+    """404 if `paper_id` is not a paper (or not a valid UUID)."""
+    try:
+        uid = UUID(paper_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=f"paper {paper_id} not found")
+    node = graph.get_node(uid)
+    if node is None or node.type != "paper":
+        raise HTTPException(status_code=404, detail=f"paper {paper_id} not found")
+
+
+def _resolve_targets(
+    client: Client, *, ids: list[str] | None, all_flag: bool, limit: int | None,
+) -> list[str]:
+    """Resolve a bulk selector to an explicit list of paper IDs.
+
+    Validates that any provided IDs exist (404 if not). With `all_flag`,
+    runs a `paper` query and applies `limit`. Mutually exclusive — raises
+    400 if neither or both are supplied.
+    """
+    if bool(ids) == bool(all_flag):
+        raise HTTPException(
+            status_code=400,
+            detail="provide exactly one of: ids, all",
+        )
+    if ids:
+        # Validate each id; a single bad id 404s the whole bulk request.
+        for pid in ids:
+            try:
+                node = client.get_node(pid)
+            except ClientError as e:
+                raise HTTPException(status_code=e.status, detail=e.detail)
+            if node.get("type") != "paper":
+                raise HTTPException(
+                    status_code=404, detail=f"paper {pid} not found",
+                )
+        return list(ids)
+    papers = client.query({"type": "paper", "limit": limit or 100000})
+    out = [p["id"] for p in papers]
+    if limit:
+        out = out[:limit]
+    return out
 
 
 def _split_authors(raw: str | None) -> list[str] | None:
@@ -51,6 +137,79 @@ def _summary_to_dict(summary, paper_id: str | None) -> dict:
         "edges_added": summary.edges_added,
         "skipped": summary.skipped,
         "paper_ids": summary.paper_ids,
+    }
+
+
+# Response-shaping helpers: route responses match the CLI's stdout shape
+# so both the static and the dynamic CLI can render via plain JSON dump.
+# `Client.verify_paper` / `rekey_paper` / `enrich_paper` and the bulk
+# streaming variants return these shapes too.
+
+def _trim_verify_row(row: dict) -> dict:
+    trimmed = {
+        "id": row["paper_id"],
+        "citekey": row.get("citekey"),
+        "status": row["status"],
+        "source": row.get("source"),
+        "score": row.get("score"),
+    }
+    old_t = row.get("old_title")
+    new_t = row.get("new_title")
+    if old_t != new_t and new_t:
+        trimmed["old_title"] = old_t
+        trimmed["new_title"] = new_t
+    return trimmed
+
+
+def _verify_summary(rows: list[dict], *, dry_run: bool) -> dict:
+    matched = sum(1 for r in rows if r["status"] == "matched")
+    skipped = sum(1 for r in rows if r["status"].startswith("skipped"))
+    failed = sum(1 for r in rows if r["status"].startswith("failed"))
+    return {
+        "total": len(rows),
+        "matched": matched,
+        "skipped": skipped,
+        "failed": failed,
+        "dry_run": dry_run,
+        "results": [_trim_verify_row(r) for r in rows],
+    }
+
+
+def _trim_rekey_row(row: dict) -> dict:
+    trimmed = {
+        "id": row["paper_id"],
+        "old_citekey": row.get("old_citekey"),
+        "new_citekey": row.get("new_citekey"),
+        "status": row["status"],
+    }
+    if row.get("warnings"):
+        trimmed["warnings"] = row["warnings"]
+    return trimmed
+
+
+def _rekey_summary(scanned: int, rows: list[dict], *, dry_run: bool) -> dict:
+    return {
+        "scanned": scanned,
+        "changed": len(rows),
+        "dry_run": dry_run,
+        "results": [_trim_rekey_row(r) for r in rows],
+    }
+
+
+def _trim_ocr_row(row: dict) -> dict:
+    return {
+        "id": row["paper_id"],
+        "citekey": row.get("citekey"),
+        "status": row["status"],
+    }
+
+
+def _trim_embed_row(row: dict) -> dict:
+    return {
+        "id": row["paper_id"],
+        "citekey": row.get("citekey"),
+        "status": row["status"],
+        "dim": row.get("dim", 0),
     }
 
 
@@ -210,3 +369,258 @@ def register(app: FastAPI) -> None:
             raise HTTPException(status_code=400, detail=str(e))
         finally:
             client.close()
+
+    # ---- single-id ops ------------------------------------------------
+
+    @app.post("/api/papers/extract")
+    def papers_extract(pdf: UploadFile = File(...)):
+        """Dry-run metadata extraction from an uploaded PDF. No DB writes."""
+        data = pdf.file.read()
+        if not data:
+            raise HTTPException(status_code=400, detail="empty pdf upload")
+        from ansa_papers import pdf_meta
+
+        meta = pdf_meta.extract(data)
+        # Match the legacy CLI output shape (no `_raw` field).
+        return {
+            "title": meta.title,
+            "authors": meta.authors,
+            "year": meta.year,
+            "doi": meta.doi,
+            "abstract": meta.abstract,
+            "title_candidates": meta.title_candidates,
+            "doi_candidates": meta.doi_candidates,
+            "arxiv_candidates": meta.arxiv_candidates,
+        }
+
+    @app.post("/api/papers/{paper_id}/verify")
+    def papers_verify(paper_id: str, body: VerifyBody, request: Request):
+        graph = request.app.state.graph
+        _require_paper(graph, paper_id)
+        client = Client.in_process(graph)
+        try:
+            from ansa_papers.metadata_resolver import verify_paper
+
+            res = verify_paper(
+                client, paper_id,
+                force=body.force, dry_run=body.dry_run,
+                use_s2=not body.no_s2,
+                rebuild_authors=not body.no_rebuild_authors,
+            )
+            return _verify_summary([asdict(res)], dry_run=body.dry_run)
+        finally:
+            client.close()
+
+    @app.post("/api/papers/{paper_id}/rekey")
+    def papers_rekey(paper_id: str, body: RekeyBody, request: Request):
+        graph = request.app.state.graph
+        _require_paper(graph, paper_id)
+        client = Client.in_process(graph)
+        try:
+            from ansa_papers.rekey import rekey_paper
+
+            res = rekey_paper(client, paper_id, dry_run=body.dry_run)
+            rows = [] if res.status == "unchanged" else [asdict(res)]
+            return _rekey_summary(1, rows, dry_run=body.dry_run)
+        finally:
+            client.close()
+
+    @app.post("/api/papers/{paper_id}/enrich")
+    def papers_enrich(paper_id: str, body: EnrichBody, request: Request):
+        if not (body.ocr or body.embed or body.refresh_text):
+            raise HTTPException(
+                status_code=400,
+                detail="specify at least one of: ocr, embed, refresh_text",
+            )
+        graph = request.app.state.graph
+        _require_paper(graph, paper_id)
+        client = Client.in_process(graph)
+        try:
+            from ansa_papers.enrichers import refresh_text, run_embed, run_ocr
+
+            out: dict = {}
+            if body.ocr:
+                out["ocr"] = [_trim_ocr_row(asdict(run_ocr(
+                    client, paper_id, force=body.force,
+                )))]
+            if body.embed:
+                out["embed"] = [_trim_embed_row(asdict(run_embed(
+                    client, paper_id, model=body.model, force=body.force,
+                )))]
+            if body.refresh_text:
+                out["refresh_text"] = [_trim_ocr_row(asdict(refresh_text(
+                    client, paper_id,
+                )))]
+            return out
+        finally:
+            client.close()
+
+    # ---- bulk streaming ops -------------------------------------------
+
+    def _ndjson(events):
+        """Wrap an iterator of dicts as an NDJSON byte stream."""
+        for ev in events:
+            yield (json.dumps(ev) + "\n").encode("utf-8")
+
+    @app.post("/api/papers/verify")
+    def papers_verify_bulk(body: BulkVerifyBody, request: Request):
+        """Bulk verify. Streams `info` per paper + final `result`."""
+        graph = request.app.state.graph
+        client = Client.in_process(graph)
+        targets = _resolve_targets(
+            client, ids=body.ids, all_flag=body.all, limit=body.limit,
+        )
+
+        def gen():
+            from ansa_papers.metadata_resolver import verify_paper
+
+            results: list[dict] = []
+            try:
+                for i, pid in enumerate(targets, 1):
+                    res = verify_paper(
+                        client, pid,
+                        force=body.force, dry_run=body.dry_run,
+                        use_s2=not body.no_s2,
+                        rebuild_authors=not body.no_rebuild_authors,
+                    )
+                    row = asdict(res)
+                    results.append(row)
+                    yield {
+                        "type": "info", "index": i, "total": len(targets),
+                        "citekey": res.citekey, "id": res.paper_id,
+                        "status": res.status,
+                    }
+                summary = _verify_summary(results, dry_run=body.dry_run)
+                yield {"type": "result", **summary}
+            finally:
+                client.close()
+
+        return StreamingResponse(_ndjson(gen()), media_type="application/x-ndjson")
+
+    @app.post("/api/papers/rekey")
+    def papers_rekey_bulk(body: BulkRekeyBody, request: Request):
+        """Bulk rekey. Streams `info` per renamed paper + final `result`."""
+        graph = request.app.state.graph
+        client = Client.in_process(graph)
+        targets = _resolve_targets(
+            client, ids=body.ids, all_flag=body.all, limit=body.limit,
+        )
+
+        def gen():
+            from ansa_papers.rekey import rekey_paper
+
+            results: list[dict] = []
+            try:
+                for pid in targets:
+                    res = rekey_paper(client, pid, dry_run=body.dry_run)
+                    if res.status == "unchanged":
+                        continue
+                    row = asdict(res)
+                    results.append(row)
+                    yield {
+                        "type": "info", "index": len(results),
+                        "id": res.paper_id,
+                        "old_citekey": res.old_citekey,
+                        "new_citekey": res.new_citekey,
+                        "status": res.status,
+                    }
+                summary = _rekey_summary(
+                    len(targets), results, dry_run=body.dry_run,
+                )
+                yield {"type": "result", **summary}
+            finally:
+                client.close()
+
+        return StreamingResponse(_ndjson(gen()), media_type="application/x-ndjson")
+
+    @app.post("/api/papers/enrich")
+    def papers_enrich_bulk(body: BulkEnrichBody, request: Request):
+        """Bulk enrich. Streams `info` per (kind, paper) + final `result`."""
+        if not (body.ocr or body.embed or body.refresh_text):
+            raise HTTPException(
+                status_code=400,
+                detail="specify at least one of: ocr, embed, refresh_text",
+            )
+        selectors = sum(bool(x) for x in (body.ids, body.all_missing, body.all))
+        if selectors != 1:
+            raise HTTPException(
+                status_code=400,
+                detail="provide exactly one of: ids, all_missing, all",
+            )
+        graph = request.app.state.graph
+        client = Client.in_process(graph)
+
+        def gen():
+            from ansa_papers.enrichers import (
+                iter_targets, refresh_text, run_embed, run_ocr,
+            )
+
+            out: dict = {}
+            try:
+                paper_ids = body.ids or []
+
+                if body.ocr:
+                    targets = iter_targets(
+                        client, all_missing=body.all_missing,
+                        paper_ids=paper_ids, kind="ocr",
+                    )
+                    if body.limit:
+                        targets = targets[: body.limit]
+                    out["ocr"] = []
+                    for i, t in enumerate(targets, 1):
+                        res = run_ocr(client, t["id"], force=body.force)
+                        out["ocr"].append(_trim_ocr_row(asdict(res)))
+                        yield {
+                            "type": "info", "kind": "ocr",
+                            "index": i, "total": len(targets),
+                            "id": res.paper_id, "citekey": res.citekey,
+                            "status": res.status,
+                        }
+
+                if body.embed:
+                    targets = iter_targets(
+                        client, all_missing=body.all_missing,
+                        paper_ids=paper_ids, kind="embed",
+                    )
+                    if body.limit:
+                        targets = targets[: body.limit]
+                    out["embed"] = []
+                    for i, t in enumerate(targets, 1):
+                        res = run_embed(
+                            client, t["id"], model=body.model, force=body.force,
+                        )
+                        out["embed"].append(_trim_embed_row(asdict(res)))
+                        yield {
+                            "type": "info", "kind": "embed",
+                            "index": i, "total": len(targets),
+                            "id": res.paper_id, "citekey": res.citekey,
+                            "status": res.status,
+                        }
+
+                if body.refresh_text:
+                    if paper_ids:
+                        targets = [client.get_node(pid) for pid in paper_ids]
+                    else:
+                        # Both --all-missing and --all walk the same predicate.
+                        targets = iter_targets(
+                            client, all_missing=True, paper_ids=[],
+                            kind="refresh-text",
+                        )
+                    if body.limit:
+                        targets = targets[: body.limit]
+                    out["refresh_text"] = []
+                    for i, t in enumerate(targets, 1):
+                        res = refresh_text(client, t["id"])
+                        out["refresh_text"].append(_trim_ocr_row(asdict(res)))
+                        yield {
+                            "type": "info", "kind": "refresh_text",
+                            "index": i, "total": len(targets),
+                            "id": res.paper_id, "citekey": res.citekey,
+                            "status": res.status,
+                        }
+
+                yield {"type": "result", **out}
+            finally:
+                client.close()
+
+        return StreamingResponse(_ndjson(gen()), media_type="application/x-ndjson")

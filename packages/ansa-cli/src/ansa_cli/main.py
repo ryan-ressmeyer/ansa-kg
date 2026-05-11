@@ -67,7 +67,75 @@ pretty_option = click.option("--pretty", is_flag=True, help="Pretty-print JSON o
 
 # ---- top-level group ---------------------------------------------------
 
-@click.group(context_settings={"help_option_names": ["-h", "--help"]})
+class _AnsaGroup(click.Group):
+    """Root group that installs remote-described commands on first use.
+
+    When `--remote NAME` (or `ANSA_REMOTE` / `remotes.yaml` default) is in
+    effect, we peek for the remote before delegating to Click's option
+    parser, fetch `GET /api/commands`, and install the daemon's full
+    command tree on this group. This must happen before Click handles
+    `--help` (an eager option), so the dynamic commands show up in help
+    output too.
+
+    Falls through to statically-registered commands on any error
+    (daemon doesn't expose /api/commands, network error, etc.).
+    """
+
+    _dynamic_loaded_for: str | None = None
+
+    def parse_args(self, ctx, args):
+        try:
+            self._maybe_install_dynamic(args)
+        except Exception:
+            # Never let dynamic CLI fetch break the static CLI.
+            pass
+        return super().parse_args(ctx, args)
+
+    def _maybe_install_dynamic(self, args):
+        remote = _peek_remote(args)
+        if not remote or remote == self._dynamic_loaded_for:
+            return
+        try:
+            from ansa_cli import remotes as r
+            from ansa_cli.dynamic import (
+                CommandsUnavailable,
+                fetch_commands,
+                install_dynamic_commands,
+            )
+
+            url = r.resolve_remote_url(remote)
+        except Exception:
+            return
+        try:
+            specs = fetch_commands(url, remote_name=remote)
+        except CommandsUnavailable:
+            return
+        install_dynamic_commands(self, specs)
+        self._dynamic_loaded_for = remote
+
+
+def _peek_remote(args: list[str]) -> str | None:
+    """Best-effort lookup of the active remote name without parsing.
+
+    Checks --remote/--remote= in argv, ANSA_REMOTE env var, then
+    remotes.yaml's default. Returns None when local-mode is in effect.
+    """
+    for i, tok in enumerate(args):
+        if tok == "--remote" and i + 1 < len(args):
+            return args[i + 1]
+        if tok.startswith("--remote="):
+            return tok.split("=", 1)[1]
+    env = os.environ.get("ANSA_REMOTE")
+    if env:
+        return env
+    try:
+        from ansa_cli import remotes as r
+        return r.default_remote_name()
+    except Exception:
+        return None
+
+
+@click.group(cls=_AnsaGroup, context_settings={"help_option_names": ["-h", "--help"]})
 @click.version_option()
 @click.option(
     "--remote", "remote_name",

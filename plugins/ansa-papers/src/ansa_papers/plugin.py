@@ -47,5 +47,12 @@ def ansa_register_routes(app) -> None:
 
 
 @hookimpl
+def ansa_describe_commands():
+    from ansa_papers.command_specs import paper_command_specs
+
+    return paper_command_specs()
+
+
+@hookimpl
 def ansa_storage_roots() -> list[str]:
     return ["pdfs", "ocr", "scratchpads"]

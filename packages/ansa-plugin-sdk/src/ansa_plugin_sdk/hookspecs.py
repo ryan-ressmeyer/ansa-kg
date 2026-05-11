@@ -43,6 +43,16 @@ class AnsaHookSpecs:
         """Declare relative storage-root names this plugin owns."""
 
     @hookspec
+    def ansa_describe_commands(self) -> "list":
+        """Return a list of `CommandSpec` objects describing this plugin's CLI.
+
+        Used by the dynamic remote CLI: a daemon serves the aggregated specs
+        via `GET /api/commands`, and a client without the plugin installed
+        locally rebuilds Click commands from the spec and dispatches each
+        invocation to the declared HTTP route.
+        """
+
+    @hookspec
     def ansa_register_routes(self, app) -> None:
         """Mount HTTP routes on the FastAPI app.
 

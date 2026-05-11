@@ -30,12 +30,15 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 
 from ansa_core import Edge, Graph, Node
 from ansa_core.graph import GraphValidationError
 from ansa_core.storage import StorageError
+from ansa_plugin_sdk import CommandSpec, commands_etag
+
+from ansa_api.command_specs import core_command_specs
 
 from ansa_api.schemas import (
     DeleteResult,
@@ -269,6 +272,58 @@ def register_routes(app: FastAPI) -> None:
             "edge_types": edge_types,
             "routes": routes,
             "plugins": plugins,
+        }
+
+    # ---- commands (dynamic CLI) ---------------------------------------
+
+    def _collect_commands(graph: Graph) -> dict[str, list[CommandSpec]]:
+        """Group CommandSpecs by source: 'core' plus one entry per plugin."""
+        groups: dict[str, list[CommandSpec]] = {"core": core_command_specs()}
+        for name, specs in graph.plugins.describe_commands().items():
+            # Specs may already be CommandSpec instances or plain dicts —
+            # the hookimpl is free to return either. Normalize to model.
+            groups[name] = [
+                s if isinstance(s, CommandSpec) else CommandSpec.model_validate(s)
+                for s in specs
+            ]
+        return groups
+
+    def _all_specs(graph: Graph) -> list[CommandSpec]:
+        flat: list[CommandSpec] = []
+        for specs in _collect_commands(graph).values():
+            flat.extend(specs)
+        return flat
+
+    @router.get("/commands")
+    def list_commands(
+        request: Request,
+        if_none_match: str | None = Header(default=None),
+        graph: Graph = Depends(_graph),
+    ):
+        specs = _all_specs(graph)
+        etag = commands_etag(specs)
+        if if_none_match and if_none_match.strip('"') == etag:
+            return Response(
+                status_code=304, headers={"ETag": f'"{etag}"'},
+            )
+        payload = {
+            "etag": etag,
+            "commands": [s.model_dump(mode="json") for s in specs],
+        }
+        return JSONResponse(payload, headers={"ETag": f'"{etag}"'})
+
+    @router.get("/plugins/{name}/commands")
+    def list_plugin_commands(
+        name: str,
+        graph: Graph = Depends(_graph),
+    ):
+        groups = _collect_commands(graph)
+        if name not in groups:
+            raise HTTPException(
+                status_code=404, detail=f"plugin {name!r} not registered",
+            )
+        return {
+            "commands": [s.model_dump(mode="json") for s in groups[name]],
         }
 
     # ---- storage -------------------------------------------------------

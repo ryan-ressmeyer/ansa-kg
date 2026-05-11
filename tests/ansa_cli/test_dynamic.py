@@ -1,0 +1,324 @@
+"""Dynamic remote CLI: spec → Click → HTTP dispatch."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import click
+import httpx
+import pytest
+from click.testing import CliRunner
+
+from ansa_cli import dynamic
+from ansa_cli.client import Client, ClientError
+from ansa_plugin_sdk import Arg, ArgBind, CommandSpec, Render, Route
+
+
+# ---- _pack_request -----------------------------------------------------
+
+
+def test_pack_request_path_param_and_query():
+    spec = CommandSpec(
+        name="get-node",
+        args=[
+            Arg(name="node_id", is_argument=True, required=True,
+                bind=ArgBind(target="path_param", name="node_id")),
+            Arg(name="limit", type="int",
+                bind=ArgBind(target="query", name="limit")),
+        ],
+        route=Route(method="GET", path="/nodes/{node_id}"),
+    )
+    req = dynamic._pack_request(spec, {"node_id": "abc", "limit": 5})
+    assert req["method"] == "GET"
+    assert req["path"] == "/nodes/abc"
+    assert req["params"] == {"limit": 5}
+    assert "json" not in req
+
+
+def test_pack_request_singleton_list_transform():
+    spec = CommandSpec(
+        name="verify",
+        args=[
+            Arg(name="paper_id", cli_name="--id",
+                bind=ArgBind(target="body", name="ids",
+                             transform="singleton_list")),
+        ],
+        route=Route(method="POST", path="/papers/verify", body_style="json"),
+    )
+    req = dynamic._pack_request(spec, {"paper_id": "xyz"})
+    assert req["json"] == {"ids": ["xyz"]}
+
+
+def test_pack_request_body_defaults_merge():
+    spec = CommandSpec(
+        name="similar",
+        args=[
+            Arg(name="node_id", is_argument=True, required=True,
+                bind=ArgBind(target="body", name="node_id")),
+        ],
+        route=Route(method="POST", path="/similar", body_style="json",
+                    body_defaults={"type": "paper"}),
+    )
+    req = dynamic._pack_request(spec, {"node_id": "n1"})
+    assert req["json"] == {"type": "paper", "node_id": "n1"}
+
+
+def test_pack_request_multipart_file_bytes(tmp_path):
+    pdf = tmp_path / "x.pdf"
+    pdf.write_bytes(b"%PDF-1.4\nfake")
+    spec = CommandSpec(
+        name="extract",
+        args=[
+            Arg(name="pdf_path", is_argument=True, required=True,
+                type="path",
+                bind=ArgBind(target="multipart_file_bytes", name="pdf")),
+        ],
+        route=Route(method="POST", path="/papers/extract",
+                    body_style="multipart"),
+    )
+    req = dynamic._pack_request(spec, {"pdf_path": str(pdf)})
+    assert "files" in req
+    name, data, ctype = req["files"]["pdf"]
+    assert name == "x.pdf"
+    assert data == b"%PDF-1.4\nfake"
+
+
+# ---- end-to-end dispatch with MockTransport ---------------------------
+
+
+def _mock_app(handler):
+    """Build a Client.over_http wired to handler(httpx.Request) -> Response."""
+    transport = httpx.MockTransport(handler)
+    return Client.over_http("http://test", transport=transport)
+
+
+def _build_cli(spec: CommandSpec, client: Client):
+    """Make a Click group with the spec installed, sharing `client`."""
+    cli = click.Group(name="ansa")
+
+    @click.pass_context
+    def root(ctx):
+        ctx.ensure_object(dict)
+        ctx.obj["client"] = client
+
+    cli.callback = root
+    dynamic.install_dynamic_commands(cli, [spec])
+    return cli
+
+
+def test_json_dispatch_hits_route_and_renders(monkeypatch):
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["method"] = request.method
+        captured["path"] = request.url.path
+        captured["params"] = dict(request.url.params)
+        captured["body"] = json.loads(request.content) if request.content else None
+        return httpx.Response(200, json={"hello": "world"})
+
+    client = _mock_app(handler)
+    # The dynamic command pulls a Client via _client_ctx; monkeypatch that.
+    from ansa_cli import main as ansa_main
+
+    monkeypatch.setattr(
+        ansa_main, "_client_ctx",
+        lambda ctx, sock, db: client,
+    )
+
+    spec = CommandSpec(
+        name="search",
+        args=[
+            Arg(name="query", is_argument=True, required=True,
+                bind=ArgBind(target="body", name="q")),
+            Arg(name="limit", type="int", default=50, show_default=True,
+                bind=ArgBind(target="body", name="limit")),
+        ],
+        route=Route(method="POST", path="/search", body_style="json"),
+    )
+    cli = _build_cli(spec, client)
+
+    runner = CliRunner()
+    result = runner.invoke(cli, ["search", "saccadic"], catch_exceptions=False)
+    assert result.exit_code == 0, result.output
+    assert captured["method"] == "POST"
+    assert captured["path"] == "/api/search"
+    assert captured["body"] == {"q": "saccadic", "limit": 50}
+    assert json.loads(result.output) == {"hello": "world"}
+
+
+def test_streaming_dispatch_emits_info_to_stderr_and_result_to_stdout(monkeypatch):
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = (
+            json.dumps({"type": "info", "index": 1, "total": 2,
+                        "id": "abc", "citekey": "x2024foo",
+                        "status": "matched"}) + "\n"
+            + json.dumps({"type": "info", "index": 2, "total": 2,
+                          "id": "def", "citekey": "y2024bar",
+                          "status": "skipped"}) + "\n"
+            + json.dumps({"type": "result", "total": 2,
+                          "matched": 1, "skipped": 1, "failed": 0,
+                          "dry_run": True, "results": []}) + "\n"
+        )
+        return httpx.Response(
+            200, content=body.encode("utf-8"),
+            headers={"content-type": "application/x-ndjson"},
+        )
+
+    client = _mock_app(handler)
+    from ansa_cli import main as ansa_main
+    monkeypatch.setattr(
+        ansa_main, "_client_ctx",
+        lambda ctx, sock, db: client,
+    )
+
+    spec = CommandSpec(
+        name="verify",
+        args=[
+            Arg(name="do_all", cli_name="--all", is_flag=True,
+                bind=ArgBind(target="body", name="all")),
+            Arg(name="dry_run", cli_name="--dry-run", is_flag=True,
+                bind=ArgBind(target="body", name="dry_run")),
+        ],
+        route=Route(method="POST", path="/papers/verify",
+                    body_style="json", response="stream"),
+        render=Render(info_template="  [{index}/{total}] {citekey}: {status}"),
+    )
+    cli = _build_cli(spec, client)
+    runner = CliRunner()
+    result = runner.invoke(cli, ["verify", "--all", "--dry-run"], catch_exceptions=False)
+    assert result.exit_code == 0, result.output
+    # In CliRunner default mode, stdout + stderr stream into result.output.
+    assert "[1/2] x2024foo: matched" in result.output
+    assert "[2/2] y2024bar: skipped" in result.output
+    # The result JSON is on the last line; pull it back out.
+    last_json_line = [
+        ln for ln in result.output.splitlines()
+        if ln.strip().startswith("{")
+    ][-1]
+    out = json.loads(last_json_line)
+    assert out["total"] == 2
+    assert out["dry_run"] is True
+
+
+# ---- cache behavior ----------------------------------------------------
+
+
+def test_fetch_commands_writes_and_reuses_cache(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+
+    call_count = {"n": 0}
+    payload = {
+        "etag": "abc123",
+        "commands": [
+            CommandSpec(
+                name="ping", route=Route(method="GET", path="/ping"),
+            ).model_dump(mode="json"),
+        ],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        call_count["n"] += 1
+        if request.headers.get("if-none-match") == '"abc123"':
+            return httpx.Response(304, headers={"ETag": '"abc123"'})
+        return httpx.Response(
+            200, json=payload, headers={"ETag": '"abc123"'},
+        )
+
+    transport = httpx.MockTransport(handler)
+
+    # First fetch: no cache, full payload returned, gets cached.
+    specs1 = dynamic.fetch_commands(
+        "http://test", remote_name="r1", transport=transport,
+    )
+    assert call_count["n"] == 1
+    assert len(specs1) == 1
+
+    # Second fetch: cache exists, server returns 304, specs come from cache.
+    specs2 = dynamic.fetch_commands(
+        "http://test", remote_name="r1", transport=transport,
+    )
+    assert call_count["n"] == 2
+    assert [s.name for s in specs2] == [s.name for s in specs1]
+
+
+def test_root_group_installs_dynamic_commands_on_configured_remote(
+    tmp_path, monkeypatch,
+):
+    """`_AnsaGroup.parse_args` should fetch & install on a configured remote."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+
+    # Mock daemon serving /api/commands with one custom command.
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/commands":
+            return httpx.Response(
+                200,
+                json={
+                    "etag": "v1",
+                    "commands": [
+                        CommandSpec(
+                            name="ping",
+                            group_path=["x"],
+                            help="Ping the daemon.",
+                            route=Route(method="GET", path="/healthz"),
+                        ).model_dump(mode="json"),
+                    ],
+                },
+                headers={"ETag": '"v1"'},
+            )
+        if request.url.path == "/api/healthz":
+            return httpx.Response(200, json={"ok": True})
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+
+    # Patch fetch_commands to use our mock transport (so the CLI's spec
+    # fetch hits the mock), and _HttpBackend's httpx.Client so the
+    # dynamic command's dispatch also hits the mock.
+    from ansa_cli import dynamic as dyn
+    from ansa_cli import client as cli_client
+
+    orig_fetch = dyn.fetch_commands
+
+    def patched_fetch(base_url, *, remote_name=None, transport=None):
+        return orig_fetch(base_url, remote_name=remote_name, transport=transport)
+
+    monkeypatch.setattr(dyn, "fetch_commands", lambda base_url, *, remote_name=None: orig_fetch(
+        base_url, remote_name=remote_name, transport=transport,
+    ))
+
+    orig_http_backend = cli_client._HttpBackend
+
+    def patched_backend(base_url, *, timeout=30.0, transport=None):
+        return orig_http_backend(base_url, timeout=timeout, transport=transport)
+
+    monkeypatch.setattr(
+        cli_client, "_HttpBackend",
+        lambda base_url, **kw: orig_http_backend(
+            base_url, transport=transport, **{k: v for k, v in kw.items() if k != "transport"},
+        ),
+    )
+
+    # Configure a default remote pointing somewhere — anywhere; the mock
+    # transport intercepts the request body regardless of URL.
+    from ansa_cli import remotes as r
+    r.add_remote("mock", "http://mock-host", use=True)
+
+    # Now invoke the CLI with no explicit --remote (config default kicks in).
+    from ansa_cli.main import cli
+
+    runner = CliRunner()
+    result = runner.invoke(cli, ["x", "ping"], catch_exceptions=False)
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output) == {"ok": True}
+
+
+def test_fetch_commands_404_raises_unavailable(monkeypatch):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, text="not found")
+
+    transport = httpx.MockTransport(handler)
+    with pytest.raises(dynamic.CommandsUnavailable):
+        dynamic.fetch_commands(
+            "http://test", remote_name=None, transport=transport,
+        )

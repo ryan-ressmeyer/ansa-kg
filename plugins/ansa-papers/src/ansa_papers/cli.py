@@ -3,6 +3,10 @@
 Plugin commands receive a `Client` from the Click context — set up by the
 top-level `ansa` group — rather than opening a `Graph` directly. Same
 command works against the daemon (over UDS) and the in-process fallback.
+
+Output shaping lives in the HTTP routes (see `ansa_papers.api`): each
+route returns the exact JSON the CLI prints. Both the static CLI here
+and the dynamic remote CLI just pretty-print the response.
 """
 
 from __future__ import annotations
@@ -12,13 +16,38 @@ import sys
 
 import click
 
+from ansa_cli.client import ClientError
 from ansa_cli.main import (
-    db_option,
-    pretty_option,
-    socket_option,
     _client_ctx,
     _handle,
+    db_option,
+    fail,
+    pretty_option,
+    socket_option,
 )
+
+
+def _drain_stream(events, *, on_info, info_event: str = "info"):
+    """Iterate an NDJSON event stream; call `on_info(ev)` per info event.
+
+    Returns the terminal `result` event (or None). ClientError is
+    surfaced via `fail()` so output matches `_handle`.
+    """
+    try:
+        result = None
+        for ev in events:
+            if ev["type"] == info_event:
+                on_info(ev)
+            elif ev["type"] == "result":
+                result = ev
+        return result
+    except ClientError as e:
+        fail(str(e.detail) if not isinstance(e.detail, dict) else json.dumps(e.detail),
+             code=2 if e.status == 404 else 1)
+
+
+def _emit(obj, pretty: bool) -> None:
+    click.echo(json.dumps(obj, indent=2 if pretty else None))
 
 
 @click.group()
@@ -76,8 +105,6 @@ def paper_import(
             )
         else:
             from ansa_papers.importers import import_pdf
-            # Accept bibtex's " and " or a ";" separator. Comma is reserved
-            # for the "Family, Given" form within a single author.
             import re as _re
             author_list = (
                 [a.strip() for a in _re.split(r"\s+and\s+|;", authors) if a.strip()]
@@ -99,7 +126,7 @@ def paper_import(
         "edges_added": summary.edges_added,
         "skipped": summary.skipped,
     }
-    click.echo(json.dumps(out, indent=2 if pretty else None))
+    _emit(out, pretty)
 
 
 @paper.command("enrich")
@@ -136,74 +163,45 @@ def paper_enrich(
         sys.exit(1)
 
     client = _client_ctx(ctx, socket_path, db_url)
-    from ansa_papers.enrichers import iter_targets, refresh_text, run_embed, run_ocr
 
-    out: dict = {}
+    if paper_id:
+        out = _handle(lambda: client.enrich_paper(
+            paper_id,
+            ocr=do_ocr, refresh_text=refresh_text_flag, embed=do_embed,
+            force=force, model=model,
+        ))
+        _emit(out, pretty)
+        return
 
-    if do_ocr:
-        targets = iter_targets(
-            client, all_missing=all_missing,
-            paper_ids=[paper_id] if paper_id else [], kind="ocr",
-        )
-        out["ocr"] = []
-        for t in targets:
-            res = run_ocr(client, t["id"], force=force)
-            out["ocr"].append({"id": res.paper_id, "citekey": res.citekey, "status": res.status})
+    summary = _drain_stream(
+        client.enrich_papers(
+            ids=None, all_missing=all_missing, all=do_all,
+            ocr=do_ocr, refresh_text=refresh_text_flag, embed=do_embed,
+            force=force, model=model,
+        ),
+        on_info=lambda ev: None,  # legacy CLI never streamed enrich progress
+    ) or {"type": "result"}
 
-    if do_embed:
-        targets = iter_targets(
-            client, all_missing=all_missing,
-            paper_ids=[paper_id] if paper_id else [], kind="embed",
-        )
-        out["embed"] = []
-        for t in targets:
-            res = run_embed(client, t["id"], model=model, force=force)
-            out["embed"].append({
-                "id": res.paper_id, "citekey": res.citekey,
-                "status": res.status, "dim": res.dim,
-            })
-
-    if refresh_text_flag:
-        if paper_id:
-            targets = [client.get_node(paper_id)]
-        else:
-            # Both --all-missing and --all are accepted; both walk all papers
-            # that match the migration predicate.
-            targets = iter_targets(
-                client, all_missing=True, paper_ids=[], kind="refresh-text",
-            )
-        out["refresh_text"] = []
-        for t in targets:
-            res = refresh_text(client, t["id"])
-            out["refresh_text"].append({
-                "id": res.paper_id, "citekey": res.citekey, "status": res.status,
-            })
-
-    click.echo(json.dumps(out, indent=2 if pretty else None))
+    out = {k: v for k, v in summary.items() if k != "type"}
+    _emit(out, pretty)
 
 
 @paper.command("extract")
-@click.argument("pdf_path", type=click.Path(exists=True, dir_okay=False))
+@socket_option
 @pretty_option
-def paper_extract(pdf_path, pretty):
+@click.argument("pdf_path", type=click.Path(exists=True, dir_okay=False))
+@click.pass_context
+def paper_extract(ctx, socket_path, pretty, pdf_path):
     """Dry-run: print metadata that would be imported from PDF_PATH. No DB writes."""
     from pathlib import Path as _P
-    from ansa_papers import pdf_meta
 
+    # Extract never touches the graph; force in-process fallback to an
+    # ephemeral in-memory DB so we don't drop a graph.db in CWD.
+    client = _client_ctx(ctx, socket_path, "sqlite:///:memory:")
     data = _P(pdf_path).read_bytes()
-    meta = pdf_meta.extract(data)
-    out = {
-        "path": str(pdf_path),
-        "title": meta.title,
-        "authors": meta.authors,
-        "year": meta.year,
-        "doi": meta.doi,
-        "abstract": meta.abstract,
-        "title_candidates": meta.title_candidates,
-        "doi_candidates": meta.doi_candidates,
-        "arxiv_candidates": meta.arxiv_candidates,
-    }
-    click.echo(json.dumps(out, indent=2 if pretty else None))
+    meta = _handle(lambda: client.extract_pdf(data))
+    out = {"path": str(pdf_path), **meta}
+    _emit(out, pretty)
 
 
 @paper.command("verify")
@@ -225,65 +223,38 @@ def paper_verify(
     ctx, socket_path, db_url, pretty,
     paper_id, do_all, force, dry_run, limit, no_s2, no_rebuild_authors,
 ):
-    """Re-resolve paper metadata against Crossref / Semantic Scholar.
-
-    Updates title, doi, year, abstract, journal in place and rebuilds
-    authored_by edges to the canonical author list. Skips papers
-    already verified unless --force.
-    """
+    """Re-resolve paper metadata against Crossref / Semantic Scholar."""
     if bool(paper_id) == bool(do_all):
         click.echo(json.dumps({"error": "specify exactly one of --id, --all"}), err=True)
         sys.exit(1)
 
     client = _client_ctx(ctx, socket_path, db_url)
-    from ansa_papers.metadata_resolver import verify_paper
 
     if paper_id:
-        targets = [paper_id]
-    else:
-        papers = client.query({"type": "paper", "limit": limit or 100000})
-        targets = [p["id"] for p in papers]
-        if limit:
-            targets = targets[:limit]
+        out = _handle(lambda: client.verify_paper(
+            paper_id, force=force, dry_run=dry_run,
+            no_s2=no_s2, no_rebuild_authors=no_rebuild_authors,
+        ))
+        _emit(out, pretty)
+        return
 
-    results: list[dict] = []
-    for pid in targets:
-        res = verify_paper(
-            client, pid,
-            force=force, dry_run=dry_run,
-            use_s2=not no_s2,
-            rebuild_authors=not no_rebuild_authors,
+    def _info(ev):
+        short = ev.get("citekey") or (ev["id"][:8])
+        click.echo(
+            f"  [{ev['index']}/{ev['total']}] {short}: {ev['status']}",
+            err=True,
         )
-        row = {
-            "id": res.paper_id,
-            "citekey": res.citekey,
-            "status": res.status,
-            "source": res.source,
-            "score": res.score,
-        }
-        if res.old_title != res.new_title and res.new_title:
-            row["old_title"] = res.old_title
-            row["new_title"] = res.new_title
-        results.append(row)
-        # Stream progress to stderr so a long --all run is visible.
-        if do_all:
-            click.echo(
-                f"  [{len(results)}/{len(targets)}] {res.citekey or pid[:8]}: {res.status}",
-                err=True,
-            )
 
-    matched = sum(1 for r in results if r["status"] == "matched")
-    skipped = sum(1 for r in results if r["status"].startswith("skipped"))
-    failed = sum(1 for r in results if r["status"].startswith("failed"))
-    out = {
-        "total": len(results),
-        "matched": matched,
-        "skipped": skipped,
-        "failed": failed,
-        "dry_run": dry_run,
-        "results": results,
-    }
-    click.echo(json.dumps(out, indent=2 if pretty else None))
+    summary = _drain_stream(
+        client.verify_papers(
+            all=True, limit=limit, dry_run=dry_run, force=force,
+            no_s2=no_s2, no_rebuild_authors=no_rebuild_authors,
+        ),
+        on_info=_info,
+    ) or {"type": "result"}
+
+    out = {k: v for k, v in summary.items() if k != "type"}
+    _emit(out, pretty)
 
 
 @paper.command("rekey")
@@ -299,56 +270,31 @@ def paper_rekey(
     ctx, socket_path, db_url, pretty,
     paper_id, do_all, dry_run, limit,
 ):
-    """Recompute citekeys from current metadata; rename PDFs and text sidecars.
-
-    Verify rewrites paper metadata in place but never the citekey;
-    rekey is the identity-update pass that derives a fresh citekey from
-    title/year/first-author and renames storage files. With --all,
-    papers whose citekey already matches the proposed value are
-    skipped silently.
-    """
+    """Recompute citekeys from current metadata; rename PDFs and text sidecars."""
     if bool(paper_id) == bool(do_all):
         click.echo(json.dumps({"error": "specify exactly one of --id, --all"}), err=True)
         sys.exit(1)
 
     client = _client_ctx(ctx, socket_path, db_url)
-    from ansa_papers.rekey import rekey_paper
 
     if paper_id:
-        targets = [paper_id]
-    else:
-        papers = client.query({"type": "paper", "limit": limit or 100000})
-        targets = [p["id"] for p in papers]
-        if limit:
-            targets = targets[:limit]
+        out = _handle(lambda: client.rekey_paper(paper_id, dry_run=dry_run))
+        _emit(out, pretty)
+        return
 
-    results: list[dict] = []
-    for pid in targets:
-        res = rekey_paper(client, pid, dry_run=dry_run)
-        if res.status == "unchanged":
-            continue
-        row = {
-            "id": res.paper_id,
-            "old_citekey": res.old_citekey,
-            "new_citekey": res.new_citekey,
-            "status": res.status,
-        }
-        if res.warnings:
-            row["warnings"] = res.warnings
-        results.append(row)
-        if do_all:
-            click.echo(
-                f"  [{len(results)}] {res.old_citekey} → {res.new_citekey}: {res.status}",
-                err=True,
-            )
+    def _info(ev):
+        click.echo(
+            f"  [{ev['index']}] {ev['old_citekey']} → {ev['new_citekey']}: {ev['status']}",
+            err=True,
+        )
 
-    out = {
-        "scanned": len(targets),
-        "changed": len(results),
-        "dry_run": dry_run,
-        "results": results,
-    }
-    click.echo(json.dumps(out, indent=2 if pretty else None))
+    summary = _drain_stream(
+        client.rekey_papers(all=True, limit=limit, dry_run=dry_run),
+        on_info=_info,
+    ) or {"type": "result"}
+
+    out = {k: v for k, v in summary.items() if k != "type"}
+    _emit(out, pretty)
 
 
 @paper.command("set-doi")
@@ -368,21 +314,11 @@ def paper_set_doi(
 ):
     """Set PAPER_ID's DOI; optionally refresh metadata from Crossref."""
     client = _client_ctx(ctx, socket_path, db_url)
-    try:
-        from ansa_papers.doi_override import set_paper_doi
-
-        result = set_paper_doi(
-            client,
-            paper_id,
-            doi,
-            fetch=fetch,
-            dry_run=dry_run,
-            rebuild_authors=rebuild_authors,
-        )
-    except Exception as e:
-        click.echo(json.dumps({"error": str(e)}), err=True)
-        sys.exit(1)
-    click.echo(json.dumps(result.as_dict(), indent=2 if pretty else None))
+    out = _handle(lambda: client.set_paper_doi(
+        paper_id, doi=doi, fetch=fetch, dry_run=dry_run,
+        rebuild_authors=rebuild_authors,
+    ))
+    _emit(out, pretty)
 
 
 @paper.command("similar")
@@ -396,7 +332,7 @@ def paper_similar(ctx, socket_path, db_url, pretty, paper_id, limit):
     """List papers similar to PAPER_ID by embedding cosine."""
     client = _client_ctx(ctx, socket_path, db_url)
     out = _handle(lambda: client.similar(paper_id, limit=limit, type="paper"))
-    click.echo(json.dumps(out, indent=2 if pretty else None))
+    _emit(out, pretty)
 
 
 @paper.command("scratchpad")
@@ -435,4 +371,4 @@ def paper_cite(ctx, socket_path, db_url, pretty, source_id, target_id, context):
     edge = _handle(lambda: client.add_edge(
         source=source_id, target=target_id, type="cites", properties=props,
     ))
-    click.echo(json.dumps(edge, indent=2 if pretty else None))
+    _emit(edge, pretty)
