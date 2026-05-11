@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Callable
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -45,16 +45,19 @@ def create_app(graph: Graph | None = None, *, db_url: str | None = None) -> Fast
             g = Graph.open(db_url)  # type: ignore[arg-type]
             app.state.graph = g
             g.plugins.call_register_routes(app=app)
+            # SPA catch-all must register AFTER plugin routes so plugin GETs
+            # don't get shadowed by `/{spa_path:path}`.
+            _mount_web(app)
             yield
 
     app = FastAPI(title="ansa-kg", version="0.1.0", lifespan=lifespan)
     register_routes(app)
-    # When graph is supplied directly (tests, in-process Client) lifespan is
-    # often bypassed, so register plugin routes now. Deferred construction
-    # via db_url runs the hook from the lifespan above.
+    # When graph is supplied directly (tests, in-process Client) the lifespan
+    # is typically driven by ASGITransport and runs synchronously per-request,
+    # so register plugin routes and mount the web now to keep ordering correct.
     if graph is not None:
         graph.plugins.call_register_routes(app=app)
-    _mount_web(app)
+        _mount_web(app)
     return app
 
 
@@ -81,9 +84,6 @@ def _mount_web(app: FastAPI) -> None:
 
     @app.get("/{spa_path:path}", include_in_schema=False)
     def _spa(spa_path: str):
-        # Don't shadow plugin /api routes registered in lifespan startup.
-        if spa_path == "api" or spa_path.startswith("api/"):
-            raise HTTPException(status_code=404)
         candidate = build_dir / spa_path
         if candidate.is_file():
             return FileResponse(candidate)
