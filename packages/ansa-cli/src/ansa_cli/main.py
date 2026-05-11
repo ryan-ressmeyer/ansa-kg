@@ -69,10 +69,17 @@ pretty_option = click.option("--pretty", is_flag=True, help="Pretty-print JSON o
 
 @click.group(context_settings={"help_option_names": ["-h", "--help"]})
 @click.version_option()
+@click.option(
+    "--remote", "remote_name",
+    default=None,
+    envvar="ANSA_REMOTE",
+    help="Named remote from ~/.config/ansa/remotes.yaml (overrides --socket).",
+)
 @click.pass_context
-def cli(ctx: click.Context):
+def cli(ctx: click.Context, remote_name: str | None):
     """ANSA-KG: a minimal, plugin-extensible knowledge-graph tool."""
     ctx.ensure_object(dict)
+    ctx.obj["remote"] = remote_name
 
 
 def _client_ctx(ctx: click.Context, socket_path: str | None, db_url: str) -> Client:
@@ -80,8 +87,15 @@ def _client_ctx(ctx: click.Context, socket_path: str | None, db_url: str) -> Cli
 
     Plugin subcommands can call `get_client(ctx)` to obtain it.
     """
-    cm = resolve_client(socket=socket_path, db_url=db_url)
-    client = ctx.with_resource(cm)
+    remote = (ctx.obj or {}).get("remote") if ctx.obj else None
+    try:
+        cm = resolve_client(socket=socket_path, db_url=db_url, remote=remote)
+        client = ctx.with_resource(cm)
+    except Exception as e:
+        from ansa_cli.remotes import UnknownRemoteError
+        if isinstance(e, UnknownRemoteError):
+            fail(str(e))
+        raise
     ctx.obj["client"] = client
     return client
 
@@ -415,6 +429,58 @@ def db_revision(message, autogenerate, db_url):
     if autogenerate:
         cfg.set_main_option("sqlalchemy.url", db_url)
     command.revision(cfg, message=message, autogenerate=autogenerate)
+
+
+# ---- ansa connect (named remotes) -------------------------------------
+
+@cli.group("connect", invoke_without_command=True)
+@click.option("--list", "list_", is_flag=True, help="List configured remotes.")
+@click.option("--use", "use_name", default=None, help="Set the default remote.")
+@click.option("--clear", is_flag=True, help="Remove the remotes config file.")
+@click.pass_context
+def connect(ctx, list_, use_name, clear):
+    """Manage named ansa daemon remotes."""
+    from ansa_cli import remotes as r
+
+    if ctx.invoked_subcommand is not None:
+        # Subcommand handles its own work; ignore option flags here.
+        return
+
+    if clear:
+        r.clear_remotes()
+        emit({"cleared": True})
+        return
+    if use_name:
+        try:
+            data = r.set_default(use_name)
+        except r.UnknownRemoteError as e:
+            fail(str(e))
+        emit({"default": data["default"]})
+        return
+    if list_ or (not ctx.invoked_subcommand):
+        data = r.load_remotes()
+        emit({"default": data.get("default"), "remotes": data.get("remotes", {})})
+        return
+
+
+@connect.command("add")
+@click.argument("name")
+@click.argument("url")
+@click.option("--use", "use_flag", is_flag=True, help="Set this remote as the default.")
+def connect_add(name, url, use_flag):
+    """Add or update a named remote."""
+    from ansa_cli import remotes as r
+    data = r.add_remote(name, url, use=use_flag)
+    emit({"name": name, "url": url, "default": data["default"]})
+
+
+@connect.command("remove")
+@click.argument("name")
+def connect_remove(name):
+    """Remove a named remote."""
+    from ansa_cli import remotes as r
+    data = r.remove_remote(name)
+    emit({"removed": name, "default": data["default"]})
 
 
 # ---- ansa serve --------------------------------------------------------

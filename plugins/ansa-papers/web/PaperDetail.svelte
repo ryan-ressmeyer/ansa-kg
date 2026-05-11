@@ -1,4 +1,5 @@
 <script>
+  import { onMount } from 'svelte';
   import { api } from '$lib/api.js';
 
   export let node;       // paper node from /nodes/{id}
@@ -20,6 +21,67 @@
   let doiSaving = false;
   let doiError = null;
   let doiMessage = null;
+
+  // Scratchpad state
+  let scratchBody = '';
+  let scratchOriginal = '';
+  let scratchMtime = null;
+  let scratchLoading = true;
+  let scratchSaving = false;
+  let scratchError = null;
+  let now = Date.now();
+
+  $: scratchDirty = scratchBody !== scratchOriginal;
+
+  onMount(() => {
+    loadScratchpad();
+    const tick = setInterval(() => (now = Date.now()), 30_000);
+    return () => clearInterval(tick);
+  });
+
+  async function loadScratchpad() {
+    scratchLoading = true;
+    scratchError = null;
+    try {
+      const r = await api.getScratchpad(node.id);
+      scratchBody = r.body ?? '';
+      scratchOriginal = scratchBody;
+      scratchMtime = r.mtime ?? null;
+    } catch (e) {
+      scratchError = String(e.message || e);
+    } finally {
+      scratchLoading = false;
+    }
+  }
+
+  async function saveScratchpad() {
+    if (!scratchDirty || scratchSaving) return;
+    scratchSaving = true;
+    scratchError = null;
+    try {
+      const r = await api.putScratchpad(node.id, scratchBody);
+      scratchOriginal = r.body ?? scratchBody;
+      scratchBody = scratchOriginal;
+      scratchMtime = r.mtime ?? null;
+      now = Date.now();
+    } catch (e) {
+      scratchError = String(e.message || e);
+    } finally {
+      scratchSaving = false;
+    }
+  }
+
+  function formatRelative(mtime, nowMs) {
+    if (mtime == null) return '';
+    const deltaSec = Math.max(0, Math.round(nowMs / 1000 - mtime));
+    if (deltaSec < 5) return 'just now';
+    if (deltaSec < 60) return `${deltaSec}s ago`;
+    if (deltaSec < 3600) return `${Math.round(deltaSec / 60)}m ago`;
+    if (deltaSec < 86400) return `${Math.round(deltaSec / 3600)}h ago`;
+    return `${Math.round(deltaSec / 86400)}d ago`;
+  }
+
+  $: savedLabel = formatRelative(scratchMtime, now);
 
   function editDoi() {
     doiInput = props.doi ? `https://doi.org/${props.doi}` : '';
@@ -78,105 +140,175 @@
   );
 </script>
 
-<article class="paper">
-  <header>
-    <h1>{props.title || '(untitled)'}</h1>
-    <p class="meta">
-      {#if authoredEdges.length}
-        {#each authoredEdges as a, i}{i > 0 ? ', ' : ''}<a href="/nodes/{a.node.id}">{a.node.properties?.name}</a>{/each}
+<div class="split">
+  <article class="paper">
+    <header>
+      <h1>{props.title || '(untitled)'}</h1>
+      <p class="meta">
+        {#if authoredEdges.length}
+          {#each authoredEdges as a, i}{i > 0 ? ', ' : ''}<a href="/nodes/{a.node.id}">{a.node.properties?.name}</a>{/each}
+        {/if}
+        {#if props.year} · {props.year}{/if}
+        {#if props.journal} · <em>{props.journal}</em>{/if}
+      </p>
+      <p class="ids">
+        {#if props.doi}<span>DOI: <a href="https://doi.org/{props.doi}" target="_blank" rel="noopener">{props.doi}</a></span>{/if}
+        <span><button class="linkbtn" type="button" on:click={editDoi}>{props.doi ? 'Edit DOI' : 'Add DOI'}</button></span>
+        {#if props.arxiv_id}<span>arXiv: <a href="https://arxiv.org/abs/{props.arxiv_id}" target="_blank" rel="noopener">{props.arxiv_id}</a></span>{/if}
+        {#if props.citekey}<span>citekey: <code>{props.citekey}</code></span>{/if}
+        <span>provenance: {node.provenance}</span>
+        {#if props.text_status}<span>text: {props.text_status}</span>{/if}
+        {#if hasEmbedding}<span>embed: {props.embedding_model || 'yes'} ({props.embedding.length}d)</span>{/if}
+      </p>
+      {#if doiEditing}
+        <form class="doi-edit" on:submit|preventDefault={saveDoi}>
+          <label>
+            DOI or DOI URL
+            <input bind:value={doiInput} placeholder="https://doi.org/10.…" required />
+          </label>
+          <label class="check">
+            <input type="checkbox" bind:checked={doiFetch} />
+            Fetch Crossref metadata and rebuild authors
+          </label>
+          <div class="doi-actions">
+            <button type="submit" disabled={doiSaving}>{doiSaving ? 'Saving…' : 'Set DOI'}</button>
+            <button type="button" on:click={() => (doiEditing = false)} disabled={doiSaving}>Cancel</button>
+          </div>
+          {#if doiError}<p class="err">DOI update failed: {doiError}</p>{/if}
+        </form>
       {/if}
-      {#if props.year} · {props.year}{/if}
-      {#if props.journal} · <em>{props.journal}</em>{/if}
-    </p>
-    <p class="ids">
-      {#if props.doi}<span>DOI: <a href="https://doi.org/{props.doi}" target="_blank" rel="noopener">{props.doi}</a></span>{/if}
-      <span><button class="linkbtn" type="button" on:click={editDoi}>{props.doi ? 'Edit DOI' : 'Add DOI'}</button></span>
-      {#if props.arxiv_id}<span>arXiv: <a href="https://arxiv.org/abs/{props.arxiv_id}" target="_blank" rel="noopener">{props.arxiv_id}</a></span>{/if}
-      {#if props.citekey}<span>citekey: <code>{props.citekey}</code></span>{/if}
-      <span>provenance: {node.provenance}</span>
-      {#if props.text_status}<span>text: {props.text_status}</span>{/if}
-      {#if hasEmbedding}<span>embed: {props.embedding_model || 'yes'} ({props.embedding.length}d)</span>{/if}
-    </p>
-    {#if doiEditing}
-      <form class="doi-edit" on:submit|preventDefault={saveDoi}>
-        <label>
-          DOI or DOI URL
-          <input bind:value={doiInput} placeholder="https://doi.org/10.…" required />
-        </label>
-        <label class="check">
-          <input type="checkbox" bind:checked={doiFetch} />
-          Fetch Crossref metadata and rebuild authors
-        </label>
-        <div class="doi-actions">
-          <button type="submit" disabled={doiSaving}>{doiSaving ? 'Saving…' : 'Set DOI'}</button>
-          <button type="button" on:click={() => (doiEditing = false)} disabled={doiSaving}>Cancel</button>
-        </div>
-        {#if doiError}<p class="err">DOI update failed: {doiError}</p>{/if}
-      </form>
+      {#if doiMessage}<p class="ok">{doiMessage}</p>{/if}
+      <p class="enrich">
+        {#if textUrl}<a href={textUrl} target="_blank" rel="noopener">View plain text</a>{/if}
+        {#if hasEmbedding}
+          <button on:click={loadSimilar} disabled={similarLoading}>
+            {similarLoading ? 'Finding…' : 'Find similar papers'}
+          </button>
+        {/if}
+      </p>
+    </header>
+
+    {#if props.abstract}
+      <section class="abstract">
+        <h3>Abstract</h3>
+        <p>{props.abstract}</p>
+      </section>
     {/if}
-    {#if doiMessage}<p class="ok">{doiMessage}</p>{/if}
-    <p class="enrich">
-      {#if textUrl}<a href={textUrl} target="_blank" rel="noopener">View plain text</a>{/if}
-      {#if hasEmbedding}
-        <button on:click={loadSimilar} disabled={similarLoading}>
-          {similarLoading ? 'Finding…' : 'Find similar papers'}
+
+    {#if pdfUrl}
+      <section class="pdf">
+        <h3>PDF</h3>
+        <iframe src={pdfUrl} title="PDF"></iframe>
+        <p class="dl"><a href={pdfUrl} target="_blank" rel="noopener">Open in new tab</a></p>
+      </section>
+    {/if}
+
+    {#if similarError}<p class="err">Similar failed: {similarError}</p>{/if}
+    {#if similar.length}
+      <section class="similar">
+        <h3>Similar papers</h3>
+        <ul>
+          {#each similar as s}
+            <li>
+              <a href="/nodes/{s.node.id}">{s.node.properties?.title || s.node_id.slice(0, 8)}</a>
+              <span class="score">cos {s.score.toFixed(3)}</span>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+
+    <section class="rels">
+      <div>
+        <h3>Cites ({cites.length})</h3>
+        <ul>
+          {#each cites as c}
+            <li><a href="/nodes/{c.node.id}">{c.node.properties?.title || c.node.id.slice(0, 8)}</a></li>
+          {/each}
+        </ul>
+      </div>
+      <div>
+        <h3>Cited by ({citedBy.length})</h3>
+        <ul>
+          {#each citedBy as c}
+            <li><a href="/nodes/{c.node.id}">{c.node.properties?.title || c.node.id.slice(0, 8)}</a></li>
+          {/each}
+        </ul>
+      </div>
+    </section>
+  </article>
+
+  <aside class="scratchpad">
+    <div class="scratch-head">
+      <h3>Scratchpad</h3>
+      <div class="scratch-status">
+        {#if scratchLoading}
+          <span class="muted">loading…</span>
+        {:else if scratchDirty}
+          <span class="muted">unsaved changes</span>
+        {:else if scratchMtime}
+          <span class="muted">saved {savedLabel}</span>
+        {/if}
+        <button
+          type="button"
+          on:click={saveScratchpad}
+          disabled={!scratchDirty || scratchSaving || scratchLoading}
+        >
+          {scratchSaving ? 'Saving…' : 'Save'}
         </button>
-      {/if}
-    </p>
-  </header>
-
-  {#if props.abstract}
-    <section class="abstract">
-      <h3>Abstract</h3>
-      <p>{props.abstract}</p>
-    </section>
-  {/if}
-
-  {#if pdfUrl}
-    <section class="pdf">
-      <h3>PDF</h3>
-      <iframe src={pdfUrl} title="PDF"></iframe>
-      <p class="dl"><a href={pdfUrl} target="_blank" rel="noopener">Open in new tab</a></p>
-    </section>
-  {/if}
-
-  {#if similarError}<p class="err">Similar failed: {similarError}</p>{/if}
-  {#if similar.length}
-    <section class="similar">
-      <h3>Similar papers</h3>
-      <ul>
-        {#each similar as s}
-          <li>
-            <a href="/nodes/{s.node.id}">{s.node.properties?.title || s.node_id.slice(0, 8)}</a>
-            <span class="score">cos {s.score.toFixed(3)}</span>
-          </li>
-        {/each}
-      </ul>
-    </section>
-  {/if}
-
-  <section class="rels">
-    <div>
-      <h3>Cites ({cites.length})</h3>
-      <ul>
-        {#each cites as c}
-          <li><a href="/nodes/{c.node.id}">{c.node.properties?.title || c.node.id.slice(0, 8)}</a></li>
-        {/each}
-      </ul>
+      </div>
     </div>
-    <div>
-      <h3>Cited by ({citedBy.length})</h3>
-      <ul>
-        {#each citedBy as c}
-          <li><a href="/nodes/{c.node.id}">{c.node.properties?.title || c.node.id.slice(0, 8)}</a></li>
-        {/each}
-      </ul>
-    </div>
-  </section>
-</article>
+    {#if scratchError}<p class="err">Scratchpad: {scratchError}</p>{/if}
+    <textarea
+      bind:value={scratchBody}
+      disabled={scratchLoading}
+      spellcheck="false"
+      placeholder="# Notes…"
+    ></textarea>
+  </aside>
+</div>
 
 <style>
-  .paper { max-width: 920px; }
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+  .paper { min-width: 0; }
+  .scratchpad {
+    position: sticky;
+    top: 1rem;
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 2rem);
+    min-width: 0;
+  }
+  .scratch-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+  }
+  .scratch-head h3 { margin: 0; font-size: 1rem; }
+  .scratch-status { display: flex; align-items: center; gap: 0.75rem; }
+  .muted { color: #71717a; font-size: 0.8rem; }
+  .scratchpad textarea {
+    flex: 1;
+    width: 100%;
+    resize: none;
+    border: 1px solid #e4e4e7;
+    border-radius: 0.375rem;
+    padding: 0.6rem 0.75rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    background: #fafafa;
+  }
+  @media (max-width: 900px) {
+    .split { grid-template-columns: minmax(0, 1fr); }
+    .scratchpad { position: static; height: 60vh; }
+  }
   header h1 { margin: 0 0 0.25rem; }
   .meta { color: #3f3f46; margin: 0.25rem 0; }
   .ids { display: flex; gap: 1rem; flex-wrap: wrap; color: #71717a; font-size: 0.85rem; margin: 0.25rem 0 1rem; }

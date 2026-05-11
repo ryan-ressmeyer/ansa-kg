@@ -12,6 +12,21 @@ from ansa_plugin_sdk.testing import client, graph, graph_with_plugin  # noqa: F4
 
 
 @pytest.fixture(autouse=True)
+def _isolate_user_config(monkeypatch, tmp_path_factory):
+    """Tests must not pick up the developer's `~/.config/ansa/remotes.yaml`
+    or any `ANSA_*` env vars from the shell — otherwise CLI tests route to
+    whatever remote is set as default, leaking state between runs.
+    """
+    fake_home = tmp_path_factory.mktemp("home")
+    monkeypatch.delenv("ANSA_REMOTE", raising=False)
+    monkeypatch.delenv("ANSA_SOCKET", raising=False)
+    monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(fake_home / ".config"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(fake_home / "runtime"))
+    (fake_home / "runtime").mkdir()
+
+
+@pytest.fixture(autouse=True)
 def _disable_auto_enrich(monkeypatch):
     """Tests should opt in to auto-OCR / auto-embed explicitly.
 

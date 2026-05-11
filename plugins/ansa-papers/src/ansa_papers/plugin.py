@@ -48,4 +48,4 @@ def ansa_register_routes(app) -> None:
 
 @hookimpl
 def ansa_storage_roots() -> list[str]:
-    return ["pdfs", "ocr"]
+    return ["pdfs", "ocr", "scratchpads"]

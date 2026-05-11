@@ -27,6 +27,8 @@ export const api = {
   neighbors: (id) => request('GET', `/nodes/${id}/neighbors?direction=both`),
   setPaperDoi: (id, { doi, fetch = true, dry_run = false, rebuild_authors = true } = {}) =>
     request('POST', `/papers/${id}/doi`, { doi, fetch, dry_run, rebuild_authors }),
+  getScratchpad: (id) => request('GET', `/papers/${id}/scratchpad`),
+  putScratchpad: (id, body) => request('PUT', `/papers/${id}/scratchpad`, { body }),
   listEdges: (params = {}) => {
     const q = new URLSearchParams(
       Object.entries(params).filter(([, v]) => v != null && v !== '')

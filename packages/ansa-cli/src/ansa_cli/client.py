@@ -1,17 +1,21 @@
 """CLI ↔ daemon HTTP client.
 
-Single transport surface (HTTP), with two flavors:
+Single transport surface (HTTP), with three flavors:
 
+- `Client.over_http(base_url)` — talk to a remote daemon over TCP.
 - `Client.over_uds(path)` — talk to a running daemon over a Unix socket.
 - `Client.in_process(graph)` — mount the FastAPI app via `httpx.ASGITransport`.
   No socket; same wire shape; used for tests and as a fallback when no
   daemon is reachable.
 
 Resolution order (used by `resolve_client`):
-  1. explicit `--socket PATH` flag
-  2. `ANSA_SOCKET` env var
-  3. `XDG_RUNTIME_DIR/ansa/ansa.sock` if it exists
-  4. fall back to in-process: `Graph.open(db_url)` + ASGITransport
+  1. explicit `--remote NAME` flag
+  2. `ANSA_REMOTE` env var
+  3. `remotes.yaml` default
+  4. explicit `--socket PATH` flag
+  5. `ANSA_SOCKET` env var
+  6. `XDG_RUNTIME_DIR/ansa/ansa.sock` if it exists
+  7. fall back to in-process: `Graph.open(db_url)` + ASGITransport
 
 The fallback intentionally mirrors what tests do: zero protocol divergence,
 one path through the API layer for both modes.
@@ -63,6 +67,27 @@ class _UdsBackend(_SyncBackend):
         self._http.close()
 
 
+class _HttpBackend(_SyncBackend):
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        timeout: float = 30.0,
+        transport: httpx.BaseTransport | None = None,
+    ):
+        self._http = httpx.Client(
+            base_url=base_url.rstrip("/"),
+            timeout=timeout,
+            transport=transport,
+        )
+
+    def request(self, method, path, **kwargs):
+        return self._http.request(method, path, **kwargs)
+
+    def close(self):
+        self._http.close()
+
+
 class _AsgiBackend(_SyncBackend):
     """In-process backend: async httpx.AsyncClient on a private event loop.
 
@@ -97,6 +122,16 @@ class Client:
     @classmethod
     def over_uds(cls, path: str) -> "Client":
         return cls(_UdsBackend(path))
+
+    @classmethod
+    def over_http(
+        cls,
+        base_url: str,
+        *,
+        timeout: float = 30.0,
+        transport: httpx.BaseTransport | None = None,
+    ) -> "Client":
+        return cls(_HttpBackend(base_url, timeout=timeout, transport=transport))
 
     @classmethod
     def in_process(cls, graph: Graph) -> "Client":
@@ -225,6 +260,9 @@ class Client:
     def list_plugins(self) -> list[dict]:
         return self._request("GET", "/plugins")
 
+    def manifest(self) -> dict:
+        return self._request("GET", "/manifest")
+
     # ---- search / similar / fts admin ---------------------------------
 
     def search(
@@ -270,6 +308,14 @@ class Client:
                 "dry_run": dry_run,
                 "rebuild_authors": rebuild_authors,
             },
+        )
+
+    def get_scratchpad(self, paper_id: UUID | str) -> dict:
+        return self._request("GET", f"/papers/{paper_id}/scratchpad")
+
+    def put_scratchpad(self, paper_id: UUID | str, body: str) -> dict:
+        return self._request(
+            "PUT", f"/papers/{paper_id}/scratchpad", json={"body": body},
         )
 
     # ---- storage -------------------------------------------------------
@@ -327,14 +373,33 @@ def _xdg_socket_path() -> Path:
 @contextmanager
 def resolve_client(
     *,
-    socket: str | None,
+    socket: str | None = None,
     db_url: str,
+    remote: str | None = None,
 ) -> Iterator[Client]:
     """Pick a transport per the resolution order and yield a Client.
 
-    The Client is closed on exit. If no socket is reachable, fall back to an
-    in-process Graph opened against `db_url`.
+    Precedence: `remote` arg → `ANSA_REMOTE` env → remotes.yaml default →
+    `socket` arg → `ANSA_SOCKET` env → XDG socket → in-process Graph.
+
+    The Client is closed on exit. Unknown remote names raise UnknownRemoteError.
     """
+    from ansa_cli.remotes import (
+        UnknownRemoteError,
+        default_remote_name,
+        resolve_remote_url,
+    )
+
+    remote_name = remote or os.environ.get("ANSA_REMOTE") or default_remote_name()
+    if remote_name:
+        url = resolve_remote_url(remote_name)
+        client = Client.over_http(url)
+        try:
+            yield client
+        finally:
+            client.close()
+        return
+
     chosen = socket or os.environ.get("ANSA_SOCKET")
     if chosen is None:
         candidate = _xdg_socket_path()

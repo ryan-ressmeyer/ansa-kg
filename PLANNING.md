@@ -1,6 +1,6 @@
 # ansa-kg — roadmap
 
-Forward-looking planning doc. **Architecture, dev workflow, and API surface live in `CLAUDE.md`** — this doc only covers what's next and why. When something here ships, move it out of "Roadmap" and update `CLAUDE.md` if architecture changed.
+Forward-looking planning doc. **Architecture, dev workflow, and API surface live in `CLAUDE.md`** — this doc only covers what's next and why. When something here ships, leave just a summary description of the changes in "Roadmap" and update `CLAUDE.md` if architecture changed.
 
 ## Where ansa stands
 
@@ -61,42 +61,93 @@ Sequenced by what unblocks the next step. Each phase is a coherent shippable chu
 
 ### Phase A — remote routing and per-paper scratchpads
 
-The combination that makes ansa usable from any machine for the QLMRI workflow.
+The combination that makes ansa usable from any machine for the QLMRI workflow. Split into four stages, each its own PR / session. Start a fresh session for each stage — the context cost of carrying earlier stages is not worth it.
 
-**A1. `ansa connect`** — local CLI routes to a remote ansa daemon over HTTP.
+#### Stage A1 — HTTP transport, remotes config, agent manifest
 
-- New `Client.over_http(base_url)` parallel to `over_uds` / `in_process`. Same wire shape; no new endpoints required.
-- `~/.config/ansa/remotes.yaml` stores named remotes. `ansa connect <name> <url>` adds one, `ansa connect --use <name>` sets default, `ansa connect --list` / `--clear`.
-- `resolve_client` precedence: `--remote` flag → `ANSA_REMOTE` env → `--socket`/`ANSA_SOCKET` → `XDG_RUNTIME_DIR` socket → `Graph.open` in-process.
+**Shipped:** `Client.over_http(base_url)`, `~/.config/ansa/remotes.yaml` + `ansa connect` group, `--remote` / `ANSA_REMOTE`, and `GET /api/manifest`. Resolution precedence: remote → socket → in-process. All core commands route through `Client`, so they work against a remote unchanged.
+
+The plumbing that makes "talk to a remote daemon" a first-class CLI mode. Smallest, no schema changes, unblocks everything below.
+
+**HTTP client.**
+
+- New `Client.over_http(base_url, *, timeout=...)` parallel to `over_uds` / `in_process`. Same method surface; uses `httpx.Client(base_url=...)` instead of a UDS transport.
+- Multipart imports (`ansa paper import --pdf`) stream over HTTP unchanged — verify in tests, don't refactor.
+
+**Remotes config.**
+
+- `~/.config/ansa/remotes.yaml`:
+  ```yaml
+  default: kamaji
+  remotes:
+    kamaji: { url: http://kamaji:7327 }
+  ```
+- New `ansa connect` group: `add <name> <url> [--use]`, `--use <name>` (sets default), `--list`, `remove <name>`, `--clear`.
+- Root `ansa` group gains `--remote NAME`; new env var `ANSA_REMOTE`.
+- `resolve_client` precedence: `--remote` flag → `ANSA_REMOTE` env → config default → `--socket` / `ANSA_SOCKET` → `XDG_RUNTIME_DIR` socket → `Graph.open` in-process.
 - No auth — tailnet posture matches current.
-- Multipart imports (`ansa paper import --pdf`) already stream over HTTP, so they work against a remote unchanged.
 
-**A2. Per-paper scratchpad.** A known, predictable markdown file per paper, auto-created on import, owned by the human.
+**Agent manifest endpoint.**
+
+- `GET /api/manifest` returns compact JSON:
+  ```
+  { version, node_types[{name, required[], optional[], description}],
+    edge_types[{name, valid_source_types[], valid_target_types[]}],
+    routes[{method, path, summary}],
+    plugins[{name, version, description}] }
+  ```
+- Built from `TypeRegistry`, `app.routes` filtered to `/api/*`, and `PluginHost.info()`. No new state. Few-KB payload, fetched once per agent session.
+
+**Verification for A1.** From totoro: `ansa connect add kamaji http://kamaji:7327 --use && ansa node list --type paper --limit 3` returns kamaji rows. `curl http://kamaji:7327/api/manifest` returns the catalog. All core commands (`ansa node|edge|query|search|fts|db`) work against the remote with no further changes — they already go through `Client`.
+
+#### Stage A2 — per-paper scratchpad
+
+**Shipped:** Papers plugin declares a `scratchpads` storage root. `GET /api/papers/{id}/scratchpad` lazily materializes `papers/scratchpads/{citekey}.md` with a `# {citekey} — {title}\n\n` stub and stamps `properties.scratchpad_path`; `PUT` overwrites. `Client.get_scratchpad` / `put_scratchpad` and `ansa paper scratchpad <id> [--edit]` cover CLI. `rekey` moves the scratchpad after the sidecar (warn + continue on missing/failure).
+
+**Web shipped:** paper detail page is a 50/50 split — left pane keeps the existing detail view (metadata, abstract, PDF iframe, similar, cites/cited-by); right pane is a monospace plaintext scratchpad editor that loads via `GET` on mount, PUTs on an explicit Save button (disabled when unchanged), and shows a relative "saved …" indicator from the returned `mtime`.
+
+A known, predictable markdown file per paper, owned by the human. Depends on A1 only for testing from totoro; nothing in A2 requires A1 to merge first if priorities shift.
 
 - Papers plugin declares a third storage root: `papers/scratchpads/{citekey}.md`.
-- `properties.scratchpad_path` on the paper.
-- Auto-created at import with a one-line stub (`# {citekey} — {title}\n\n`). No section structure imposed — the scratchpad is free-form until friction proves otherwise.
-- Moves with `rekey` alongside the PDF and OCR sidecar. PDF moves first, then text sidecar, then scratchpad, then DB update.
+- `properties.scratchpad_path` on the paper (set when the file is first materialized).
+- **Lazy creation:** the file is materialized on first `GET /api/papers/{id}/scratchpad` with a one-line stub (`# {citekey} — {title}\n\n`). No backfill step, no auto-create at import. No section structure imposed.
+- Moves with `rekey` alongside the PDF and OCR sidecar **iff present** (lazy creation means most existing papers won't have one yet). Order: PDF → text sidecar → scratchpad → DB update.
 - Surfaces:
-  - `GET /api/papers/{id}/scratchpad` → `{path, body, mtime}`
+  - `GET /api/papers/{id}/scratchpad` → `{path, body, mtime}` (creates stub on first hit)
   - `PUT /api/papers/{id}/scratchpad` → overwrites body (read/overwrite only — no patching, no section locking)
   - CLI: `ansa paper scratchpad <id>` (print), `ansa paper scratchpad <id> --edit` (open `$EDITOR` on a temp file, `PUT` on close)
   - UI: paper detail page gains a split view — PDF reader + scratchpad editor.
 
-**A3. Dynamic remote CLI (`ansa_describe_commands`).** Local plugin installs are no longer required to drive a remote daemon.
+**Verification for A2.** From totoro against the kamaji daemon: `ansa paper scratchpad <id> --edit` round-trips. Rekeying a paper that has a scratchpad renames the file alongside the PDF; rekeying one that doesn't is a no-op for scratchpads.
 
-- New hookspec: `ansa_describe_commands() -> list[CommandSpec]`. Each `CommandSpec` is a JSON-serializable description of a Click command (name, help text, arguments, options with types/defaults, target HTTP route or RPC method).
+#### Stage A3a — HTTP endpoint coverage for paper subcommands
+
+Prerequisite for A3b. Today only `POST /api/papers/import` and `POST /api/papers/{id}/doi` exist; the rest of `ansa paper …` mutates through CLI-only code paths. A3b's "spec references existing HTTP routes" model requires every command to have a real endpoint.
+
+Endpoints to add (mirroring existing CLI flags):
+
+- `POST /api/papers/{id}/verify` — `{dry_run?, force?, no_s2?, no_rebuild_authors?}`. Bulk form: `POST /api/papers/verify` `{ids?, all?, limit?, ...}`.
+- `POST /api/papers/{id}/rekey` — `{dry_run?}`. Bulk: `POST /api/papers/rekey` `{ids?, all?, limit?, dry_run?}`.
+- `POST /api/papers/{id}/enrich` — `{ocr?, refresh_text?, embed?, force?}`. Bulk: `POST /api/papers/enrich` `{all_missing?, ...}`.
+- `POST /api/papers/extract` — multipart PDF, returns `ExtractedMeta` dict (dry-run, no DB write).
+
+For each: add `Client.<method>` and route the CLI command through it. Existing CLI behavior must not regress — same flags, same exit codes, same stdout shape.
+
+**Verification for A3a.** Every `ansa paper …` subcommand works identically against a UDS daemon, against `--remote`, and in-process. Existing tests pass; new tests cover each endpoint directly.
+
+#### Stage A3b — dynamic remote CLI (`ansa_describe_commands`)
+
+With A3a landed, local plugin installs are no longer required to drive a remote daemon.
+
+- New hookspec: `ansa_describe_commands() -> list[CommandSpec]`. Each `CommandSpec` is a JSON-serializable description of a Click command — name, help text, arguments, options with types/defaults, and the **target HTTP route + arg→body/query mapping**. (No generic invoke endpoint; everything dispatches through real routes per the A3 design decision.)
 - Daemon serves `GET /api/plugins/{name}/commands` and aggregate `GET /api/commands`.
-- When `ansa` runs with an active remote, it fetches the command specs once per session (cached by daemon ETag/manifest hash), generates Click groups dynamically, and dispatches each command's args back to the daemon's HTTP surface.
-- Local in-process mode still uses the entry-point-registered commands (no behavior change there).
+- **Scope: all commands, not just plugin commands.** Core commands describe themselves via the same mechanism so a remote-only CLI install is fully functional. Local in-process mode continues to use entry-point-registered commands; the dynamic path activates only when `--remote` / `ANSA_REMOTE` / config-default is in effect.
+- Client behavior: when a remote is active, fetch the command specs once per session (cached by daemon ETag / manifest hash), generate Click groups dynamically, dispatch each command's args back to the declared HTTP route.
 - Constraint: the daemon still owns its plugin set; what's eliminated is the local-install requirement.
 
-**A4. Agent manifest endpoint.** Token-cheap "what tools exist" surface for agents.
+**Verification for A3b.** On a totoro install without `ansa-papers` installed locally, `ansa --remote kamaji paper import --doi <doi>` works end-to-end. `ansa --help` against a remote shows the daemon's full command tree, not the local stub.
 
-- `GET /api/manifest` returns compact JSON: registered node types (required/optional fields), edge types (valid endpoints), HTTP routes including plugin routes, each with a one-line description. Few-KB payload, fetched once per agent session.
-- Independent of A3 but trivially derived from the same plugin metadata.
-
-**Verification for Phase A:** from totoro, `ansa connect kamaji http://kamaji:7327 && ansa paper import --doi <doi>` adds a paper to the kamaji daemon, auto-creates its scratchpad, and `ansa paper scratchpad <id> --edit` round-trips through the daemon over HTTP. Agent on totoro reads `/api/manifest`, then issues only manifest-derived calls.
+**Overall verification for Phase A.** From totoro: `ansa connect add kamaji http://kamaji:7327 --use && ansa paper import --doi <doi>` adds a paper to the kamaji daemon and `ansa paper scratchpad <id> --edit` round-trips through the daemon over HTTP. Agent on totoro reads `/api/manifest`, then issues only manifest-derived calls.
 
 ### Phase B — `paper-summarize` rewrite
 

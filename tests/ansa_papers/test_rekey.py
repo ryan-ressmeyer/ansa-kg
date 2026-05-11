@@ -162,6 +162,63 @@ def test_rekey_paper_without_pdf(graph_with_papers):
     assert "pdf" not in refreshed["properties"]
 
 
+def test_rekey_moves_scratchpad_when_present(graph_with_papers):
+    c = make_client(graph_with_papers)
+    p = _seed_paper(
+        c, citekey="indeed2004brief", title="The site of saccadic suppression",
+        year=2003, first_author="Thilo, Karen V.",
+    )
+    # Materialize scratchpad through the API (stamps scratchpad_path).
+    c.get_scratchpad(p["id"])
+    c.put_scratchpad(p["id"], "# my notes\n")
+
+    res = rekey_paper(c, p["id"])
+    assert res.status == "renamed"
+    assert res.warnings == []
+
+    refreshed = c.get_node(p["id"])
+    assert refreshed["properties"]["scratchpad_path"] == "papers/scratchpads/thilo2003the.md"
+
+    assert c.get_file("papers", "scratchpads", "thilo2003the.md") == b"# my notes\n"
+    assert c.head_file("papers", "scratchpads", "indeed2004brief.md") is None
+
+
+def test_rekey_noop_for_scratchpads_when_unset(graph_with_papers):
+    c = make_client(graph_with_papers)
+    p = _seed_paper(
+        c, citekey="indeed2004brief", title="The site of saccadic suppression",
+        year=2003, first_author="Thilo, Karen V.",
+    )
+    # No scratchpad_path stamped, no file on disk.
+    res = rekey_paper(c, p["id"])
+    assert res.status == "renamed"
+    assert res.warnings == []
+    assert c.head_file("papers", "scratchpads", "indeed2004brief.md") is None
+    assert c.head_file("papers", "scratchpads", "thilo2003the.md") is None
+
+
+def test_rekey_warns_when_scratchpad_path_set_but_file_missing(graph_with_papers):
+    c = make_client(graph_with_papers)
+    p = _seed_paper(
+        c, citekey="indeed2004brief", title="The site of saccadic suppression",
+        year=2003, first_author="Thilo, Karen V.",
+        pdf_bytes=None,
+    )
+    # Stamp scratchpad_path but never write the file.
+    props = c.get_node(p["id"])["properties"]
+    props["scratchpad_path"] = "papers/scratchpads/indeed2004brief.md"
+    c.update_node(p["id"], properties=props)
+
+    res = rekey_paper(c, p["id"])
+    assert res.status == "renamed-with-warning"
+    assert "scratchpad-missing" in res.warnings
+
+    refreshed = c.get_node(p["id"])
+    # Citekey moved; scratchpad_path NOT rewritten since nothing moved.
+    assert refreshed["properties"]["citekey"] == "thilo2003the"
+    assert refreshed["properties"]["scratchpad_path"] == "papers/scratchpads/indeed2004brief.md"
+
+
 def test_rekey_uses_first_author_by_position(graph_with_papers):
     """First author is determined by authored_by edge position, not insertion order."""
     c = make_client(graph_with_papers)

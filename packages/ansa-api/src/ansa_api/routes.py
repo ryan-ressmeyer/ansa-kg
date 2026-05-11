@@ -215,6 +215,62 @@ def register_routes(app: FastAPI) -> None:
     def list_plugins(graph: Graph = Depends(_graph)) -> list[PluginRecord]:
         return [PluginRecord.model_validate(rec.info) for rec in graph.plugins.records]
 
+    # ---- manifest ------------------------------------------------------
+
+    @router.get("/manifest")
+    def manifest(request: Request, graph: Graph = Depends(_graph)) -> dict:
+        node_types = []
+        for td in graph.types.node_types():
+            required = [f.name for f in td.fields.values() if f.required]
+            optional = [f.name for f in td.fields.values() if not f.required]
+            node_types.append({
+                "name": td.name,
+                "required": required,
+                "optional": optional,
+                "description": "",
+            })
+
+        edge_types = []
+        for td in graph.types.edge_types():
+            edge_types.append({
+                "name": td.name,
+                "valid_source_types": td.valid_source_types or [],
+                "valid_target_types": td.valid_target_types or [],
+            })
+
+        routes = []
+        seen: set[tuple[str, str]] = set()
+        for route in request.app.routes:
+            path = getattr(route, "path", None)
+            methods = getattr(route, "methods", None) or set()
+            if not path or not path.startswith("/api/"):
+                continue
+            summary = getattr(route, "summary", None) or getattr(route, "name", "") or ""
+            for method in sorted(methods - {"HEAD", "OPTIONS"}):
+                key = (method, path)
+                if key in seen:
+                    continue
+                seen.add(key)
+                routes.append({"method": method, "path": path, "summary": summary})
+        routes.sort(key=lambda r: (r["path"], r["method"]))
+
+        plugins = [
+            {
+                "name": rec.info.get("name", rec.name),
+                "version": rec.info.get("version", ""),
+                "description": rec.info.get("description", ""),
+            }
+            for rec in graph.plugins.records
+        ]
+
+        return {
+            "version": request.app.version,
+            "node_types": node_types,
+            "edge_types": edge_types,
+            "routes": routes,
+            "plugins": plugins,
+        }
+
     # ---- storage -------------------------------------------------------
 
     def _storage_error(e: StorageError) -> HTTPException:

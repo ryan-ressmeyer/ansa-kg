@@ -32,6 +32,10 @@ class DOIUpdateBody(BaseModel):
     rebuild_authors: bool = True
 
 
+class ScratchpadBody(BaseModel):
+    body: str
+
+
 def _split_authors(raw: str | None) -> list[str] | None:
     if not raw:
         return None
@@ -121,6 +125,67 @@ def register(app: FastAPI) -> None:
 
         paper_id = summary.paper_ids[0] if summary.paper_ids else None
         return _summary_to_dict(summary, paper_id)
+
+    @app.get("/api/papers/{paper_id}/scratchpad")
+    def papers_get_scratchpad(paper_id: str, request: Request):
+        graph = request.app.state.graph
+        from uuid import UUID
+
+        node = graph.get_node(UUID(paper_id))
+        if node is None or node.type != "paper":
+            raise HTTPException(status_code=404, detail=f"paper {paper_id} not found")
+        props = dict(node.properties or {})
+        citekey = props.get("citekey") or paper_id
+        rel = f"{citekey}.md"
+        stored_path = props.get("scratchpad_path")
+
+        try:
+            full = graph.storage.get("papers", "scratchpads", rel)
+        except Exception:
+            full = None
+
+        if full is None:
+            title = props.get("title") or ""
+            stub = f"# {citekey} — {title}\n\n"
+            full = graph.storage.put(
+                "papers", "scratchpads", rel, stub.encode("utf-8"),
+            )
+            new_path = f"papers/scratchpads/{rel}"
+            if stored_path != new_path:
+                props["scratchpad_path"] = new_path
+                node.properties = props
+                graph.update_node(node)
+
+        body = full.read_text(encoding="utf-8")
+        return {
+            "path": f"papers/scratchpads/{rel}",
+            "body": body,
+            "mtime": full.stat().st_mtime,
+        }
+
+    @app.put("/api/papers/{paper_id}/scratchpad")
+    def papers_put_scratchpad(paper_id: str, body: ScratchpadBody, request: Request):
+        graph = request.app.state.graph
+        from uuid import UUID
+
+        node = graph.get_node(UUID(paper_id))
+        if node is None or node.type != "paper":
+            raise HTTPException(status_code=404, detail=f"paper {paper_id} not found")
+        props = dict(node.properties or {})
+        citekey = props.get("citekey") or paper_id
+        rel = f"{citekey}.md"
+        full = graph.storage.put(
+            "papers", "scratchpads", rel, body.body.encode("utf-8"),
+        )
+        new_path = f"papers/scratchpads/{rel}"
+        if props.get("scratchpad_path") != new_path:
+            props["scratchpad_path"] = new_path
+            node.properties = props
+            graph.update_node(node)
+        return {
+            "path": new_path,
+            "mtime": full.stat().st_mtime,
+        }
 
     @app.post("/api/papers/{paper_id}/doi")
     def papers_set_doi(paper_id: str, body: DOIUpdateBody, request: Request):

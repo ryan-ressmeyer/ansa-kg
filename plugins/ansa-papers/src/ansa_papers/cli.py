@@ -399,6 +399,27 @@ def paper_similar(ctx, socket_path, db_url, pretty, paper_id, limit):
     click.echo(json.dumps(out, indent=2 if pretty else None))
 
 
+@paper.command("scratchpad")
+@socket_option
+@db_option
+@click.argument("paper_id")
+@click.option("--edit", "edit_flag", is_flag=True,
+              help="Open $EDITOR on the current body; PUT on save.")
+@click.pass_context
+def paper_scratchpad(ctx, socket_path, db_url, paper_id, edit_flag):
+    """Print PAPER_ID's scratchpad markdown, or edit it with --edit."""
+    client = _client_ctx(ctx, socket_path, db_url)
+    current = _handle(lambda: client.get_scratchpad(paper_id))
+    if not edit_flag:
+        click.echo(current["body"], nl=False)
+        return
+    edited = click.edit(text=current["body"], require_save=True)
+    if edited is None:
+        click.echo("(unchanged)", err=True)
+        return
+    _handle(lambda: client.put_scratchpad(paper_id, edited))
+
+
 @paper.command("cite")
 @socket_option
 @db_option

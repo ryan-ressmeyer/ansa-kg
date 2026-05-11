@@ -10,6 +10,7 @@ fields:
   journal:  { type: string,  required: false }
   pdf:      { type: file_ref, required: false, managed_by: papers }
   text:     { type: file_ref, required: false, managed_by: papers }
+  scratchpad_path: { type: string, required: false }
   text_status:     { type: string, required: false }
   embedding:       { type: "float[]", required: false }
   embedding_model: { type: string, required: false }

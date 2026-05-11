@@ -134,6 +134,29 @@ def rekey_paper(
             except ClientError as e:
                 warnings.append(f"sidecar-move-failed:{e.status}")
 
+    # Move scratchpad if tracked (HEAD first; absence is fine — file may
+    # have been deleted out-of-band, in which case warn + continue).
+    scratchpad_path = props.get("scratchpad_path")
+    moved_scratchpad = False
+    if scratchpad_path and old_citekey:
+        try:
+            sp_head = client.head_file(
+                "papers", "scratchpads", f"{old_citekey}.md",
+            )
+        except ClientError:
+            sp_head = None
+        if sp_head is None:
+            warnings.append("scratchpad-missing")
+        else:
+            try:
+                client.move_file(
+                    "papers", "scratchpads",
+                    f"{old_citekey}.md", f"{new_citekey}.md",
+                )
+                moved_scratchpad = True
+            except ClientError as e:
+                warnings.append(f"scratchpad-move-failed:{e.status}")
+
     # Update DB.
     new_props: dict[str, Any] = dict(props)
     new_props["citekey"] = new_citekey
@@ -141,6 +164,8 @@ def rekey_paper(
         new_pdf = dict(pdf)
         new_pdf["path"] = f"papers/pdfs/{new_citekey}.pdf"
         new_props["pdf"] = new_pdf
+    if moved_scratchpad:
+        new_props["scratchpad_path"] = f"papers/scratchpads/{new_citekey}.md"
     client.update_node(paper_id, properties=new_props)
 
     if warnings:
