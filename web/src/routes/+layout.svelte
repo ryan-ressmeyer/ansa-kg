@@ -34,7 +34,8 @@
 
 <style>
   :global(body) { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; }
-  .app { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+  .app { display: grid; grid-template-columns: 220px 1fr; height: 100vh; }
+  aside { overflow: auto; }
   aside { background: #f4f4f5; border-right: 1px solid #e4e4e7; padding: 1rem; }
   aside h1 { font-size: 1.1rem; margin: 0 0 1rem; }
   aside h2 { font-size: 0.85rem; text-transform: uppercase; color: #71717a; margin: 1.5rem 0 0.5rem; }
