@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Callable
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -81,6 +81,9 @@ def _mount_web(app: FastAPI) -> None:
 
     @app.get("/{spa_path:path}", include_in_schema=False)
     def _spa(spa_path: str):
+        # Don't shadow plugin /api routes registered in lifespan startup.
+        if spa_path == "api" or spa_path.startswith("api/"):
+            raise HTTPException(status_code=404)
         candidate = build_dir / spa_path
         if candidate.is_file():
             return FileResponse(candidate)
