@@ -2,6 +2,7 @@
   import { page } from '$app/stores';
   import { api } from '$lib/api.js';
   import { loadSlot } from '$lib/slots.js';
+  import NodeNotesPanel from '$lib/NodeNotesPanel.svelte';
 
   let node = null;
   let neighbors = [];
@@ -44,6 +45,10 @@
       </li>
     {/each}
   </ul>
+{/if}
+
+{#if node && node.type !== 'note'}
+  <NodeNotesPanel nodeId={node.id} />
 {/if}
 
 <style>

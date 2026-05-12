@@ -7,6 +7,7 @@ members = [
     "ansa-api",
     "ansa-cli",
     "ansa-core",
+    "ansa-notes",
     "ansa-papers",
     "ansa-plugin-sdk",
 ]
@@ -16,6 +17,7 @@ dev = [
     { name = "ansa-api", editable = "packages/ansa-api" },
     { name = "ansa-cli", editable = "packages/ansa-cli" },
     { name = "ansa-core", editable = "packages/ansa-core" },
+    { name = "ansa-notes", editable = "plugins/ansa-notes" },
     { name = "ansa-papers", editable = "plugins/ansa-papers" },
     { name = "ansa-plugin-sdk", editable = "packages/ansa-plugin-sdk" },
     { name = "httpx", specifier = ">=0.27" },
@@ -119,6 +121,27 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "sqlalchemy", specifier = ">=2.0" },
     { name = "uuid-utils", specifier = ">=0.9" },
+]
+
+[[package]]
+name = "ansa-notes"
+version = "0.0.1"
+source = { editable = "plugins/ansa-notes" }
+dependencies = [
+    { name = "ansa-api" },
+    { name = "ansa-cli" },
+    { name = "ansa-core" },
+    { name = "ansa-plugin-sdk" },
+    { name = "click" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "ansa-api", editable = "packages/ansa-api" },
+    { name = "ansa-cli", editable = "packages/ansa-cli" },
+    { name = "ansa-core", editable = "packages/ansa-core" },
+    { name = "ansa-plugin-sdk", editable = "packages/ansa-plugin-sdk" },
+    { name = "click", specifier = ">=8.1" },
 ]
 
 [[package]]

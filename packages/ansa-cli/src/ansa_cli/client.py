@@ -491,6 +491,52 @@ class Client:
         }
         return self._request_stream("POST", "/papers/enrich", json=body)
 
+    # ---- notes plugin --------------------------------------------------
+
+    def create_note(
+        self,
+        *,
+        title: str,
+        body: str = "",
+        tags: list[str] | None = None,
+        attach_to: UUID | str | None = None,
+        provenance: str | None = None,
+    ) -> dict:
+        payload: dict = {"title": title, "body": body}
+        if tags is not None:
+            payload["tags"] = list(tags)
+        if attach_to is not None:
+            payload["attach_to"] = str(attach_to)
+        if provenance is not None:
+            payload["provenance"] = provenance
+        return self._request("POST", "/notes", json=payload)
+
+    def get_note(self, note_id: UUID | str) -> dict:
+        return self._request("GET", f"/notes/{note_id}")
+
+    def update_note(
+        self,
+        note_id: UUID | str,
+        *,
+        title: str | None = None,
+        body: str | None = None,
+        tags: list[str] | None = None,
+    ) -> dict:
+        payload: dict = {}
+        if title is not None:
+            payload["title"] = title
+        if body is not None:
+            payload["body"] = body
+        if tags is not None:
+            payload["tags"] = list(tags)
+        return self._request("PUT", f"/notes/{note_id}", json=payload)
+
+    def delete_note(self, note_id: UUID | str) -> dict:
+        return self._request("DELETE", f"/notes/{note_id}")
+
+    def list_notes_for(self, node_id: UUID | str) -> list[dict]:
+        return self._request("GET", f"/nodes/{node_id}/notes")
+
     # ---- storage -------------------------------------------------------
 
     def put_file(

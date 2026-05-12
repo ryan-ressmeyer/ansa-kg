@@ -47,9 +47,9 @@ def test_node_lifecycle(runner, db_url):
 
 
 def test_edge_and_neighbors(runner, db_url):
-    r = _run(runner, "node", "add", "--db", db_url, "--type", "note")
+    r = _run(runner, "node", "add", "--db", db_url, "--type", "widget")
     a = json.loads(r.output)["id"]
-    r = _run(runner, "node", "add", "--db", db_url, "--type", "note")
+    r = _run(runner, "node", "add", "--db", db_url, "--type", "widget")
     b = json.loads(r.output)["id"]
 
     r = _run(runner, "edge", "add", "--db", db_url,

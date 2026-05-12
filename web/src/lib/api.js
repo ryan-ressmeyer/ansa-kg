@@ -29,6 +29,26 @@ export const api = {
     request('POST', `/papers/${id}/doi`, { doi, fetch, dry_run, rebuild_authors }),
   getScratchpad: (id) => request('GET', `/papers/${id}/scratchpad`),
   putScratchpad: (id, body) => request('PUT', `/papers/${id}/scratchpad`, { body }),
+  createNote: ({ title, body = '', tags, attach_to } = {}) =>
+    request('POST', '/notes', { title, body, tags, attach_to }),
+  getNote: (id) => request('GET', `/notes/${id}`),
+  updateNote: (id, { title, body, tags } = {}) => {
+    const payload = {};
+    if (title !== undefined) payload.title = title;
+    if (body !== undefined) payload.body = body;
+    if (tags !== undefined) payload.tags = tags;
+    return request('PUT', `/notes/${id}`, payload);
+  },
+  deleteNote: (id) => request('DELETE', `/notes/${id}`),
+  listNotesFor: async (nodeId) => {
+    try {
+      return await request('GET', `/nodes/${nodeId}/notes`);
+    } catch (e) {
+      // Notes plugin may not be installed on this daemon.
+      if (String(e.message || '').startsWith('404')) return [];
+      throw e;
+    }
+  },
   listEdges: (params = {}) => {
     const q = new URLSearchParams(
       Object.entries(params).filter(([, v]) => v != null && v !== '')

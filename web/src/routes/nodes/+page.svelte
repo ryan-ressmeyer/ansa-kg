@@ -26,8 +26,8 @@
     filterState = {};
   }
 
-  // Types that have FTS coverage server-side. Today: papers.
-  const FTS_TYPES = new Set(['paper']);
+  // Types that have FTS coverage server-side.
+  const FTS_TYPES = new Set(['paper', 'note']);
 
   async function refresh() {
     const types = await api.listTypes();

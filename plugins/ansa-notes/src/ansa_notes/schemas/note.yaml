@@ -1,0 +1,11 @@
+type: note
+fields:
+  title: { type: string, required: true }
+  body:  { type: file_ref, required: false, managed_by: notes }
+  tags:  { type: "string[]", required: false }
+provenance_default: "manual"
+completeness:
+  weight:
+    title: 0.4
+    body: 0.4
+    tags: 0.2

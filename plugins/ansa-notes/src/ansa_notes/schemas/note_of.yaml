@@ -1,0 +1,4 @@
+type: note_of
+fields: {}
+valid_source_types: [note]
+# valid_target_types intentionally omitted: notes may attach to any node type.

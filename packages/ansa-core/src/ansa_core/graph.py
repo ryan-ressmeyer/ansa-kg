@@ -253,6 +253,9 @@ class Graph:
         for paper in self.repo.list_nodes(type="paper"):
             self._fts_resync_paper(paper)
             count += 1
+        for note in self.repo.list_nodes(type="note"):
+            self._fts_resync_note(note)
+            count += 1
         return count
 
     # ---- FTS internals -------------------------------------------------
@@ -260,6 +263,28 @@ class Graph:
     def _fts_resync_node(self, node: Node) -> None:
         if node.type == "paper":
             self._fts_resync_paper(node)
+        elif node.type == "note":
+            self._fts_resync_note(node)
+
+    def _fts_resync_note(self, note: Node) -> None:
+        """Index a note: title + body (read from storage) + tags as authors_text."""
+        if not hasattr(self.repo, "fts_upsert"):
+            return
+        props = note.properties or {}
+        title = props.get("title") or ""
+        # Body lives on disk at notes/notes/<id>.md. Missing file = empty body.
+        body = ""
+        try:
+            full = self.storage.get("notes", "notes", f"{note.id}.md")
+            body = full.read_text(encoding="utf-8")
+        except Exception:
+            pass
+        tags = props.get("tags") or []
+        tags_text = " ".join(str(t) for t in tags) if tags else ""
+        self.repo.fts_upsert(
+            note.id, type="note",
+            title=title, abstract=body, authors_text=tags_text,
+        )
 
     def _fts_resync_paper(self, paper: Node) -> None:
         if not hasattr(self.repo, "fts_upsert"):

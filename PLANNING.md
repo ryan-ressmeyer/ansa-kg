@@ -166,22 +166,89 @@ No `<id>-summary.md`, no `index.yaml`, no `update_index.py`. The skill becomes a
 
 This is the first real test of whether Phase A is enough — if the QLMRI workflow round-trips cleanly from totoro against the kamaji daemon, the rest of the consolidation can follow.
 
+**Shipped:**
+
+- `agent-config/skills/paper-summarize/SKILL.md` rewritten end-to-end. New flow: resolve UUID (or citekey/title via `ansa query` / `ansa search`) → fetch text from `properties.text` (a `file_ref` pointing at `papers/ocr/<citekey>.txt`, fetched via `Client.get_file`), falling back to `properties.pdf` → render QLMRI markdown → `GET /api/papers/{id}/scratchpad` to check for human content → `PUT` the body with a short inline `Client.put_scratchpad` call. Step 7 ("next papers") replaced the old `references.yaml`/`cited-by.yaml`/`related.yaml` traversal with `ansa paper similar` (semantic) plus a `cites`-edge pointer that's still future-tense until Phase F.
+- `agent-config/skills/paper-summarize/scripts/` directory deleted — both `update_index.py` and `update_bibtex.py` only mutated `index.yaml` / `references.bib`, which are gone. No piece worth saving; BibTeX export from ansa is a different shape and belongs in ansa itself if/when wanted.
+- `obsidian-literature-review` left untouched — its retirement is Phase E.
+- Verified against kamaji with paper `019e00e6-7f45-7c13-a058-77b301365be6` (`chklovskii2004maps`): scratchpad PUT round-trips via both `Client` and `ansa paper scratchpad`, OCR sidecar fetch yielded ~74 KB of body text. Test scratchpad reverted to its auto-stub after verification.
+
+**Follow-ups noted, deferred:**
+
+- `ansa paper scratchpad <id> --body-file <path>` would let the skill avoid the inline-Python `put_scratchpad` call. Not in Phase B; ergonomics only.
+- The "HTTP API surface" section of `CLAUDE.md` describes `properties.text` ambiguously ("body text"); it's actually a `file_ref` dict. Worth a one-line clarification next time that section is touched.
+
 ### Phase C — `note` and `attachment` node types
 
-Once scratchpads are proven, generalize beyond per-paper.
+Once scratchpads are proven, generalize beyond per-paper. **Decision locked in:** `note` lives in a **new `ansa-notes` plugin**, not in `ansa-papers` — notes are general-purpose, attachable to any node type, and shouldn't carry a papers-shaped dependency. Same posture applies to `attachment` (see C2).
 
-**C1. `note` node type** — cross-paper / cross-anything notes. Likely lives in a new `ansa-notes` plugin (reusable across content types), not inside `ansa-papers`. Decide based on whether non-paper content types want notes by the time we get here.
+**C1. `note` node type — new `ansa-notes` plugin.**
 
-- `properties.body_path` → markdown file under a `notes/` storage root.
-- Edge `note_of` from `note` to any node.
-- Surfaces: `POST /api/notes`, `GET|PUT|DELETE /api/notes/{id}`, plus existing edges API for attachment.
+- Plugin layout mirrors `ansa-papers`: `plugins/ansa-notes/src/ansa_notes/` (Python: hookimpls, schemas, importers, routes) + `plugins/ansa-notes/web/` (manifest.js + Svelte slot components).
+- Node schema (`schemas/note.yaml`): `title: string (required)`, `body: file_ref (managed_by: notes)` pointing at `notes/<note-id>.md` under storage, `tags: string[] (optional)`, `created_at` / `updated_at` from the base node model.
+- Edge `note_of` from `note → any node`. Multigraph-allowed; multiple notes per target are fine.
+- Storage root: `notes/` (declared via `ansa_storage_roots`). One markdown file per note keyed by note UUID. Use the same `file_ref` pattern as `paper.text`/`paper.pdf`.
+- HTTP routes (all under `/api/notes`):
+  - `POST /api/notes` — `{title, body, tags?, attach_to?: uuid}` creates the node, writes the markdown to storage, and (if `attach_to` given) creates a `note_of` edge.
+  - `GET /api/notes/{id}` — node + resolved body string.
+  - `PUT /api/notes/{id}` — `{title?, body?, tags?}`; partial updates. Body PUT overwrites markdown wholesale (same shape as scratchpad).
+  - `DELETE /api/notes/{id}` — deletes node, all `note_of` edges, and the markdown file.
+  - `GET /api/nodes/{id}/notes` — convenience: notes attached to a given target node. Implementable via existing edge query, but worth a sugar route for the UI's per-node note panel.
+- `Client` mirrors: `create_note`, `get_note`, `update_note`, `delete_note`, `list_notes_for(node_id)`.
+- CLI: `ansa note add --target <uuid> --title ... [--body-file ...]`, `ansa note ls [--target <uuid>]`, `ansa note show <id>`, `ansa note edit <id>` (opens `$EDITOR`), `ansa note rm <id>`. Static commands locally, dynamic via `ansa_describe_commands` for remote-only CLIs.
+- **Note UI (new in the SvelteKit shell).** Notes are a first-class type with their own routes — they are not a sidebar widget on paper pages:
+  - `/notes` — list view (table) with title, target type/title, tags, updated_at. Search box hits FTS once notes are indexed (add `note` to the FTS pipeline; see CLAUDE.md "Adding another type to FTS").
+  - `/notes/[id]` — detail view: rendered markdown body, edit button, target node link, tag chips.
+  - `/notes/new?target=<uuid>` — create form prefilled with a target.
+  - Plugin slots: `detail/note` (renders markdown body + edit affordance), `list-columns/note`, `list-filters/note` (tag filter, target-type filter).
+  - **Cross-plugin slot consumption.** Paper detail pages should show notes attached to that paper. Two options worth weighing in implementation: (a) add a generic `node-notes-panel` slot that any node's detail page can mount, fed by `GET /api/nodes/{id}/notes`; (b) have `ansa-notes` register a slot under the host's `detail/<any-type>` namespace. Lean toward (a) — keeps the contract symmetric and avoids notes-plugin knowing about every other type. Decide on the spike.
+- FTS: extend `Graph._fts_resync_node` dispatch to handle `note` (title + body). Body is on disk → resync needs to read storage. Acceptable cost; see "FTS sync is Python-side, not SQL triggers" in CLAUDE.md.
 
-**C2. `attachment` node type** — for supplementary PDFs, datasets, videos, code, figures.
+**C2. `attachment` node type — also `ansa-notes`? Or stays close to papers?**
 
-- `properties.kind` (`supplementary-pdf` | `dataset` | `video` | `code` | `figure` | …), `properties.path`, `properties.mime_type`, `properties.title`, `properties.description`.
-- Edge `attached_to` from `attachment` to any node.
-- Papers plugin declares `papers/attachments/<paper-citekey>/` storage root.
-- UI renders by kind: PDF viewer for supplementary PDFs, video player for videos, download button for everything else. Large-file streaming may need a dedicated endpoint — check during implementation.
+Decision left for spike-time, but the user wants attachments addable from the web UI regardless of which plugin owns them. Options:
+
+1. **Fold into `ansa-notes` → rename to `ansa-aux` (or `ansa-annotations`).** Same plugin owns "things that hang off other nodes." Simpler dependency story.
+2. **Separate `ansa-attachments` plugin.** Clean single-responsibility; symmetric with notes.
+3. **Keep in `ansa-papers`.** Rejected up front — attachments are general (datasets/videos/code), not paper-specific.
+
+Pick during C2 implementation. Schema, edges, storage layout per the previous spec:
+
+- `properties.kind` (`supplementary-pdf` | `dataset` | `video` | `code` | `figure` | `other`), `properties.path` (`file_ref`), `properties.mime_type`, `properties.title`, `properties.description`.
+- Edge `attached_to` from `attachment → any node`.
+- Storage root: `attachments/<attachment-id>/<filename>` — id-keyed, not citekey-keyed, so attachments can hang off any node type (collections, notes, future types) not just papers.
+- HTTP:
+  - `POST /api/attachments` — multipart with `file` + JSON metadata fields; creates node, writes file, optionally edges to a target.
+  - `GET /api/attachments/{id}` — metadata.
+  - `GET /api/attachments/{id}/content` — streams bytes (sets `Content-Type` from `mime_type`). Large files: use `StreamingResponse` with chunked reads from the storage path.
+  - `DELETE /api/attachments/{id}` — node + file + edges.
+  - `GET /api/nodes/{id}/attachments` — convenience for per-node UI.
+- **Attachment UI — web-first.** This is the explicit user requirement: attachments must be addable through the web UI, not CLI-only.
+  - Per-node detail page gets an "Attachments" panel (parallel to the notes panel, same generic slot pattern as C1).
+  - Panel has an upload control: file picker → `POST /api/attachments` multipart → optimistic refresh.
+  - Render-by-kind: inline PDF viewer (existing `<embed>` / `pdf.js`), `<video>` for videos, syntax-highlighted view for code, download button for `other`/`dataset`.
+  - Detail page `/attachments/[id]` for direct linking and metadata edits.
+  - List view `/attachments` with kind filter.
+
+**Order of work, suggested.** C1 first (notes), end-to-end including web UI, then C2 (attachments) builds on the same "thing-that-hangs-off-a-node" pattern. Verifying C1 against kamaji before starting C2 lets us catch the cross-plugin slot question early.
+
+**Shipped (C1):**
+
+- New `plugins/ansa-notes` workspace member with `notes = "ansa_notes.plugin"` entry point. Plugin declares the `notes` storage root and registers `note` (node) + `note_of` (edge, `valid_source_types: [note]`, target unconstrained — notes attach to any node type) schemas.
+- HTTP surface under `/api/notes` (`POST`, `GET/PUT/DELETE /{id}`) plus the convenience `GET /api/nodes/{id}/notes`. Bodies live at `notes/notes/<note-id>.md` (UUID-keyed so they never need to rename); `properties.body` carries a `file_ref` pointing at the same path. `Client.create_note` / `get_note` / `update_note` / `delete_note` / `list_notes_for` mirror the routes.
+- Static CLI (`ansa note add/ls/show/edit/rm`) plus `ansa_describe_commands` specs for the dynamic remote CLI. `--body-file` is local-only (the dynamic CLI doesn't have a path → body-string bind); remote-only CLIs author bodies via `ansa note edit`.
+- FTS: `Graph._fts_resync_node` dispatches `note → _fts_resync_note`, which reads the markdown body off disk and indexes `(title, body, tags-as-authors_text)`. `rebuild_fts` now walks notes alongside papers.
+- Web: new SvelteKit routes `/notes`, `/notes/[id]`, `/notes/new?target=<uuid>`, a "Notes" nav link in the layout, and a host-level `NodeNotesPanel` mounted on every non-note node detail page (calls `GET /api/nodes/{id}/notes`, "Add note" links to `/notes/new?target=…`). The cross-plugin slot question landed on **option (a)** from the planning doc: the panel is a host component, not a notes-plugin slot, so cross-type symmetry holds and the notes plugin doesn't enumerate target types.
+- Tests: `tests/ansa_notes/` covers CRUD, edge cascade on delete, FTS index/update/delete/rebuild, storage file lifecycle, and the convenience route. Full suite is 268 passing (was 251 + 17 new — one pre-existing CLI test that used `--type note` as a stand-in untyped name was retyped to `widget` because `note` is now a registered type with a required `title`).
+
+**Deferred to C2:**
+
+- `attachment` node type, `attached_to` edge, multipart upload route, per-node Attachments panel.
+- Decision on whether attachments fold into `ansa-notes` (rename to `ansa-aux`) or live in a separate `ansa-attachments` plugin. Lean unchanged — pick at C2 spike-time.
+- `marked` / markdown rendering: notes currently render as monospace plaintext in the detail view (parallel to scratchpads). Adding a real markdown renderer is a small follow-up but bumps `web/package-lock.json` and the Nix `npmDepsHash`, so it lives with C2 or a deploy-batched change.
+- Storage delete HTTP endpoint: note delete unlinks via `graph.storage.resolve(...)` server-side rather than introducing a new endpoint. Fine for now.
+
+**Deploy posture.** Do **not** deploy C1 to kamaji on its own. C1 + C2 batch together — one flake bump + `rebuild` on kamaji once attachments land. Until then, C1 is local-only on totoro.
 
 ### Phase D — `collection` node type (project-level subsetting)
 

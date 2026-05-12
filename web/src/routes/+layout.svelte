@@ -15,6 +15,7 @@
     <nav>
       <a href="/" class:active={$page.url.pathname === '/'}>Graph</a>
       <a href="/nodes" class:active={$page.url.pathname.startsWith('/nodes')}>List</a>
+      <a href="/notes" class:active={$page.url.pathname.startsWith('/notes')}>Notes</a>
     </nav>
     <h2>Saved views</h2>
     {#if views.length === 0}

@@ -1,0 +1,232 @@
+"""HTTP routes for the notes plugin.
+
+Mounted on the running FastAPI app via the `ansa_register_routes` hook.
+
+Notes are UUID-keyed markdown files at `notes/<note-id>.md` under storage,
+plus a `note` graph node carrying `title`, `tags`, and a `body` `file_ref`
+pointing at the same file. Attachments to other nodes are represented by
+`note_of` edges (note → target). The plugin's HTTP surface mirrors the
+scratchpad pattern: bodies are read/overwritten as a whole string.
+"""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from fastapi import FastAPI, HTTPException, Request
+from pydantic import BaseModel
+
+
+class NoteCreate(BaseModel):
+    title: str
+    body: str = ""
+    tags: list[str] | None = None
+    attach_to: str | None = None
+    provenance: str | None = None
+
+
+class NoteUpdate(BaseModel):
+    title: str | None = None
+    body: str | None = None
+    tags: list[str] | None = None
+
+
+def _note_rel(note_id: str) -> str:
+    """Path within the notes/notes/ storage root."""
+    return f"{note_id}.md"
+
+
+def _file_ref(note_id: str) -> dict:
+    return {
+        "kind": "file_ref",
+        "path": f"notes/notes/{_note_rel(note_id)}",
+        "managed_by_plugin": "notes",
+    }
+
+
+def _require_note(graph, note_id: str):
+    try:
+        uid = UUID(note_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=f"note {note_id} not found")
+    node = graph.get_node(uid)
+    if node is None or node.type != "note":
+        raise HTTPException(status_code=404, detail=f"note {note_id} not found")
+    return node
+
+
+def _read_body(graph, note_id: str) -> str:
+    """Return the markdown body string, or '' if the file is missing."""
+    rel = _note_rel(note_id)
+    try:
+        full = graph.storage.get("notes", "notes", rel)
+    except Exception:
+        return ""
+    return full.read_text(encoding="utf-8")
+
+
+def _serialize(graph, node) -> dict:
+    """Node dict + resolved body string + mtime, parallel to scratchpad."""
+    note_id = str(node.id)
+    rel = _note_rel(note_id)
+    body = ""
+    mtime: float | None = None
+    try:
+        full = graph.storage.get("notes", "notes", rel)
+    except Exception:
+        full = None
+    if full is not None:
+        body = full.read_text(encoding="utf-8")
+        mtime = full.stat().st_mtime
+    return {
+        "id": note_id,
+        "type": node.type,
+        "properties": dict(node.properties or {}),
+        "provenance": node.provenance,
+        "created_at": node.created_at.isoformat() if node.created_at else None,
+        "updated_at": node.updated_at.isoformat() if node.updated_at else None,
+        "body": body,
+        "mtime": mtime,
+    }
+
+
+def register(app: FastAPI) -> None:
+    @app.post("/api/notes", status_code=201)
+    def notes_create(body: NoteCreate, request: Request):
+        graph = request.app.state.graph
+
+        # Validate attach_to up front (404 if missing) so we don't leave an
+        # orphan note + storage file behind on a bad target.
+        target_node = None
+        if body.attach_to:
+            try:
+                tgt_uid = UUID(body.attach_to)
+            except ValueError:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"invalid attach_to: {body.attach_to!r}",
+                )
+            target_node = graph.get_node(tgt_uid)
+            if target_node is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"attach_to target {body.attach_to} not found",
+                )
+
+        # Add node first so we know the id, then write the file, then
+        # patch in the file_ref. Failure mid-flight leaves the node and
+        # file as-is; caller may delete to clean up.
+        from ansa_core.graph import GraphValidationError
+
+        try:
+            note = graph.add_node(
+                "note",
+                properties={
+                    "title": body.title,
+                    "tags": body.tags or [],
+                },
+                provenance=body.provenance or "manual",
+            )
+        except GraphValidationError as e:
+            raise HTTPException(
+                status_code=422, detail={"errors": e.result.errors},
+            )
+
+        note_id = str(note.id)
+        graph.storage.put(
+            "notes", "notes", _note_rel(note_id),
+            (body.body or "").encode("utf-8"),
+        )
+        props = dict(note.properties or {})
+        props["body"] = _file_ref(note_id)
+        note.properties = props
+        note = graph.update_node(note)
+
+        if target_node is not None:
+            graph.add_edge(
+                source=note.id, target=target_node.id, type="note_of",
+                provenance="manual",
+            )
+
+        return _serialize(graph, note)
+
+    @app.get("/api/notes/{note_id}")
+    def notes_get(note_id: str, request: Request):
+        graph = request.app.state.graph
+        node = _require_note(graph, note_id)
+        return _serialize(graph, node)
+
+    @app.put("/api/notes/{note_id}")
+    def notes_update(note_id: str, body: NoteUpdate, request: Request):
+        graph = request.app.state.graph
+        node = _require_note(graph, note_id)
+        props = dict(node.properties or {})
+        changed = False
+        if body.title is not None:
+            props["title"] = body.title
+            changed = True
+        if body.tags is not None:
+            props["tags"] = body.tags
+            changed = True
+        if body.body is not None:
+            graph.storage.put(
+                "notes", "notes", _note_rel(note_id),
+                body.body.encode("utf-8"),
+            )
+            # Ensure the file_ref is stamped (idempotent).
+            props["body"] = _file_ref(note_id)
+            changed = True
+        if changed:
+            node.properties = props
+            node = graph.update_node(node)
+        return _serialize(graph, node)
+
+    @app.delete("/api/notes/{note_id}")
+    def notes_delete(note_id: str, request: Request):
+        graph = request.app.state.graph
+        node = _require_note(graph, note_id)
+
+        # Delete the storage file first (best-effort; missing file is fine).
+        try:
+            full = graph.storage.resolve("notes", "notes", _note_rel(note_id))
+            if full.is_file():
+                full.unlink()
+        except Exception:
+            pass
+
+        ok = graph.delete_node(node.id)
+        return {"deleted": ok, "id": note_id}
+
+    @app.get("/api/nodes/{node_id}/notes")
+    def notes_for_node(node_id: str, request: Request):
+        """Convenience: notes attached to the given target node.
+
+        Walks `note_of` edges incoming to `node_id`. Body field is a short
+        preview (first 500 chars) so list rendering stays cheap.
+        """
+        graph = request.app.state.graph
+        try:
+            uid = UUID(node_id)
+        except ValueError:
+            raise HTTPException(status_code=404, detail=f"node {node_id} not found")
+        node = graph.get_node(uid)
+        if node is None:
+            raise HTTPException(status_code=404, detail=f"node {node_id} not found")
+
+        out: list[dict] = []
+        for edge, neighbor in graph.neighbors(
+            uid, edge_type="note_of", direction="in",
+        ):
+            if neighbor.type != "note":
+                continue
+            body = _read_body(graph, str(neighbor.id))
+            preview = body[:500]
+            out.append({
+                "id": str(neighbor.id),
+                "title": (neighbor.properties or {}).get("title"),
+                "tags": (neighbor.properties or {}).get("tags") or [],
+                "body_preview": preview,
+                "updated_at": neighbor.updated_at.isoformat() if neighbor.updated_at else None,
+                "edge_id": str(edge.id),
+            })
+        return out
