@@ -606,6 +606,105 @@ class Client:
     def list_notes_for(self, node_id: UUID | str) -> list[dict]:
         return self._request("GET", f"/nodes/{node_id}/notes")
 
+    # ---- collections plugin --------------------------------------------
+
+    def create_collection(
+        self,
+        *,
+        name: str,
+        description: str | None = None,
+        status: str | None = None,
+        kind: str | None = None,
+        provenance: str | None = None,
+    ) -> dict:
+        payload: dict = {"name": name}
+        if description is not None:
+            payload["description"] = description
+        if status is not None:
+            payload["status"] = status
+        if kind is not None:
+            payload["kind"] = kind
+        if provenance is not None:
+            payload["provenance"] = provenance
+        return self._request("POST", "/collections", json=payload)
+
+    def list_collections(
+        self,
+        *,
+        kind: str | None = None,
+        status: str | None = None,
+        limit: int | None = None,
+    ) -> list[dict]:
+        params: dict = {}
+        if kind is not None:
+            params["kind"] = kind
+        if status is not None:
+            params["status"] = status
+        if limit is not None:
+            params["limit"] = limit
+        return self._request("GET", "/collections", params=params or None)
+
+    def get_collection(self, coll_id: UUID | str) -> dict:
+        return self._request("GET", f"/collections/{coll_id}")
+
+    def update_collection(
+        self,
+        coll_id: UUID | str,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        status: str | None = None,
+        kind: str | None = None,
+    ) -> dict:
+        payload: dict = {}
+        for field, val in (
+            ("name", name), ("description", description),
+            ("status", status), ("kind", kind),
+        ):
+            if val is not None:
+                payload[field] = val
+        return self._request("PATCH", f"/collections/{coll_id}", json=payload)
+
+    def delete_collection(self, coll_id: UUID | str) -> dict:
+        return self._request("DELETE", f"/collections/{coll_id}")
+
+    def add_collection_member(
+        self,
+        coll_id: UUID | str,
+        node_id: UUID | str,
+        *,
+        relevance: float | None = None,
+        role: str | None = None,
+        notes: str | None = None,
+        provenance: str | None = None,
+    ) -> dict:
+        payload: dict = {"node_id": str(node_id)}
+        if relevance is not None:
+            payload["relevance"] = relevance
+        if role is not None:
+            payload["role"] = role
+        if notes is not None:
+            payload["notes"] = notes
+        if provenance is not None:
+            payload["provenance"] = provenance
+        return self._request("POST", f"/collections/{coll_id}/members", json=payload)
+
+    def remove_collection_member(
+        self, coll_id: UUID | str, node_id: UUID | str,
+    ) -> dict:
+        return self._request(
+            "DELETE", f"/collections/{coll_id}/members/{node_id}",
+        )
+
+    def list_collection_members(
+        self, coll_id: UUID | str, *, type: str | None = None,
+    ) -> list[dict]:
+        params = {"type": type} if type is not None else None
+        return self._request("GET", f"/collections/{coll_id}/members", params=params)
+
+    def list_collections_for(self, node_id: UUID | str) -> list[dict]:
+        return self._request("GET", f"/nodes/{node_id}/collections")
+
     # ---- storage -------------------------------------------------------
 
     def put_file(

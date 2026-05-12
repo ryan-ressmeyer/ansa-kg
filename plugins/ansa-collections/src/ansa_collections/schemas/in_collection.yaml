@@ -1,0 +1,7 @@
+type: in_collection
+fields:
+  relevance: { type: float, required: false }
+  role:      { type: string, required: false }
+  notes:     { type: string, required: false }
+valid_target_types: [collection]
+# valid_source_types intentionally omitted: any node may be a collection member.

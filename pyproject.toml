@@ -17,6 +17,7 @@ members = [
     "packages/ansa-plugin-sdk",
     "plugins/ansa-papers",
     "plugins/ansa-notes",
+    "plugins/ansa-collections",
 ]
 
 [tool.uv.sources]
@@ -26,6 +27,7 @@ ansa-cli = { workspace = true }
 ansa-plugin-sdk = { workspace = true }
 ansa-papers = { workspace = true }
 ansa-notes = { workspace = true }
+ansa-collections = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -39,4 +41,5 @@ dev = [
     "ansa-plugin-sdk",
     "ansa-papers",
     "ansa-notes",
+    "ansa-collections",
 ]

@@ -3,6 +3,7 @@
   import { api } from '$lib/api.js';
   import { loadSlot } from '$lib/slots.js';
   import NodeNotesPanel from '$lib/NodeNotesPanel.svelte';
+  import NodeCollectionsPanel from '$lib/NodeCollectionsPanel.svelte';
 
   let node = null;
   let neighbors = [];
@@ -49,6 +50,10 @@
 
 {#if node && node.type !== 'note'}
   <NodeNotesPanel nodeId={node.id} />
+{/if}
+
+{#if node && node.type !== 'collection'}
+  <NodeCollectionsPanel nodeId={node.id} />
 {/if}
 
 <style>

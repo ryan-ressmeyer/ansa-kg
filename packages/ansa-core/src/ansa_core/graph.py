@@ -256,6 +256,9 @@ class Graph:
         for note in self.repo.list_nodes(type="note"):
             self._fts_resync_note(note)
             count += 1
+        for coll in self.repo.list_nodes(type="collection"):
+            self._fts_resync_collection(coll)
+            count += 1
         return count
 
     # ---- FTS internals -------------------------------------------------
@@ -265,6 +268,20 @@ class Graph:
             self._fts_resync_paper(node)
         elif node.type == "note":
             self._fts_resync_note(node)
+        elif node.type == "collection":
+            self._fts_resync_collection(node)
+
+    def _fts_resync_collection(self, coll: Node) -> None:
+        """Index a collection: name (as title) + description (as abstract)."""
+        if not hasattr(self.repo, "fts_upsert"):
+            return
+        props = coll.properties or {}
+        title = props.get("name") or ""
+        description = props.get("description") or ""
+        self.repo.fts_upsert(
+            coll.id, type="collection",
+            title=title, abstract=description, authors_text="",
+        )
 
     def _fts_resync_note(self, note: Node) -> None:
         """Index a note: title + body (read from storage) + tags as authors_text."""

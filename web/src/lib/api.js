@@ -49,6 +49,52 @@ export const api = {
       throw e;
     }
   },
+  createCollection: ({ name, description, status, kind } = {}) => {
+    const payload = { name };
+    if (description !== undefined) payload.description = description;
+    if (status !== undefined) payload.status = status;
+    if (kind !== undefined) payload.kind = kind;
+    return request('POST', '/collections', payload);
+  },
+  listCollections: ({ kind, status, limit } = {}) => {
+    const q = new URLSearchParams();
+    if (kind) q.set('kind', kind);
+    if (status) q.set('status', status);
+    if (limit) q.set('limit', String(limit));
+    const qs = q.toString();
+    return request('GET', '/collections' + (qs ? '?' + qs : ''));
+  },
+  getCollection: (id) => request('GET', `/collections/${id}`),
+  updateCollection: (id, { name, description, status, kind } = {}) => {
+    const payload = {};
+    if (name !== undefined) payload.name = name;
+    if (description !== undefined) payload.description = description;
+    if (status !== undefined) payload.status = status;
+    if (kind !== undefined) payload.kind = kind;
+    return request('PATCH', `/collections/${id}`, payload);
+  },
+  deleteCollection: (id) => request('DELETE', `/collections/${id}`),
+  addCollectionMember: (collId, { node_id, role, relevance, notes } = {}) => {
+    const payload = { node_id };
+    if (role !== undefined) payload.role = role;
+    if (relevance !== undefined) payload.relevance = relevance;
+    if (notes !== undefined) payload.notes = notes;
+    return request('POST', `/collections/${collId}/members`, payload);
+  },
+  removeCollectionMember: (collId, nodeId) =>
+    request('DELETE', `/collections/${collId}/members/${nodeId}`),
+  listCollectionMembers: (collId, { type } = {}) => {
+    const qs = type ? `?type=${encodeURIComponent(type)}` : '';
+    return request('GET', `/collections/${collId}/members${qs}`);
+  },
+  listCollectionsFor: async (nodeId) => {
+    try {
+      return await request('GET', `/nodes/${nodeId}/collections`);
+    } catch (e) {
+      if (String(e.message || '').startsWith('404')) return [];
+      throw e;
+    }
+  },
   listAttachmentsFor: async (paperId) => {
     try {
       return await request('GET', `/papers/${paperId}/attachments`);

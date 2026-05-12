@@ -271,6 +271,22 @@ One generic type with a `kind` property — `project` | `theme` | `reading-list`
 - Project-level notes use C1: a `note` with `note_of` → collection node. Theme synthesis becomes "a `note` attached to a `collection` of `kind=theme`."
 - The query DSL array `contains` op stays deferred — collection is the answer.
 
+**Shipped (D):**
+
+- **Packaging.** Standalone `ansa-collections` plugin (not folded into notes) — collections are general-purpose like notes but orthogonal in concern, and the file shape didn't justify sharing a module.
+- Schemas: `collection` node (`name` required; `description`, `status`, `kind` optional — all free-form strings, no enum enforcement) and `in_collection` edge with optional `relevance: float`, `role: string`, `notes: string`. `valid_target_types: [collection]`; `valid_source_types` intentionally omitted so any node may be a member. No `file_ref` — collections are pure graph entities.
+- HTTP surface under `/api/collections`:
+  - `POST /api/collections`, `GET /api/collections?kind=&status=&limit=`, `GET /api/collections/{id}` (node + `member_count` + `member_types` + first 20 `member_preview`), `PATCH /api/collections/{id}`, `DELETE /api/collections/{id}`.
+  - `POST /api/collections/{id}/members` (idempotent at the (member, collection) level — duplicate add returns the existing edge unchanged), `DELETE /api/collections/{id}/members/{node_id}`, `GET /api/collections/{id}/members?type=`.
+  - `GET /api/nodes/{id}/collections` convenience (mirrors `/api/nodes/{id}/notes`).
+  - Edge PATCH not exposed — UI does delete-and-re-add when a role/relevance/notes change is needed. Revisit if real curation friction shows up.
+- `Client.{create,list,get,update,delete}_collection`, `add_collection_member` / `remove_collection_member` / `list_collection_members` / `list_collections_for`. CLI: `ansa collection {add, ls, show, rm, add-member, rm-member, members}`. Static commands plus `ansa_describe_commands` specs.
+- FTS: `_fts_resync_collection` indexes `name` (as title) + `description` (as abstract); dispatch added to `_fts_resync_node`; `rebuild_fts` walks collections alongside papers and notes.
+- Web (first-class type): `/collections`, `/collections/new`, `/collections/[id]` routes (parallel to `/notes`); nav link added. `CollectionDetail.svelte` does inline edit of name/description/status/kind, an add-member form (paste node id; typeahead is the host panel's job), and a member list grouped by node type with role/relevance/notes shown per edge. **Cross-plugin per-node panel**: `web/src/lib/NodeCollectionsPanel.svelte` (host-level, parallel to `NodeNotesPanel`) mounted unconditionally on every non-collection node detail page — shows current memberships, has "+ Add to collection" with a filter input over `GET /api/collections`. Same option-(a) call as C1: host owns the panel, plugin doesn't enumerate target types.
+- Tests: `tests/ansa_collections/test_collections_api.py` (24 cases) — CRUD, kind/status filters, member add/remove, idempotent add, edge property round-trip, self-membership 400, target-type constraint, cascade on collection delete, type filter on member list, `/api/nodes/{id}/collections`, FTS index/update/delete/rebuild, and a passing case for `note` `note_of`→`collection` (Phase E precondition).
+
+**Deploy posture.** D is its own deploy — independent of C, no batching needed.
+
 ### Phase E — skill consolidation
 
 Go from 9 literature skills to ~4, all ansa-driven. Changes happen in `~/code/agent-config/skills/` and propagate to `~/.claude/skills/` and `~/.agents/skills/` via the existing symlinks.
