@@ -49,6 +49,40 @@ export const api = {
       throw e;
     }
   },
+  listAttachmentsFor: async (paperId) => {
+    try {
+      return await request('GET', `/papers/${paperId}/attachments`);
+    } catch (e) {
+      // Papers plugin / attachments may not be present on this daemon.
+      if (String(e.message || '').startsWith('404')) return [];
+      throw e;
+    }
+  },
+  getAttachment: (id) => request('GET', `/attachments/${id}`),
+  updateAttachment: (id, { title, description, kind } = {}) => {
+    const payload = {};
+    if (title !== undefined) payload.title = title;
+    if (description !== undefined) payload.description = description;
+    if (kind !== undefined) payload.kind = kind;
+    return request('PATCH', `/attachments/${id}`, payload);
+  },
+  deleteAttachment: (id) => request('DELETE', `/attachments/${id}`),
+  uploadAttachment: async (paperId, file, { kind, title, description } = {}) => {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    form.append('kind', kind);
+    if (title) form.append('title', title);
+    if (description) form.append('description', description);
+    const r = await fetch(`/api/papers/${paperId}/attachments`, {
+      method: 'POST',
+      body: form,
+    });
+    if (!r.ok) {
+      const txt = await r.text();
+      throw new Error(`${r.status}: ${txt}`);
+    }
+    return r.json();
+  },
   listEdges: (params = {}) => {
     const q = new URLSearchParams(
       Object.entries(params).filter(([, v]) => v != null && v !== '')

@@ -25,8 +25,10 @@ def ansa_register_schemas(registry: TypeRegistry) -> None:
     for fname, kind in (
         ("paper.yaml", "node"),
         ("author.yaml", "node"),
+        ("attachment.yaml", "node"),
         ("cites.yaml", "edge"),
         ("authored_by.yaml", "edge"),
+        ("attached_to.yaml", "edge"),
     ):
         with resources.as_file(schema_pkg / fname) as p:
             registry.register(load_type_def(p, kind=kind))
@@ -55,4 +57,4 @@ def ansa_describe_commands():
 
 @hookimpl
 def ansa_storage_roots() -> list[str]:
-    return ["pdfs", "ocr", "scratchpads"]
+    return ["pdfs", "ocr", "scratchpads", "attachments"]

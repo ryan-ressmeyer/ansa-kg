@@ -1,0 +1,15 @@
+type: attachment
+fields:
+  filename:    { type: string,   required: true }
+  kind:        { type: string,   required: true }
+  mime_type:   { type: string,   required: false }
+  title:       { type: string,   required: false }
+  description: { type: string,   required: false }
+  file:        { type: file_ref, required: false, managed_by: papers }
+  size_bytes:  { type: integer,  required: false }
+provenance_default: "manual"
+completeness:
+  weight:
+    filename: 0.4
+    kind: 0.3
+    file: 0.3

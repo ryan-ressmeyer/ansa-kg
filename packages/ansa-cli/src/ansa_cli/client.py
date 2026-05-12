@@ -491,6 +491,75 @@ class Client:
         }
         return self._request_stream("POST", "/papers/enrich", json=body)
 
+    # ---- papers plugin: attachments ------------------------------------
+
+    def create_attachment(
+        self,
+        paper_id: UUID | str,
+        *,
+        file_bytes: bytes,
+        filename: str,
+        kind: str,
+        title: str | None = None,
+        description: str | None = None,
+        mime_type: str | None = None,
+        provenance: str | None = None,
+    ) -> dict:
+        files = {"file": (filename, file_bytes, mime_type or "application/octet-stream")}
+        data: dict = {"kind": kind}
+        if title is not None:
+            data["title"] = title
+        if description is not None:
+            data["description"] = description
+        if mime_type is not None:
+            data["mime_type"] = mime_type
+        if provenance is not None:
+            data["provenance"] = provenance
+        return self._request(
+            "POST", f"/papers/{paper_id}/attachments",
+            files=files, data=data,
+        )
+
+    def list_attachments_for(self, paper_id: UUID | str) -> list[dict]:
+        return self._request("GET", f"/papers/{paper_id}/attachments")
+
+    def get_attachment(self, attachment_id: UUID | str) -> dict:
+        return self._request("GET", f"/attachments/{attachment_id}")
+
+    def get_attachment_content(self, attachment_id: UUID | str) -> bytes:
+        r = self._backend.request(
+            "GET", f"/api/attachments/{attachment_id}/content",
+        )
+        if r.status_code >= 400:
+            try:
+                detail = r.json().get("detail", r.text)
+            except Exception:
+                detail = r.text
+            raise ClientError(r.status_code, detail)
+        return r.content
+
+    def update_attachment(
+        self,
+        attachment_id: UUID | str,
+        *,
+        title: str | None = None,
+        description: str | None = None,
+        kind: str | None = None,
+    ) -> dict:
+        payload: dict = {}
+        if title is not None:
+            payload["title"] = title
+        if description is not None:
+            payload["description"] = description
+        if kind is not None:
+            payload["kind"] = kind
+        return self._request(
+            "PATCH", f"/attachments/{attachment_id}", json=payload,
+        )
+
+    def delete_attachment(self, attachment_id: UUID | str) -> dict:
+        return self._request("DELETE", f"/attachments/{attachment_id}")
+
     # ---- notes plugin --------------------------------------------------
 
     def create_note(

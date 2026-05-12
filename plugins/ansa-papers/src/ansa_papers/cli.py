@@ -356,6 +356,89 @@ def paper_scratchpad(ctx, socket_path, db_url, paper_id, edit_flag):
     _handle(lambda: client.put_scratchpad(paper_id, edited))
 
 
+@paper.group("attach")
+def paper_attach():
+    """Supplementary files attached to a paper (PDFs, datasets, videos, code)."""
+
+
+@paper_attach.command("add")
+@socket_option
+@db_option
+@pretty_option
+@click.option("--paper", "paper_id", required=True, help="Target paper id.")
+@click.option("--file", "file_path", required=True,
+              type=click.Path(exists=True, dir_okay=False),
+              help="Local file to upload.")
+@click.option("--kind", required=True,
+              help="Kind tag: supplementary-pdf|dataset|video|code|figure|other.")
+@click.option("--title", default=None, help="Display title (optional).")
+@click.option("--description", default=None, help="Description (optional).")
+@click.option("--mime-type", default=None,
+              help="MIME type override (else guessed from filename).")
+@click.option("--provenance", default=None)
+@click.pass_context
+def paper_attach_add(
+    ctx, socket_path, db_url, pretty,
+    paper_id, file_path, kind, title, description, mime_type, provenance,
+):
+    """Attach a file to PAPER as a supplementary attachment."""
+    from pathlib import Path as _P
+
+    p = _P(file_path)
+    data = p.read_bytes()
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.create_attachment(
+        paper_id,
+        file_bytes=data,
+        filename=p.name,
+        kind=kind,
+        title=title,
+        description=description,
+        mime_type=mime_type,
+        provenance=provenance,
+    ))
+    _emit(out, pretty)
+
+
+@paper_attach.command("ls")
+@socket_option
+@db_option
+@pretty_option
+@click.option("--paper", "paper_id", required=True, help="Target paper id.")
+@click.pass_context
+def paper_attach_ls(ctx, socket_path, db_url, pretty, paper_id):
+    """List attachments for PAPER."""
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.list_attachments_for(paper_id))
+    _emit(out, pretty)
+
+
+@paper_attach.command("show")
+@socket_option
+@db_option
+@pretty_option
+@click.argument("attachment_id")
+@click.pass_context
+def paper_attach_show(ctx, socket_path, db_url, pretty, attachment_id):
+    """Print an attachment's metadata."""
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.get_attachment(attachment_id))
+    _emit(out, pretty)
+
+
+@paper_attach.command("rm")
+@socket_option
+@db_option
+@pretty_option
+@click.argument("attachment_id")
+@click.pass_context
+def paper_attach_rm(ctx, socket_path, db_url, pretty, attachment_id):
+    """Delete an attachment (node + file + edges)."""
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.delete_attachment(attachment_id))
+    _emit(out, pretty)
+
+
 @paper.command("cite")
 @socket_option
 @db_option

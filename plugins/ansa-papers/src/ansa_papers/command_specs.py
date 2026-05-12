@@ -225,4 +225,73 @@ def paper_command_specs() -> list[CommandSpec]:
             ],
             route=Route(method="POST", path="/edges", body_style="json"),
         ),
+        # ---- paper attach add --------------------------------------------
+        CommandSpec(
+            name="add",
+            group_path=["paper", "attach"],
+            help="Attach a file to a paper as a supplementary attachment.",
+            args=[
+                Arg(name="paper_id", cli_name="--paper", required=True,
+                    help="Target paper id.",
+                    bind=ArgBind(target="path_param", name="paper_id")),
+                Arg(name="file_path", cli_name="--file", required=True,
+                    type="path",
+                    help="Local file to upload.",
+                    bind=ArgBind(target="multipart_file_bytes", name="file")),
+                Arg(name="kind", required=True,
+                    help="Kind tag (supplementary-pdf|dataset|video|code|figure|other).",
+                    bind=ArgBind(target="multipart_field", name="kind")),
+                Arg(name="title", help="Display title (optional).",
+                    bind=ArgBind(target="multipart_field", name="title")),
+                Arg(name="description", help="Description (optional).",
+                    bind=ArgBind(target="multipart_field", name="description")),
+                Arg(name="mime_type", cli_name="--mime-type",
+                    help="MIME type override.",
+                    bind=ArgBind(target="multipart_field", name="mime_type")),
+                Arg(name="provenance",
+                    bind=ArgBind(target="multipart_field", name="provenance")),
+            ],
+            route=Route(
+                method="POST",
+                path="/papers/{paper_id}/attachments",
+                body_style="multipart",
+            ),
+        ),
+        # ---- paper attach ls ---------------------------------------------
+        CommandSpec(
+            name="ls",
+            group_path=["paper", "attach"],
+            help="List attachments for a paper.",
+            args=[
+                Arg(name="paper_id", cli_name="--paper", required=True,
+                    help="Target paper id.",
+                    bind=ArgBind(target="path_param", name="paper_id")),
+            ],
+            route=Route(method="GET",
+                        path="/papers/{paper_id}/attachments"),
+        ),
+        # ---- paper attach show -------------------------------------------
+        CommandSpec(
+            name="show",
+            group_path=["paper", "attach"],
+            help="Print an attachment's metadata.",
+            args=[
+                Arg(name="attachment_id", is_argument=True, required=True,
+                    bind=ArgBind(target="path_param", name="attachment_id")),
+            ],
+            route=Route(method="GET",
+                        path="/attachments/{attachment_id}"),
+        ),
+        # ---- paper attach rm ---------------------------------------------
+        CommandSpec(
+            name="rm",
+            group_path=["paper", "attach"],
+            help="Delete an attachment (node + file + edges).",
+            args=[
+                Arg(name="attachment_id", is_argument=True, required=True,
+                    bind=ArgBind(target="path_param", name="attachment_id")),
+            ],
+            route=Route(method="DELETE",
+                        path="/attachments/{attachment_id}"),
+        ),
     ]

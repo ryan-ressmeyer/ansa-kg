@@ -241,14 +241,25 @@ Pick during C2 implementation. Schema, edges, storage layout per the previous sp
 - Web: new SvelteKit routes `/notes`, `/notes/[id]`, `/notes/new?target=<uuid>`, a "Notes" nav link in the layout, and a host-level `NodeNotesPanel` mounted on every non-note node detail page (calls `GET /api/nodes/{id}/notes`, "Add note" links to `/notes/new?target=…`). The cross-plugin slot question landed on **option (a)** from the planning doc: the panel is a host component, not a notes-plugin slot, so cross-type symmetry holds and the notes plugin doesn't enumerate target types.
 - Tests: `tests/ansa_notes/` covers CRUD, edge cascade on delete, FTS index/update/delete/rebuild, storage file lifecycle, and the convenience route. Full suite is 268 passing (was 251 + 17 new — one pre-existing CLI test that used `--type note` as a stand-in untyped name was retyped to `widget` because `note` is now a registered type with a required `title`).
 
-**Deferred to C2:**
+**Shipped (C2):**
 
-- `attachment` node type, `attached_to` edge, multipart upload route, per-node Attachments panel.
-- Decision on whether attachments fold into `ansa-notes` (rename to `ansa-aux`) or live in a separate `ansa-attachments` plugin. Lean unchanged — pick at C2 spike-time.
-- `marked` / markdown rendering: notes currently render as monospace plaintext in the detail view (parallel to scratchpads). Adding a real markdown renderer is a small follow-up but bumps `web/package-lock.json` and the Nix `npmDepsHash`, so it lives with C2 or a deploy-batched change.
-- Storage delete HTTP endpoint: note delete unlinks via `graph.storage.resolve(...)` server-side rather than introducing a new endpoint. Fine for now.
+- **Scope narrowed.** Discussion at spike-time landed on paper-only supplements (supp PDFs, datasets, videos, code, figures) — not generic "attach to any node" — so attachments live in `ansa-papers`, not a standalone plugin. Notes stay general (any target via `note_of`); attachments are paper-bound via `attached_to` (`valid_target_types: [paper]`).
+- Schemas: `attachment` node (`filename`, `kind`, `mime_type?`, `title?`, `description?`, `file: file_ref`, `size_bytes`) and the constrained `attached_to` edge in `ansa-papers`. Plugin declares a fourth storage root `attachments/`.
+- Storage layout: `papers/attachments/<paper-id>/<filename>`. Id-keyed (not citekey-keyed) so `rekey` doesn't need to touch attachments; filenames are sanitized server-side (strip path components, reject `.`/`..`/empty); collision within a paper folder returns 409.
+- HTTP surface:
+  - `POST /api/papers/{paper_id}/attachments` (multipart: `file` + `kind`/`title?`/`description?`/`mime_type?`/`provenance?`).
+  - `GET /api/papers/{paper_id}/attachments` (list, walks incoming `attached_to`).
+  - `GET /api/attachments/{id}` (metadata).
+  - `PATCH /api/attachments/{id}` (title / description / kind edits; no file replace).
+  - `GET /api/attachments/{id}/content` (`StreamingResponse` chunked from disk, `Content-Type` from `mime_type`, `Content-Disposition: attachment; filename=...`). No `Range:` support — first deferred follow-up; revisit when real videos choke.
+  - `DELETE /api/attachments/{id}` (node + file + edges; file unlink mirrors notes' `graph.storage.resolve(...)`).
+- `Client.create_attachment / list_attachments_for / get_attachment / get_attachment_content / update_attachment / delete_attachment`. The content method reads bytes via the raw backend, parallel to `get_file`.
+- CLI: `ansa paper attach add/ls/show/rm` (nested subgroup under `paper`). Static commands plus `ansa_describe_commands` specs; the spec for `add` uses `multipart_file_bytes` (already supported via `paper extract`/`paper import --pdf`).
+- Web: per the explicit "must be addable from the paper node page" requirement, an `AttachmentsPanel.svelte` ships inside `plugins/ansa-papers/web/` and renders inline in `PaperDetail.svelte` — file picker + kind dropdown + title/description fields above a row-per-attachment list with **Download** (`<a href="/api/attachments/{id}/content" download>`) and **Delete** affordances. A dedicated `web/src/routes/attachments/[id]/+page.svelte` viewer provides kind-aware preview (PDF iframe, `<video>`, `<img>`, `<pre>` for text-like, "download only" otherwise) and a Patch-backed metadata-edit form. No plugin slot for `detail/attachment` — the dedicated route is the entry point and the panel handles in-flow listing.
+- FTS: deferred (binary blobs, title-only indexing not yet worth the wiring). `Graph._fts_resync_node` doesn't dispatch on `attachment`. Revisit if attachments grow searchable text fields.
+- Tests: `tests/ansa_papers/test_attachments.py` (15 cases) covers CRUD, filename sanitization, collision 409, content streaming, paper-scoped list, paper-delete edge cascade, and the `attached_to → [paper]` target-type constraint.
 
-**Deploy posture.** Do **not** deploy C1 to kamaji on its own. C1 + C2 batch together — one flake bump + `rebuild` on kamaji once attachments land. Until then, C1 is local-only on totoro.
+**Deploy posture.** C1 + C2 batch together — one flake bump + `rebuild` on kamaji.
 
 ### Phase D — `collection` node type (project-level subsetting)
 

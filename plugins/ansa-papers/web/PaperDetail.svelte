@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { api } from '$lib/api.js';
+  import AttachmentsPanel from './AttachmentsPanel.svelte';
 
   export let node;       // paper node from /nodes/{id}
   export let neighbors;  // result of /nodes/{id}/neighbors
@@ -217,6 +218,8 @@
         </ul>
       </section>
     {/if}
+
+    <AttachmentsPanel paperId={node.id} />
 
     <section class="rels">
       <div>

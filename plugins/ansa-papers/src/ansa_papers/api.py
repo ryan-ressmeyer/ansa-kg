@@ -13,10 +13,11 @@ terminal summary payload (always exactly one).
 from __future__ import annotations
 
 import json
+import mimetypes
 import re
 import tempfile
 from dataclasses import asdict
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from uuid import UUID
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -63,6 +64,12 @@ class BulkRekeyBody(RekeyBody):
     limit: int | None = None
 
 
+class AttachmentUpdate(BaseModel):
+    title: str | None = None
+    description: str | None = None
+    kind: str | None = None
+
+
 class EnrichBody(BaseModel):
     ocr: bool = False
     refresh_text: bool = False
@@ -76,6 +83,81 @@ class BulkEnrichBody(EnrichBody):
     all_missing: bool = False
     all: bool = False
     limit: int | None = None
+
+
+_SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._\- ]+")
+
+
+def _sanitize_filename(raw: str) -> str:
+    """Strip directory components and dangerous chars; reject empty/'.'/'..'.
+
+    Keeps spaces and the common punctuation users actually put in filenames;
+    everything else collapses to underscore. Storage's `_safe_join` is the
+    real defense — this is for friendly URLs and predictable on-disk names.
+    """
+    name = PurePosixPath(raw.replace("\\", "/")).name
+    cleaned = _SAFE_FILENAME_RE.sub("_", name).strip()
+    if not cleaned or cleaned in (".", ".."):
+        raise HTTPException(
+            status_code=400, detail=f"invalid filename: {raw!r}",
+        )
+    return cleaned
+
+
+def _require_attachment(graph, attachment_id: str):
+    try:
+        uid = UUID(attachment_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=404, detail=f"attachment {attachment_id} not found",
+        )
+    node = graph.get_node(uid)
+    if node is None or node.type != "attachment":
+        raise HTTPException(
+            status_code=404, detail=f"attachment {attachment_id} not found",
+        )
+    return node
+
+
+def _attachment_rel(paper_id: str, filename: str) -> str:
+    return f"{paper_id}/{filename}"
+
+
+def _attachment_file_ref(paper_id: str, filename: str) -> dict:
+    return {
+        "kind": "file_ref",
+        "path": f"papers/attachments/{_attachment_rel(paper_id, filename)}",
+        "managed_by_plugin": "papers",
+    }
+
+
+def _serialize_attachment(node, *, paper_id: str | None = None) -> dict:
+    """Attachment node → JSON dict. `paper_id` filled when known by caller."""
+    props = dict(node.properties or {})
+    return {
+        "id": str(node.id),
+        "type": node.type,
+        "paper_id": paper_id,
+        "filename": props.get("filename"),
+        "kind": props.get("kind"),
+        "mime_type": props.get("mime_type"),
+        "title": props.get("title"),
+        "description": props.get("description"),
+        "size_bytes": props.get("size_bytes"),
+        "provenance": node.provenance,
+        "created_at": node.created_at.isoformat() if node.created_at else None,
+        "updated_at": node.updated_at.isoformat() if node.updated_at else None,
+    }
+
+
+def _paper_for_attachment(graph, attachment_node) -> str | None:
+    """Walk `attached_to` to the paper this attachment belongs to."""
+    for _edge, neighbor in graph.neighbors(
+        attachment_node.id, edge_type="attached_to", direction="out",
+    ):
+        if neighbor.type == "paper":
+            return str(neighbor.id)
+    return None
 
 
 def _require_paper(graph, paper_id: str) -> None:
@@ -624,3 +706,193 @@ def register(app: FastAPI) -> None:
                 client.close()
 
         return StreamingResponse(_ndjson(gen()), media_type="application/x-ndjson")
+
+    # ---- attachments --------------------------------------------------
+
+    @app.post("/api/papers/{paper_id}/attachments", status_code=201)
+    def attachments_create(
+        paper_id: str,
+        request: Request,
+        file: UploadFile = File(...),
+        kind: str = Form(...),
+        title: str | None = Form(None),
+        description: str | None = Form(None),
+        mime_type: str | None = Form(None),
+        provenance: str | None = Form(None),
+    ):
+        graph = request.app.state.graph
+        _require_paper(graph, paper_id)
+
+        data = file.file.read()
+        if not data:
+            raise HTTPException(status_code=400, detail="empty file upload")
+        filename = _sanitize_filename(file.filename or "upload.bin")
+        mime = mime_type or file.content_type or (
+            mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        )
+
+        # Collision check: refuse duplicate filename within the paper folder.
+        existing = graph.storage.resolve(
+            "papers", "attachments", _attachment_rel(paper_id, filename),
+        )
+        if existing.exists():
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"attachment {filename!r} already exists for paper "
+                    f"{paper_id}; delete it first or rename your upload"
+                ),
+            )
+
+        from ansa_core.graph import GraphValidationError
+
+        try:
+            node = graph.add_node(
+                "attachment",
+                properties={
+                    "filename": filename,
+                    "kind": kind,
+                    "mime_type": mime,
+                    "title": title,
+                    "description": description,
+                    "size_bytes": len(data),
+                },
+                provenance=provenance or "manual",
+            )
+        except GraphValidationError as e:
+            raise HTTPException(
+                status_code=422, detail={"errors": e.result.errors},
+            )
+
+        graph.storage.put(
+            "papers", "attachments",
+            _attachment_rel(paper_id, filename), data,
+        )
+
+        props = dict(node.properties or {})
+        props["file"] = _attachment_file_ref(paper_id, filename)
+        node.properties = props
+        node = graph.update_node(node)
+
+        graph.add_edge(
+            source=node.id, target=UUID(paper_id), type="attached_to",
+            provenance=provenance or "manual",
+        )
+
+        return _serialize_attachment(node, paper_id=paper_id)
+
+    @app.get("/api/papers/{paper_id}/attachments")
+    def attachments_list_for_paper(paper_id: str, request: Request):
+        graph = request.app.state.graph
+        _require_paper(graph, paper_id)
+        out: list[dict] = []
+        for _edge, neighbor in graph.neighbors(
+            UUID(paper_id), edge_type="attached_to", direction="in",
+        ):
+            if neighbor.type != "attachment":
+                continue
+            out.append(_serialize_attachment(neighbor, paper_id=paper_id))
+        # Stable order: newest last (created_at ascending).
+        out.sort(key=lambda r: r.get("created_at") or "")
+        return out
+
+    @app.get("/api/attachments/{attachment_id}")
+    def attachments_get(attachment_id: str, request: Request):
+        graph = request.app.state.graph
+        node = _require_attachment(graph, attachment_id)
+        return _serialize_attachment(
+            node, paper_id=_paper_for_attachment(graph, node),
+        )
+
+    @app.patch("/api/attachments/{attachment_id}")
+    def attachments_update(
+        attachment_id: str, body: AttachmentUpdate, request: Request,
+    ):
+        graph = request.app.state.graph
+        node = _require_attachment(graph, attachment_id)
+        props = dict(node.properties or {})
+        changed = False
+        for field in ("title", "description", "kind"):
+            val = getattr(body, field)
+            if val is not None:
+                props[field] = val
+                changed = True
+        if changed:
+            node.properties = props
+            node = graph.update_node(node)
+        return _serialize_attachment(
+            node, paper_id=_paper_for_attachment(graph, node),
+        )
+
+    @app.get("/api/attachments/{attachment_id}/content")
+    def attachments_get_content(attachment_id: str, request: Request):
+        graph = request.app.state.graph
+        node = _require_attachment(graph, attachment_id)
+        props = dict(node.properties or {})
+        paper_id = _paper_for_attachment(graph, node)
+        filename = props.get("filename")
+        if not paper_id or not filename:
+            raise HTTPException(
+                status_code=404,
+                detail=f"attachment {attachment_id} has no associated file",
+            )
+        try:
+            full = graph.storage.get(
+                "papers", "attachments",
+                _attachment_rel(paper_id, filename),
+            )
+        except Exception:
+            raise HTTPException(
+                status_code=404,
+                detail=f"attachment {attachment_id} file missing on disk",
+            )
+
+        mime = props.get("mime_type") or (
+            mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        )
+
+        def iterfile(chunk_size: int = 64 * 1024):
+            with full.open("rb") as f:
+                while True:
+                    chunk = f.read(chunk_size)
+                    if not chunk:
+                        break
+                    yield chunk
+
+        return StreamingResponse(
+            iterfile(),
+            media_type=mime,
+            headers={
+                "Content-Length": str(full.stat().st_size),
+                "Content-Disposition": (
+                    f'attachment; filename="{filename}"'
+                ),
+            },
+        )
+
+    @app.delete("/api/attachments/{attachment_id}")
+    def attachments_delete(attachment_id: str, request: Request):
+        graph = request.app.state.graph
+        node = _require_attachment(graph, attachment_id)
+        paper_id = _paper_for_attachment(graph, node)
+        filename = (node.properties or {}).get("filename")
+
+        # Best-effort file unlink; edges + node deletion follow regardless.
+        if paper_id and filename:
+            try:
+                full = graph.storage.resolve(
+                    "papers", "attachments",
+                    _attachment_rel(paper_id, filename),
+                )
+                if full.is_file():
+                    full.unlink()
+                # Try to clean up the now-empty paper-id directory.
+                try:
+                    full.parent.rmdir()
+                except OSError:
+                    pass
+            except Exception:
+                pass
+
+        ok = graph.delete_node(node.id)
+        return {"deleted": ok, "id": attachment_id}
