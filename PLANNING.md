@@ -308,9 +308,27 @@ Explicit retirements (delete the directories, remove install hooks):
 
 Skill-side data assumptions to scrub: references to `references/<id>/` folder layouts, `index.yaml`, `references.bib`, `<paper-id>-summary.md`, `themes/<name>.md`, `--database` / `--pdf-path` / `--summary-path` / `--graph-dir` flags. All of these become ansa UUIDs + HTTP calls.
 
+**Shipped (E):**
+
+Final literature skill set is **three**, not four — `pdf-retrieve` and `citation-fetch` both retired during the spike (the workflows they covered collapse into a one-line instruction inside the orchestrator):
+
+- `ansa-literature-review` (new) — orchestrator over `ansa` CLI / HTTP. Modes: add (`ansa paper import --doi|--arxiv|--pdf|--bib`), search/question (`ansa search`, `ansa query`, `ansa paper similar`), summarize (delegate → `paper-summarize`), synthesize (delegate → `theme-synthesize`), maintenance (`verify --dry-run`, `rekey --dry-run`, `fts rebuild`). Picks up two responsibilities the retired skills used to own: when `--doi` lands metadata but no PDF, instruct the user to grab the DOI page (Unpaywall one-liner included) and `import --pdf`; citation-graph discovery is deferred to Phase F entirely (orchestrator points at `ansa paper similar`).
+- `paper-summarize` — Phase B retarget plus a small scrub of the collection/tagging aside (the parenthetical referenced Phase D as future-tense; now in past tense via `ansa-literature-review`).
+- `theme-synthesize` — rewritten end-to-end. Theme = `collection(kind=theme)`; members via `in_collection` edges; synthesis text = a single `note` attached to the collection via `note_of`. Drops `themes/<name>.md` and `database-search`. Verified end-to-end against kamaji on paper `019e00e6-7f45-7c13-a058-77b301365be6` (`chklovskii2004maps`): create theme → add member → POST note with `attach_to=<theme-uuid>` → `GET /api/nodes/<theme>/notes` returned the note → cleanup left `/api/collections` empty.
+
+Retired (directories deleted from `agent-config/skills/`): `literature-review`, `obsidian-literature-review`, `citation-management`, `citation-fetch`, `database-search`, `database-check`, `pdf-retrieve`.
+
+Surviving non-orchestrator skill scrubbed: `literature-writer/SKILL.md` swapped `index.yaml`/`references.bib`/`database-search` references for `ansa search` / `ansa query` / `ansa paper scratchpad` + a one-line note that BibTeX export from ansa isn't implemented yet (when a `.bib` is needed, assemble manually). Out-of-scope per the prompt: `manuscript-planning` still references `database-search` and `index.yaml` — left alone; the `manuscript-*` family is untouched in E.
+
+Docs touched: `agent-config/docs/research-system.md` got a banner marking it stale (kept for history); the three-phase research arc still holds but the storage substrate moved to ansa. `agent-config/shared/AGENTS.md` "Common starting points" line updated.
+
+No `ansa-kg`-side changes needed. No redeploy.
+
 ### Phase F — citation graph extraction
 
 Currently deferred ("Crossref `reference[]` and arXiv refs are noisy; importers don't build `cites` edges"). Worth revisiting now that the regression-test harness is in place — capture a handful of papers where the reference list is clean (Crossref-deposited DOIs) and prototype `cites`-edge construction with provenance `"crossref-references"`. Decide from there whether noisy is fatal or just annoying.
+
+Phase E also retired the standalone `fetch_citation_graph.py` script (was in `citation-fetch`, which is gone). Phase F should rebuild citation-graph fetching as importer behavior writing `cites` edges directly into ansa — not a sidecar script writing YAML to a folder that no longer exists.
 
 Until then, `cites` edges are manual or via the thin `citation-fetch` helper.
 
