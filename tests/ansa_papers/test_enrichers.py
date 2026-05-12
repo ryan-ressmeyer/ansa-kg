@@ -53,6 +53,7 @@ def paper(client, tmp_path):
     summary = import_pdf(
         client, pdf,
         title="The cortical column", authors=["Mountcastle, Vernon"], year=1957,
+        enrich_crossref=False,
     )
     assert summary.papers_added == 1
     hits = client.query({"type": "paper", "limit": 1})

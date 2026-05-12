@@ -16,6 +16,16 @@ from ansa_api.app import create_app
 from ansa_cli.client import Client, ClientError
 
 
+@pytest.fixture(autouse=True)
+def _stub_resolver(monkeypatch):
+    """Verify routes call into metadata_resolver.resolve; the seeded papers
+    here exist only to exercise the route plumbing, not the network. Stub
+    it out so the bulk-verify tests don't take seconds each on a live
+    Crossref round-trip."""
+    from ansa_papers import metadata_resolver as mr
+    monkeypatch.setattr(mr, "resolve", lambda *a, **k: None)
+
+
 @pytest.fixture
 def client(graph_with_papers):
     """In-process Client for the papers-plugin app."""
@@ -80,15 +90,14 @@ def _seed_paper(graph, *, title: str = "Hello", year: int = 2024) -> str:
     return str(node.id)
 
 
-def test_verify_404_on_bogus_id(client, graph_with_papers):
+@pytest.mark.parametrize(
+    "bogus_id",
+    ["00000000-0000-0000-0000-000000000000", "not-a-uuid"],
+    ids=["unknown-uuid", "malformed-id"],
+)
+def test_verify_404_on_invalid_id(client, bogus_id):
     with pytest.raises(ClientError) as exc:
-        client.verify_paper("00000000-0000-0000-0000-000000000000")
-    assert exc.value.status == 404
-
-
-def test_verify_404_on_malformed_id(client):
-    with pytest.raises(ClientError) as exc:
-        client.verify_paper("not-a-uuid")
+        client.verify_paper(bogus_id)
     assert exc.value.status == 404
 
 
