@@ -346,10 +346,11 @@ Substrate (the `cites` edge schema and per-paper "Cites / Cited by" web panels) 
 - Resolving citations by title/author when no DOI is present is Phase G or beyond — too easy to manufacture false-positive `cites` edges from fuzzy matches.
 - No force-directed graph view; the existing detail-page panels are the visualization.
 
+**Backfill on kamaji (2026-05-12).** Across 45 papers in the production graph: 28 had Crossref reference lists, totalling 2073 DOI-tagged references. The extractor materialized 40 real `cites` edges (resolution rate ≈ 1.9%) and 2033 `cite_candidate` nodes. Validates the candidate-node design over a `properties.pending_cites` list: a 2033-element list scattered across 28 papers would be ugly to query and unworkable in the UI; a first-class node lets `ansa query '{"type":"cite_candidate"}'` answer "what papers does my graph reference but not contain?" directly. The 1.9% number will climb as the graph grows — every new paper imported with `ANSA_AUTO_CITES=1` triggers a reconcile pass that converts matching candidates into edges.
+
 **Follow-ups noted, deferred.**
 
-- After deploy, run `ansa --remote kamaji paper cites extract --all` and record the resolved-edges-vs-candidates ratio in this section. That number tells us whether the candidate-node pattern was worth the complexity vs. a simpler `properties.pending_cites` list.
-- The `ansa-literature-review` orchestrator should mention `cites` edges as a related-work substrate alongside `ansa paper similar`. One-line addition after the deploy confirms edges are populated in production.
+- Update `ansa-literature-review` orchestrator to mention `cites` edges as a related-work substrate alongside `ansa paper similar`. One-line addition.
 
 ## Open questions
 
