@@ -225,6 +225,37 @@ def paper_command_specs() -> list[CommandSpec]:
             ],
             route=Route(method="POST", path="/edges", body_style="json"),
         ),
+        # ---- paper cites extract ----------------------------------------
+        CommandSpec(
+            name="extract",
+            group_path=["paper", "cites"],
+            help="Build `cites` edges (+ candidates) from cached Crossref refs.",
+            args=[
+                Arg(name="paper_id", cli_name="--id",
+                    help="A single paper id.",
+                    bind=ArgBind(target="body", name="ids", transform="singleton_list")),
+                Arg(name="do_all", cli_name="--all", is_flag=True,
+                    help="Extract for every paper.",
+                    bind=ArgBind(target="body", name="all")),
+                Arg(name="limit", type="int", help="Stop after N papers.",
+                    bind=ArgBind(target="body", name="limit")),
+            ],
+            route=Route(method="POST", path="/papers/cites/extract",
+                        body_style="json", response="stream"),
+            render=Render(
+                info_template="  [{index}/{total}] {id}: +{edges_added} edges, +{candidates_added} candidates",
+            ),
+        ),
+        # ---- paper cites reconcile --------------------------------------
+        CommandSpec(
+            name="reconcile",
+            group_path=["paper", "cites"],
+            help="Resolve dangling cite_candidates against the current graph.",
+            args=[],
+            route=Route(method="POST", path="/papers/cites/reconcile",
+                        body_style="json", response="stream"),
+            render=Render(info_template=None),
+        ),
         # ---- paper attach add --------------------------------------------
         CommandSpec(
             name="add",

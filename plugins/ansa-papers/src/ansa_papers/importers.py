@@ -66,6 +66,28 @@ def _maybe_auto_enrich(client: Client, paper_id: str, *, has_pdf: bool) -> None:
             pass
 
 
+def _maybe_auto_cites(client: Client, paper_id: str) -> None:
+    """Synchronous citation extraction + reconciliation gated by env flag.
+
+    Best-effort: failures (e.g. malformed `_raw.crossref`) log via the
+    candidate-node mechanism but never break an import. Always runs the
+    reconciliation pass so a newly-landed paper resolves prior dangling
+    references even when extraction itself yields nothing.
+    """
+    if not _env_flag("ANSA_AUTO_CITES", True):
+        return
+    try:
+        from ansa_papers.citations import (
+            materialize_cites,
+            reconcile_candidates_for_paper,
+        )
+
+        materialize_cites(client, paper_id)
+        reconcile_candidates_for_paper(client, paper_id)
+    except Exception:
+        pass
+
+
 def _crossref_ua() -> str:
     import os
     return os.environ.get("ANSA_CROSSREF_UA", DEFAULT_UA)
@@ -252,6 +274,7 @@ def import_bibtex(
             summary=summary, provenance=provenance, cache=author_cache,
         )
         _maybe_auto_enrich(client, paper["id"], has_pdf=False)
+        _maybe_auto_cites(client, paper["id"])
 
     return summary
 
@@ -340,6 +363,7 @@ def import_doi(
         summary=summary, provenance=provenance, cache={},
     )
     _maybe_auto_enrich(client, paper["id"], has_pdf=False)
+    _maybe_auto_cites(client, paper["id"])
     return summary
 
 
@@ -459,6 +483,7 @@ def import_arxiv(
         summary=summary, provenance=provenance, cache={},
     )
     _maybe_auto_enrich(client, paper["id"], has_pdf=False)
+    _maybe_auto_cites(client, paper["id"])
     return summary
 
 
@@ -641,4 +666,5 @@ def import_pdf(
         summary=summary, provenance=provenance, cache={},
     )
     _maybe_auto_enrich(client, paper["id"], has_pdf=True)
+    _maybe_auto_cites(client, paper["id"])
     return summary

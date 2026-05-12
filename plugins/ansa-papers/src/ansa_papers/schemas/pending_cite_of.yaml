@@ -1,0 +1,4 @@
+type: pending_cite_of
+fields: {}
+valid_source_types: [cite_candidate]
+valid_target_types: [paper]

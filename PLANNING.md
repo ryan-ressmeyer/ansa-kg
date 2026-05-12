@@ -326,11 +326,30 @@ No `ansa-kg`-side changes needed. No redeploy.
 
 ### Phase F — citation graph extraction
 
-Currently deferred ("Crossref `reference[]` and arXiv refs are noisy; importers don't build `cites` edges"). Worth revisiting now that the regression-test harness is in place — capture a handful of papers where the reference list is clean (Crossref-deposited DOIs) and prototype `cites`-edge construction with provenance `"crossref-references"`. Decide from there whether noisy is fatal or just annoying.
+**Shipped (F):**
 
-Phase E also retired the standalone `fetch_citation_graph.py` script (was in `citation-fetch`, which is gone). Phase F should rebuild citation-graph fetching as importer behavior writing `cites` edges directly into ansa — not a sidecar script writing YAML to a folder that no longer exists.
+Substrate (the `cites` edge schema and per-paper "Cites / Cited by" web panels) already existed; what was missing was something that *populated* the edges. Phase F reads what `verify` / `set-doi` already cached under `properties._raw.crossref.reference[]` — no new network calls — and turns each DOI-bearing reference into either a real `cites` edge (target paper exists in the graph) or a first-class `cite_candidate` node pointing at the dangling DOI.
 
-Until then, `cites` edges are manual or via the thin `citation-fetch` helper.
+- **Extractor** in `plugins/ansa-papers/src/ansa_papers/citations.py`. `extract_tentative_cites(props)` walks `_raw.crossref.reference[]`, lowercases DOIs, emits `(ordinal, target_doi, raw)`. References without a DOI are silently dropped (Phase G territory). `materialize_cites(client, paper_id)` does the lookup-or-create-candidate dance; idempotent on re-run via existing-edge / existing-candidate guards. Provenance on every materialized artifact is `"crossref-references"`.
+- **Pending-cite pattern.** New `cite_candidate` node type (fields: `target_doi` required, `ordinal`, `reference_raw`) + `pending_cite_of` edge from candidate → source paper. Mirrors how `note` / `note_of` and `collection` / `in_collection` work — queryable, web-renderable, multigraph-safe. Decided against a `properties.pending_cites` list because querying "what papers does my graph mention but not contain?" becomes a first-class question.
+- **Self-healing reconciliation.** Every importer (`bibtex` / `doi` / `arxiv` / `pdf`) and `set_paper_doi` now call `_maybe_auto_cites(client, paper_id)` after the paper lands. It runs `materialize_cites` (in case the new paper itself has a Crossref reference list) and `reconcile_candidates_for_paper` (in case prior candidates were waiting for this DOI). Both gated by `ANSA_AUTO_CITES` (default `1`; tests' autouse fixture flips it `0`).
+- **HTTP surface.** Single-id `POST /api/papers/{id}/cites/extract` (JSON `CitesResult`). Bulk streaming `POST /api/papers/cites/extract` (`{ids? | all? | limit?}` → NDJSON `info | result`). Operator escape hatch `POST /api/papers/cites/reconcile` (one-shot reconcile of every dangling candidate against the graph). Three matching `Client` methods + a `paper cites` Click group (`extract`, `reconcile`) + CommandSpecs for the dynamic remote CLI.
+- **Web shell.** Existing "Cites" / "Cited by" panels start populating automatically once edges exist (no Svelte code change). Added a "Pending citations (n)" sub-panel under the rels section listing dangling DOIs sourced from the paper, gated on `pendingCites.length > 0` — silent for papers without cached Crossref refs.
+- **Regression.** `tests/fixtures/regression/usrey-reid-1999/cites_expected.json` pins the full `(ordinal, target_doi)` tuple set the extractor should emit from that paper's `_raw.crossref.reference[]` (65 of 68 references carry DOIs). `tests/ansa_papers/test_citations.py` exercises the pure extractor against the captured Crossref response plus the materialize/reconcile/idempotency paths against in-memory graphs. `test_citations_api.py` covers the HTTP routes, streaming envelopes, and the auto-cites-on-import hook.
+- **Test count.** 299 → 304 (+12 new across two files; some test files net out on the count display).
+
+**Migration story.** No alembic revision needed. Node types are arbitrary strings in the `nodes` table; `cite_candidate` registers via `ansa_register_schemas` like every prior node type addition (`note`, `collection`, `attachment`). Same for `pending_cite_of` as an edge type. (The brief asked for one — verified by reading the migration history that none of those phases shipped one.)
+
+**Out of scope (revisit later).**
+
+- arXiv preprints don't have a clean Crossref reference list; arXiv-only papers won't have outgoing `cites` until someone wires up bbl-parsing or another source.
+- Resolving citations by title/author when no DOI is present is Phase G or beyond — too easy to manufacture false-positive `cites` edges from fuzzy matches.
+- No force-directed graph view; the existing detail-page panels are the visualization.
+
+**Follow-ups noted, deferred.**
+
+- After deploy, run `ansa --remote kamaji paper cites extract --all` and record the resolved-edges-vs-candidates ratio in this section. That number tells us whether the candidate-node pattern was worth the complexity vs. a simpler `properties.pending_cites` list.
+- The `ansa-literature-review` orchestrator should mention `cites` edges as a related-work substrate alongside `ansa paper similar`. One-line addition after the deploy confirms edges are populated in production.
 
 ## Open questions
 

@@ -707,6 +707,83 @@ def register(app: FastAPI) -> None:
 
         return StreamingResponse(_ndjson(gen()), media_type="application/x-ndjson")
 
+    # ---- citations ----------------------------------------------------
+
+    @app.post("/api/papers/{paper_id}/cites/extract")
+    def papers_cites_extract(paper_id: str, request: Request):
+        """Build `cites` edges (+ candidates) for one paper from cached Crossref."""
+        graph = request.app.state.graph
+        _require_paper(graph, paper_id)
+        client = Client.in_process(graph)
+        try:
+            from ansa_papers.citations import materialize_cites
+
+            res = materialize_cites(client, paper_id)
+            return res.as_dict()
+        finally:
+            client.close()
+
+    @app.post("/api/papers/cites/extract")
+    def papers_cites_extract_bulk(body: dict, request: Request):
+        """Bulk citation extraction. Streams `info` per paper + final `result`."""
+        graph = request.app.state.graph
+        client = Client.in_process(graph)
+        ids = body.get("ids")
+        all_flag = bool(body.get("all"))
+        limit = body.get("limit")
+        targets = _resolve_targets(client, ids=ids, all_flag=all_flag, limit=limit)
+
+        def gen():
+            from ansa_papers.citations import materialize_cites
+
+            results: list[dict] = []
+            totals = {
+                "edges_added": 0,
+                "edges_skipped": 0,
+                "candidates_added": 0,
+                "candidates_skipped": 0,
+            }
+            try:
+                for i, pid in enumerate(targets, 1):
+                    res = materialize_cites(client, pid)
+                    row = res.as_dict()
+                    results.append(row)
+                    for k in totals:
+                        totals[k] += row[k]
+                    yield {
+                        "type": "info", "index": i, "total": len(targets),
+                        "id": pid,
+                        "edges_added": row["edges_added"],
+                        "candidates_added": row["candidates_added"],
+                    }
+                yield {
+                    "type": "result",
+                    "total": len(targets),
+                    **totals,
+                    "results": results,
+                }
+            finally:
+                client.close()
+
+        return StreamingResponse(_ndjson(gen()), media_type="application/x-ndjson")
+
+    @app.post("/api/papers/cites/reconcile")
+    def papers_cites_reconcile(request: Request):
+        """One-shot reconciliation of dangling cite_candidates against the graph."""
+        graph = request.app.state.graph
+        client = Client.in_process(graph)
+
+        def gen():
+            from ansa_papers.citations import reconcile_all_candidates
+
+            try:
+                summary = reconcile_all_candidates(client)
+                yield {"type": "result", **summary}
+            finally:
+                client.close()
+
+        return StreamingResponse(_ndjson(gen()), media_type="application/x-ndjson")
+
     # ---- attachments --------------------------------------------------
 
     @app.post("/api/papers/{paper_id}/attachments", status_code=201)

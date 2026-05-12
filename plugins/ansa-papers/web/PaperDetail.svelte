@@ -139,6 +139,9 @@
   $: citedBy = (neighbors ?? []).filter(
     (n) => n.edge.type === 'cites' && n.edge.target === node.id
   );
+  $: pendingCites = (neighbors ?? []).filter(
+    (n) => n.edge.type === 'pending_cite_of' && n.edge.target === node.id
+  );
 </script>
 
 <div class="split">
@@ -239,6 +242,27 @@
         </ul>
       </div>
     </section>
+
+    {#if pendingCites.length}
+      <section class="pending">
+        <h3>Pending citations ({pendingCites.length})</h3>
+        <p class="muted">
+          References in this paper's Crossref metadata whose target paper isn't
+          in the graph yet. They'll auto-resolve into <code>cites</code> edges
+          when a paper with the matching DOI is imported.
+        </p>
+        <ul>
+          {#each pendingCites as p}
+            <li>
+              <a href="/nodes/{p.node.id}"><code>{p.node.properties?.target_doi}</code></a>
+              {#if p.node.properties?.ordinal}
+                <span class="muted">(ref #{p.node.properties.ordinal})</span>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
   </article>
 
   <aside class="scratchpad">

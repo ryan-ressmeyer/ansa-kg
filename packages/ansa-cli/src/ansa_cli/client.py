@@ -491,6 +491,27 @@ class Client:
         }
         return self._request_stream("POST", "/papers/enrich", json=body)
 
+    # ---- papers plugin: citations --------------------------------------
+
+    def extract_cites(self, paper_id: UUID | str) -> dict:
+        """Extract `cites` edges (and `cite_candidate` nodes) for one paper."""
+        return self._request("POST", f"/papers/{paper_id}/cites/extract")
+
+    def extract_cites_bulk(
+        self,
+        *,
+        ids: list[str] | None = None,
+        all: bool = False,
+        limit: int | None = None,
+    ) -> Iterator[dict]:
+        """Stream NDJSON events from `POST /papers/cites/extract`."""
+        body = {"ids": ids, "all": all, "limit": limit}
+        return self._request_stream("POST", "/papers/cites/extract", json=body)
+
+    def reconcile_cites(self) -> Iterator[dict]:
+        """Stream NDJSON events from `POST /papers/cites/reconcile`."""
+        return self._request_stream("POST", "/papers/cites/reconcile", json={})
+
     # ---- papers plugin: attachments ------------------------------------
 
     def create_attachment(

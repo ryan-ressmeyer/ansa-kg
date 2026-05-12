@@ -455,3 +455,61 @@ def paper_cite(ctx, socket_path, db_url, pretty, source_id, target_id, context):
         source=source_id, target=target_id, type="cites", properties=props,
     ))
     _emit(edge, pretty)
+
+
+@paper.group("cites")
+def paper_cites() -> None:
+    """Citation-graph extraction from cached Crossref reference lists."""
+
+
+@paper_cites.command("extract")
+@socket_option
+@db_option
+@pretty_option
+@click.option("--id", "paper_id", default=None, help="A single paper id.")
+@click.option("--all", "do_all", is_flag=True, help="Extract for every paper.")
+@click.option("--limit", type=int, default=None, help="Stop after N papers (with --all).")
+@click.pass_context
+def paper_cites_extract(ctx, socket_path, db_url, pretty, paper_id, do_all, limit):
+    """Build `cites` edges (+ `cite_candidate` nodes) from Crossref refs."""
+    if bool(paper_id) == bool(do_all):
+        click.echo(json.dumps({"error": "specify exactly one of --id, --all"}), err=True)
+        sys.exit(1)
+
+    client = _client_ctx(ctx, socket_path, db_url)
+
+    if paper_id:
+        out = _handle(lambda: client.extract_cites(paper_id))
+        _emit(out, pretty)
+        return
+
+    def _info(ev):
+        click.echo(
+            f"  [{ev['index']}/{ev['total']}] {ev['id'][:8]}: "
+            f"+{ev['edges_added']} edges, +{ev['candidates_added']} candidates",
+            err=True,
+        )
+
+    summary = _drain_stream(
+        client.extract_cites_bulk(all=True, limit=limit),
+        on_info=_info,
+    ) or {"type": "result"}
+
+    out = {k: v for k, v in summary.items() if k != "type"}
+    _emit(out, pretty)
+
+
+@paper_cites.command("reconcile")
+@socket_option
+@db_option
+@pretty_option
+@click.pass_context
+def paper_cites_reconcile(ctx, socket_path, db_url, pretty):
+    """Resolve any dangling `cite_candidate`s whose target DOI is now in the graph."""
+    client = _client_ctx(ctx, socket_path, db_url)
+    summary = _drain_stream(
+        client.reconcile_cites(),
+        on_info=lambda ev: None,
+    ) or {"type": "result"}
+    out = {k: v for k, v in summary.items() if k != "type"}
+    _emit(out, pretty)

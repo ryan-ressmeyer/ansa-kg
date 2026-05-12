@@ -1,0 +1,11 @@
+type: cite_candidate
+fields:
+  target_doi: { type: string,  required: true }
+  ordinal:    { type: integer, required: false }
+  # reference_raw is the original Crossref reference entry (dict).
+  # Stored on node.properties via Pydantic `extra="allow"` — no schema
+  # entry, because the type system has no `json`/`dict` primitive.
+provenance_default: "crossref-references"
+completeness:
+  weight:
+    target_doi: 1.0

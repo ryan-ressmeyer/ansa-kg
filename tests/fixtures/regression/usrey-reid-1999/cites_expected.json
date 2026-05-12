@@ -1,0 +1,267 @@
+{
+  "references_total": 68,
+  "references_with_doi": 65,
+  "references_without_doi": 3,
+  "tentative_cites": [
+    {
+      "ordinal": 1,
+      "target_doi": "10.1038/1609"
+    },
+    {
+      "ordinal": 2,
+      "target_doi": "10.1038/383815a0"
+    },
+    {
+      "ordinal": 4,
+      "target_doi": "10.1038/182728b0"
+    },
+    {
+      "ordinal": 5,
+      "target_doi": "10.1113/jphysiol.1962.sp006944"
+    },
+    {
+      "ordinal": 6,
+      "target_doi": "10.1523/jneurosci.11-05-01347.1991"
+    },
+    {
+      "ordinal": 7,
+      "target_doi": "10.1016/0042-6989(81)90167-x"
+    },
+    {
+      "ordinal": 8,
+      "target_doi": "10.1113/jphysiol.1985.sp015899"
+    },
+    {
+      "ordinal": 9,
+      "target_doi": "10.1038/newbio231191a0"
+    },
+    {
+      "ordinal": 10,
+      "target_doi": "10.1113/jphysiol.1971.sp009581"
+    },
+    {
+      "ordinal": 11,
+      "target_doi": "10.1038/2217"
+    },
+    {
+      "ordinal": 12,
+      "target_doi": "10.1016/0165-0270(93)90121-7"
+    },
+    {
+      "ordinal": 13,
+      "target_doi": "10.1113/jphysiol.1966.sp008107"
+    },
+    {
+      "ordinal": 14,
+      "target_doi": "10.1523/jneurosci.18-23-09870.1998"
+    },
+    {
+      "ordinal": 15,
+      "target_doi": "10.1038/380249a0"
+    },
+    {
+      "ordinal": 16,
+      "target_doi": "10.1085/jgp.41.3.543"
+    },
+    {
+      "ordinal": 17,
+      "target_doi": "10.1016/0042-6989(71)90186-6"
+    },
+    {
+      "ordinal": 18,
+      "target_doi": "10.1007/bf00344277"
+    },
+    {
+      "ordinal": 19,
+      "target_doi": "10.1152/jn.1992.68.6.2199"
+    },
+    {
+      "ordinal": 20,
+      "target_doi": "10.1152/jn.1995.74.4.1782"
+    },
+    {
+      "ordinal": 21,
+      "target_doi": "10.1002/cne.902590202"
+    },
+    {
+      "ordinal": 22,
+      "target_doi": "10.1113/jphysiol.1960.sp006375"
+    },
+    {
+      "ordinal": 23,
+      "target_doi": "10.1113/jphysiol.1961.sp006635"
+    },
+    {
+      "ordinal": 24,
+      "target_doi": "10.1113/jphysiol.1976.sp011594"
+    },
+    {
+      "ordinal": 25,
+      "target_doi": "10.1113/jphysiol.1972.sp010058"
+    },
+    {
+      "ordinal": 26,
+      "target_doi": "10.1152/jn.1987.58.6.1187"
+    },
+    {
+      "ordinal": 27,
+      "target_doi": "10.1113/jphysiol.1987.sp016737"
+    },
+    {
+      "ordinal": 28,
+      "target_doi": "10.1007/bf00240504"
+    },
+    {
+      "ordinal": 29,
+      "target_doi": "10.1152/jn.1953.16.1.37"
+    },
+    {
+      "ordinal": 30,
+      "target_doi": "10.1007/bf00237148"
+    },
+    {
+      "ordinal": 32,
+      "target_doi": "10.1016/0042-6989(82)90082-7"
+    },
+    {
+      "ordinal": 33,
+      "target_doi": "10.1038/291554a0"
+    },
+    {
+      "ordinal": 34,
+      "target_doi": "10.1152/jn.1992.68.6.2185"
+    },
+    {
+      "ordinal": 35,
+      "target_doi": "10.1152/jn.1972.35.1.65"
+    },
+    {
+      "ordinal": 36,
+      "target_doi": "10.1152/jn.1983.49.2.303"
+    },
+    {
+      "ordinal": 37,
+      "target_doi": "10.1152/jn.1983.49.2.350"
+    },
+    {
+      "ordinal": 38,
+      "target_doi": "10.1152/jn.1987.57.2.381"
+    },
+    {
+      "ordinal": 39,
+      "target_doi": "10.1016/0166-2236(89)90140-9"
+    },
+    {
+      "ordinal": 40,
+      "target_doi": "10.1017/s0952523800004934"
+    },
+    {
+      "ordinal": 41,
+      "target_doi": "10.1126/science.270.5239.1207"
+    },
+    {
+      "ordinal": 42,
+      "target_doi": "10.1126/science.2035024"
+    },
+    {
+      "ordinal": 43,
+      "target_doi": "10.1523/jneurosci.14-01-00409.1994"
+    },
+    {
+      "ordinal": 44,
+      "target_doi": "10.1152/jn.1995.74.3.1222"
+    },
+    {
+      "ordinal": 45,
+      "target_doi": "10.1038/379728a0"
+    },
+    {
+      "ordinal": 46,
+      "target_doi": "10.1016/s0006-3495(67)86597-4"
+    },
+    {
+      "ordinal": 47,
+      "target_doi": "10.1093/cercor/3.1.69"
+    },
+    {
+      "ordinal": 48,
+      "target_doi": "10.1038/378281a0"
+    },
+    {
+      "ordinal": 49,
+      "target_doi": "10.1038/356716a0"
+    },
+    {
+      "ordinal": 50,
+      "target_doi": "10.1017/s0952523800011743"
+    },
+    {
+      "ordinal": 51,
+      "target_doi": "10.1016/0042-6989(65)90033-7"
+    },
+    {
+      "ordinal": 52,
+      "target_doi": "10.1152/jn.1967.30.5.1043"
+    },
+    {
+      "ordinal": 53,
+      "target_doi": "10.1152/jn.1990.64.1.206"
+    },
+    {
+      "ordinal": 54,
+      "target_doi": "10.1017/s0952523800007446"
+    },
+    {
+      "ordinal": 55,
+      "target_doi": "10.1007/bf00235642"
+    },
+    {
+      "ordinal": 56,
+      "target_doi": "10.1038/369479a0"
+    },
+    {
+      "ordinal": 57,
+      "target_doi": "10.1007/bf00235054"
+    },
+    {
+      "ordinal": 58,
+      "target_doi": "10.1146/annurev.ne.18.030195.003011"
+    },
+    {
+      "ordinal": 59,
+      "target_doi": "10.1007/bf00234800"
+    },
+    {
+      "ordinal": 60,
+      "target_doi": "10.1152/jn.1981.45.1.107"
+    },
+    {
+      "ordinal": 61,
+      "target_doi": "10.1126/science.8235588"
+    },
+    {
+      "ordinal": 63,
+      "target_doi": "10.1016/0042-6989(85)90060-4"
+    },
+    {
+      "ordinal": 64,
+      "target_doi": "10.1152/jn.1981.46.2.191"
+    },
+    {
+      "ordinal": 65,
+      "target_doi": "10.1523/jneurosci.06-04-01160.1986"
+    },
+    {
+      "ordinal": 66,
+      "target_doi": "10.1146/annurev.physiol.61.1.435"
+    },
+    {
+      "ordinal": 67,
+      "target_doi": "10.1038/26487"
+    },
+    {
+      "ordinal": 68,
+      "target_doi": "10.1017/s0952523898154068"
+    }
+  ]
+}

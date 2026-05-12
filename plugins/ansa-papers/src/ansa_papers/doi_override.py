@@ -154,4 +154,28 @@ def set_paper_doi(
     client.update_node(paper_id, properties=new_props)
     if resolved is not None and rebuild_authors and resolved.authors:
         _rebuild_authored_by(client, paper_id, resolved.authors)
+
+    # DOI changed → any cite_candidate dangling on the new DOI now resolves.
+    # Also re-extract: a Crossref fetch may have populated `_raw.crossref.reference[]`
+    # for the first time.
+    if _env_flag("ANSA_AUTO_CITES", True):
+        try:
+            from ansa_papers.citations import (
+                materialize_cites,
+                reconcile_candidates_for_paper,
+            )
+
+            materialize_cites(client, paper_id)
+            reconcile_candidates_for_paper(client, paper_id)
+        except Exception:
+            pass
+
     return result
+
+
+def _env_flag(name: str, default: bool) -> bool:
+    import os
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")

@@ -26,9 +26,11 @@ def ansa_register_schemas(registry: TypeRegistry) -> None:
         ("paper.yaml", "node"),
         ("author.yaml", "node"),
         ("attachment.yaml", "node"),
+        ("cite_candidate.yaml", "node"),
         ("cites.yaml", "edge"),
         ("authored_by.yaml", "edge"),
         ("attached_to.yaml", "edge"),
+        ("pending_cite_of.yaml", "edge"),
     ):
         with resources.as_file(schema_pkg / fname) as p:
             registry.register(load_type_def(p, kind=kind))
