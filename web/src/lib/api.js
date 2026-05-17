@@ -24,6 +24,7 @@ export const api = {
     return request('GET', '/nodes' + (qs ? '?' + qs : ''));
   },
   getNode: (id) => request('GET', `/nodes/${id}`),
+  deleteNode: (id) => request('DELETE', `/nodes/${id}`),
   neighbors: (id) => request('GET', `/nodes/${id}/neighbors?direction=both`),
   setPaperDoi: (id, { doi, fetch = true, dry_run = false, rebuild_authors = true } = {}) =>
     request('POST', `/papers/${id}/doi`, { doi, fetch, dry_run, rebuild_authors }),
