@@ -25,6 +25,11 @@ export const api = {
   },
   getNode: (id) => request('GET', `/nodes/${id}`),
   deleteNode: (id) => request('DELETE', `/nodes/${id}`),
+  findOrphans: ({ type, edge, direction, limit } = {}) => {
+    const q = new URLSearchParams({ type, edge, direction });
+    if (limit != null) q.set('limit', String(limit));
+    return request('GET', '/orphans?' + q.toString());
+  },
   neighbors: (id) => request('GET', `/nodes/${id}/neighbors?direction=both`),
   setPaperDoi: (id, { doi, fetch = true, dry_run = false, rebuild_authors = true } = {}) =>
     request('POST', `/papers/${id}/doi`, { doi, fetch, dry_run, rebuild_authors }),

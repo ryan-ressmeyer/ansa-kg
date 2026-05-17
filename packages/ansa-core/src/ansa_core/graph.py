@@ -115,6 +115,42 @@ class Graph:
     def list_nodes(self, *, type: str | None = None, limit: int | None = None) -> list[Node]:
         return self.repo.list_nodes(type=type, limit=limit)
 
+    def find_orphans(
+        self,
+        *,
+        node_type: str,
+        edge_type: str,
+        direction: str,
+        limit: int | None = None,
+    ) -> list[Node]:
+        """Nodes of `node_type` with zero edges of `edge_type` attached in `direction`.
+
+        `direction="incoming"` → node has no edges of that type where it is the
+        target. `direction="outgoing"` → no edges where it is the source.
+        """
+        if direction not in ("incoming", "outgoing"):
+            raise ValueError(
+                f"direction must be 'incoming' or 'outgoing', got {direction!r}"
+            )
+        from sqlalchemy import and_, exists, select
+        from ansa_core.repository.schema import edges as edges_t, nodes as nodes_t
+        from ansa_core.repository.sqlite import _row_to_node
+
+        anchor = edges_t.c.target_id if direction == "incoming" else edges_t.c.source_id
+        subq = (
+            select(edges_t.c.id)
+            .where(and_(edges_t.c.type == edge_type, anchor == nodes_t.c.id))
+        )
+        stmt = (
+            select(nodes_t)
+            .where(and_(nodes_t.c.type == node_type, ~exists(subq)))
+            .order_by(nodes_t.c.created_at)
+        )
+        if limit is not None:
+            stmt = stmt.limit(limit)
+        with self.repo.engine.connect() as conn:  # type: ignore[attr-defined]
+            return [_row_to_node(r) for r in conn.execute(stmt)]
+
     def validate_node(self, node: Node) -> ValidationResult:
         return self.types.validate_node(node)
 

@@ -128,6 +128,23 @@ def register_routes(app: FastAPI) -> None:
             for e, n in pairs
         ]
 
+    @router.get("/orphans", response_model=list[Node])
+    def list_orphans(
+        type: str,
+        edge: str,
+        direction: str,
+        limit: int | None = None,
+        graph: Graph = Depends(_graph),
+    ) -> list[Node]:
+        if direction not in ("incoming", "outgoing"):
+            raise HTTPException(
+                status_code=400,
+                detail="direction must be incoming|outgoing",
+            )
+        return graph.find_orphans(
+            node_type=type, edge_type=edge, direction=direction, limit=limit,
+        )
+
     # ---- edges ---------------------------------------------------------
 
     @router.get("/edges", response_model=list[Edge])

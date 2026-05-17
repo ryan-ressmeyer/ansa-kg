@@ -1,7 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { api } from '$lib/api.js';
-  import { loadSlot } from '$lib/slots.js';
+  import { loadSlot, getOrphanRule } from '$lib/slots.js';
   import RowActions from '$lib/RowActions.svelte';
 
   let typeFilter = '';
@@ -10,6 +10,7 @@
   let nodeTypes = [];
   let selected = new Set();
   let busy = false;
+  let orphanMode = false;       // when true, the list shows only orphan results
 
   let ColumnsComponent = null;
   let FiltersComponent = null;
@@ -37,13 +38,20 @@
     nodeTypes = types.nodes;
 
     let list;
-    const useFts = search && typeFilter && FTS_TYPES.has(typeFilter);
-    if (useFts) {
-      const hits = await api.search({ q: search, type: typeFilter, limit: 200 });
-      // Hydrate hits to full node records, preserving rank order.
-      list = await Promise.all(hits.map((h) => api.getNode(h.node_id)));
+    if (orphanMode && typeFilter && getOrphanRule(typeFilter)) {
+      const rule = getOrphanRule(typeFilter);
+      list = await api.findOrphans({
+        type: typeFilter, edge: rule.edge, direction: rule.direction,
+      });
     } else {
-      list = await api.listNodes(typeFilter ? { type: typeFilter } : {});
+      const useFts = search && typeFilter && FTS_TYPES.has(typeFilter);
+      if (useFts) {
+        const hits = await api.search({ q: search, type: typeFilter, limit: 200 });
+        // Hydrate hits to full node records, preserving rank order.
+        list = await Promise.all(hits.map((h) => api.getNode(h.node_id)));
+      } else {
+        list = await api.listNodes(typeFilter ? { type: typeFilter } : {});
+      }
     }
 
     let filtered = list;
@@ -65,8 +73,29 @@
 
   async function onTypeChange() {
     selected = new Set();
+    orphanMode = false;
     await refreshSlots();
     await refresh();
+  }
+
+  async function findOrphans() {
+    orphanMode = true;
+    selected = new Set();
+    await refresh();
+  }
+
+  async function exitOrphanMode() {
+    orphanMode = false;
+    selected = new Set();
+    await refresh();
+  }
+
+  async function pruneAllOrphans() {
+    const ids = nodes.map((n) => n.id);
+    if (!ids.length) return;
+    if (!confirm(`Delete all ${ids.length} orphan ${typeFilter}(s)? This cannot be undone.`)) return;
+    await deleteNodes(ids);
+    // After prune, stay in orphan mode so the user sees the cleared list.
   }
 
   function toggleSelected(id) {
@@ -123,6 +152,7 @@
   // Re-run filtering when the plugin filter component changes its state.
   $: if (filterState) refresh();
   $: allSelected = nodes.length > 0 && nodes.every((n) => selected.has(n.id));
+  $: orphanRule = typeFilter ? getOrphanRule(typeFilter) : null;
 
   onMount(refresh);
 </script>
@@ -135,11 +165,34 @@
       {#each nodeTypes as t}<option value={t}>{t}</option>{/each}
     </select>
   </label>
-  <input placeholder="search properties..." bind:value={search} on:input={refresh} />
+  <input
+    placeholder="search properties..."
+    bind:value={search}
+    on:input={refresh}
+    disabled={orphanMode}
+  />
+  {#if orphanRule && !orphanMode}
+    <button type="button" class="orphan-trigger" on:click={findOrphans}>
+      Find orphans
+    </button>
+  {/if}
   {#if ActionsComponent}
     <span class="page-actions"><svelte:component this={ActionsComponent} /></span>
   {/if}
 </div>
+
+{#if orphanMode && orphanRule}
+  <div class="orphan-bar">
+    <span>
+      {nodes.length} orphan {typeFilter}{nodes.length === 1 ? '' : 's'}
+      <span class="muted">— {orphanRule.label}</span>
+    </span>
+    <button type="button" class="danger" on:click={pruneAllOrphans} disabled={busy || nodes.length === 0}>
+      Prune all
+    </button>
+    <button type="button" on:click={exitOrphanMode}>Cancel</button>
+  </div>
+{/if}
 
 {#if FiltersComponent}
   <div class="plugin-filters">
@@ -218,6 +271,23 @@
   }
   .bulk-bar button.danger { color: #b91c1c; border-color: #fca5a5; }
   .bulk-bar button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .orphan-trigger {
+    padding: 0.25rem 0.6rem; border: 1px solid #d4d4d8;
+    background: white; border-radius: 3px; cursor: pointer;
+  }
+  .orphan-bar {
+    display: flex; gap: 0.75rem; align-items: center;
+    margin-bottom: 0.75rem; padding: 0.5rem 0.75rem;
+    background: #fef9c3; border: 1px solid #fde68a; border-radius: 4px;
+    font-size: 0.9rem;
+  }
+  .orphan-bar .muted { color: #71717a; }
+  .orphan-bar button {
+    padding: 0.25rem 0.6rem; border: 1px solid #d4d4d8;
+    background: white; border-radius: 3px; cursor: pointer;
+  }
+  .orphan-bar button.danger { color: #b91c1c; border-color: #fca5a5; }
+  .orphan-bar button:disabled { opacity: 0.5; cursor: not-allowed; }
   input, select { padding: 0.25rem 0.5rem; }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #e4e4e7; font-size: 0.9rem; }

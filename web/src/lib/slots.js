@@ -30,3 +30,13 @@ export function hasSlot(slotName, type) {
   }
   return false;
 }
+
+// Orphan rule lookup. Returns { edge, direction, label } if any plugin
+// declared an orphan rule for the given node type, else null.
+export function getOrphanRule(type) {
+  for (const plugin of Object.values(plugins)) {
+    const rule = plugin?.orphanRules?.[type];
+    if (rule) return rule;
+  }
+  return null;
+}

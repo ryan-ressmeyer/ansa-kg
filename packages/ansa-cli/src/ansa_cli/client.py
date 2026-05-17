@@ -273,6 +273,19 @@ class Client:
             params["edge"] = edge_type
         return self._request("GET", f"/nodes/{node_id}/neighbors", params=params)
 
+    def find_orphans(
+        self,
+        *,
+        type: str,
+        edge: str,
+        direction: str,
+        limit: int | None = None,
+    ) -> list[dict]:
+        params: dict = {"type": type, "edge": edge, "direction": direction}
+        if limit is not None:
+            params["limit"] = limit
+        return self._request("GET", "/orphans", params=params)
+
     # ---- edges ---------------------------------------------------------
 
     def list_edges(

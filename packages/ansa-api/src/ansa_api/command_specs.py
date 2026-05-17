@@ -144,6 +144,26 @@ def core_command_specs() -> list[CommandSpec]:
             ],
             route=Route(method="POST", path="/query", body_style="json"),
         ),
+        # ---- orphans ---------------------------------------------------
+        CommandSpec(
+            name="list",
+            group_path=["orphans"],
+            help="List nodes of TYPE with no EDGE attached in DIRECTION.",
+            args=[
+                Arg(name="ntype", cli_name="--type", required=True,
+                    help="Node type to scan.",
+                    bind=ArgBind(target="query", name="type")),
+                Arg(name="edge_type", cli_name="--edge", required=True,
+                    help="Anchor edge type.",
+                    bind=ArgBind(target="query", name="edge")),
+                Arg(name="direction", type="choice",
+                    choices=["incoming", "outgoing"], required=True,
+                    bind=ArgBind(target="query", name="direction")),
+                Arg(name="limit", type="int",
+                    bind=ArgBind(target="query", name="limit")),
+            ],
+            route=Route(method="GET", path="/orphans"),
+        ),
         # ---- neighbors -------------------------------------------------
         CommandSpec(
             name="neighbors",

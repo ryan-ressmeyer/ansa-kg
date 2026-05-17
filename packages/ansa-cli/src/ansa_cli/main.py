@@ -259,6 +259,80 @@ def node_rm(ctx, socket_path, db_url, node_id):
     emit(out)
 
 
+# ---- orphans group -----------------------------------------------------
+
+@cli.group()
+def orphans():
+    """Find/prune nodes with no anchor edge."""
+
+
+def _orphan_options(f):
+    f = click.option(
+        "--direction", required=True,
+        type=click.Choice(["incoming", "outgoing"]),
+        help="Direction the anchor edge would attach to the node.",
+    )(f)
+    f = click.option(
+        "--edge", "edge_type", required=True,
+        help="Anchor edge type (e.g. authored_by).",
+    )(f)
+    f = click.option(
+        "--type", "ntype", required=True,
+        help="Node type to scan (e.g. author).",
+    )(f)
+    return f
+
+
+@orphans.command("list")
+@socket_option
+@db_option
+@pretty_option
+@_orphan_options
+@click.option("--limit", default=None, type=int)
+@click.pass_context
+def orphans_list(ctx, socket_path, db_url, pretty, ntype, edge_type, direction, limit):
+    """List orphan nodes."""
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.find_orphans(
+        type=ntype, edge=edge_type, direction=direction, limit=limit,
+    ))
+    emit(out, pretty)
+
+
+@orphans.command("prune")
+@socket_option
+@db_option
+@_orphan_options
+@click.option("--yes", is_flag=True, help="Skip confirmation prompt.")
+@click.pass_context
+def orphans_prune(ctx, socket_path, db_url, ntype, edge_type, direction, yes):
+    """Delete orphan nodes (with confirmation)."""
+    client = _client_ctx(ctx, socket_path, db_url)
+    orphan_list = _handle(lambda: client.find_orphans(
+        type=ntype, edge=edge_type, direction=direction,
+    ))
+    if not orphan_list:
+        click.echo("No orphans found.")
+        return
+    click.echo(f"Found {len(orphan_list)} orphan {ntype}(s).")
+    if not yes:
+        click.confirm(
+            f"Delete {len(orphan_list)} node(s)? This cannot be undone.",
+            abort=True,
+        )
+    failed: list[str] = []
+    for n in orphan_list:
+        nid = n["id"]
+        try:
+            client.delete_node(nid)
+        except Exception as e:  # noqa: BLE001
+            failed.append(f"{nid[:8]}: {e}")
+    deleted = len(orphan_list) - len(failed)
+    click.echo(f"Deleted {deleted} node(s).")
+    if failed:
+        click.echo("Failures:\n  " + "\n  ".join(failed), err=True)
+
+
 # ---- edge group --------------------------------------------------------
 
 @cli.group()
