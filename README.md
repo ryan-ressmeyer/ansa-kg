@@ -1,6 +1,13 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="logo/banner-dark.png">
+    <img src="logo/banner.png" alt="ansa — Anastomotic Node Store & API" width="720">
+  </picture>
+</p>
+
 # ANSA-KG
 
-**A**nastomotic **N**ode **S**tore & **A**PI — a minimal, plugin-extensible knowledge graph.
+A minimal, plugin-extensible knowledge graph.
 
 The name comes from *ansa* (Latin for "loop" or "handle"; in anatomy, a small anastomotic loop). It captures what the tool is for: weaving previously separate knowledge into a network where flow becomes possible across the joins.
 
