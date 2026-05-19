@@ -113,6 +113,61 @@ def test_set_doi_route_reports_duplicate_conflict(http, graph_with_papers):
     assert "already used" in r.json()["detail"]
 
 
+def test_set_doi_route_clear_unsets_doi_and_metadata_signals(http, graph_with_papers):
+    paper = graph_with_papers.add_node(
+        "paper",
+        {
+            "title": "Spike sorting",
+            "doi": "10.5040/bogus",
+            "metadata_source": "s2-match",
+            "metadata_score": 100,
+        },
+    )
+
+    r = http.post(f"/api/papers/{paper.id}/doi", json={"clear": True})
+
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "cleared"
+    assert body["old_doi"] == "10.5040/bogus"
+    assert body["new_doi"] is None
+    props = graph_with_papers.get_node(paper.id).properties
+    assert "doi" not in props
+    assert "metadata_source" not in props
+    assert "metadata_score" not in props
+
+
+def test_set_doi_route_rejects_missing_doi_and_clear(http, graph_with_papers):
+    paper = graph_with_papers.add_node("paper", {"title": "T"})
+    r = http.post(f"/api/papers/{paper.id}/doi", json={"fetch": False})
+    assert r.status_code in (400, 422)
+
+
+def test_set_doi_route_rejects_clear_with_doi(http, graph_with_papers):
+    paper = graph_with_papers.add_node("paper", {"title": "T"})
+    r = http.post(
+        f"/api/papers/{paper.id}/doi",
+        json={"clear": True, "doi": "10.1037/h0037368"},
+    )
+    assert r.status_code in (400, 422)
+
+
+def test_client_set_paper_doi_clear(graph_with_papers):
+    paper = graph_with_papers.add_node(
+        "paper", {"title": "T", "doi": "10.5040/bogus", "metadata_source": "s2-match"},
+    )
+    client = Client.in_process(graph_with_papers)
+    try:
+        result = client.set_paper_doi(paper.id, clear=True)
+    finally:
+        client.close()
+
+    assert result["status"] == "cleared"
+    assert result["new_doi"] is None
+    props = graph_with_papers.get_node(paper.id).properties
+    assert "doi" not in props
+
+
 def test_client_set_paper_doi_method(graph_with_papers):
     paper = graph_with_papers.add_node("paper", {"title": "Saccadic Suppression"})
     client = Client.in_process(graph_with_papers)

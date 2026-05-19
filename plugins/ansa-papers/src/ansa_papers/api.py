@@ -32,10 +32,11 @@ _DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$")
 
 
 class DOIUpdateBody(BaseModel):
-    doi: str
+    doi: str | None = None
     fetch: bool = True
     dry_run: bool = False
     rebuild_authors: bool = True
+    clear: bool = False
 
 
 class ScratchpadBody(BaseModel):
@@ -431,19 +432,36 @@ def register(app: FastAPI) -> None:
 
     @app.post("/api/papers/{paper_id}/doi")
     def papers_set_doi(paper_id: str, body: DOIUpdateBody, request: Request):
+        if body.clear and body.doi:
+            raise HTTPException(
+                status_code=400,
+                detail="--clear and an explicit DOI are mutually exclusive",
+            )
+        if not body.clear and not body.doi:
+            raise HTTPException(
+                status_code=400,
+                detail="provide a DOI or set clear=true",
+            )
         graph = request.app.state.graph
         client = Client.in_process(graph)
         try:
-            from ansa_papers.doi_override import DOIOverrideError, set_paper_doi
-
-            result = set_paper_doi(
-                client,
-                paper_id,
-                body.doi,
-                fetch=body.fetch,
-                dry_run=body.dry_run,
-                rebuild_authors=body.rebuild_authors,
+            from ansa_papers.doi_override import (
+                DOIOverrideError,
+                clear_paper_doi,
+                set_paper_doi,
             )
+
+            if body.clear:
+                result = clear_paper_doi(client, paper_id)
+            else:
+                result = set_paper_doi(
+                    client,
+                    paper_id,
+                    body.doi,
+                    fetch=body.fetch,
+                    dry_run=body.dry_run,
+                    rebuild_authors=body.rebuild_authors,
+                )
             return result.as_dict()
         except DOIOverrideError as e:
             status = 409 if "already used" in str(e) else 400

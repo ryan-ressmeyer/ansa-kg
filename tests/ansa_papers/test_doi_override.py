@@ -99,6 +99,65 @@ def test_set_paper_doi_rejects_duplicate_doi(graph_with_papers):
     client.close()
 
 
+def test_clear_paper_doi_removes_doi_and_metadata_signals_preserving_rest(graph_with_papers):
+    from ansa_papers.doi_override import clear_paper_doi
+
+    client = make_client(graph_with_papers)
+    paper = client.add_node(
+        type="paper",
+        properties={
+            "title": "Fast and accurate spike sorting",
+            "citekey": "pachitariu2016fast",
+            "doi": "10.5040/bogus",
+            "year": 2016,
+            "metadata_source": "s2-match",
+            "metadata_score": 100,
+            "pdf": {"kind": "file_ref", "path": "papers/pdfs/pachitariu2016fast.pdf"},
+            "_raw": {"pdf_meta": {"title_candidates": ["KiloSort"]}},
+        },
+    )
+    author = client.add_node(type="author", properties={"name": "Pachitariu, M."})
+    client.add_edge(source=paper["id"], target=author["id"], type="authored_by")
+
+    try:
+        result = clear_paper_doi(client, paper["id"])
+    finally:
+        client.close()
+
+    assert result.status == "cleared"
+    assert result.old_doi == "10.5040/bogus"
+    assert result.new_doi is None
+    assert result.source == "doi-cleared"
+
+    updated = graph_with_papers.get_node(paper["id"]).properties
+    assert "doi" not in updated
+    assert "metadata_source" not in updated
+    assert "metadata_score" not in updated
+    assert updated["citekey"] == "pachitariu2016fast"
+    assert updated["title"] == "Fast and accurate spike sorting"
+    assert updated["year"] == 2016
+    assert updated["pdf"]["path"] == "papers/pdfs/pachitariu2016fast.pdf"
+    assert updated["_raw"]["pdf_meta"] == {"title_candidates": ["KiloSort"]}
+
+    authored = graph_with_papers.list_edges(source=paper["id"], type="authored_by")
+    assert len(authored) == 1
+
+
+def test_clear_paper_doi_idempotent_when_no_doi(graph_with_papers):
+    from ansa_papers.doi_override import clear_paper_doi
+
+    client = make_client(graph_with_papers)
+    paper = client.add_node(type="paper", properties={"title": "No DOI here"})
+    try:
+        result = clear_paper_doi(client, paper["id"])
+    finally:
+        client.close()
+
+    assert result.status == "cleared"
+    assert result.old_doi is None
+    assert result.new_doi is None
+
+
 def test_set_paper_doi_dry_run_does_not_write(graph_with_papers):
     from ansa_papers.doi_override import set_paper_doi
 

@@ -302,7 +302,11 @@ def paper_rekey(
 @db_option
 @pretty_option
 @click.argument("paper_id")
-@click.argument("doi")
+@click.argument("doi", required=False)
+@click.option("--clear", is_flag=True,
+              help="Unset the paper's DOI (and metadata_source/metadata_score). "
+                   "For papers without a canonical DOI (e.g. NeurIPS proceedings) "
+                   "or to undo a bad metadata-verify match.")
 @click.option("--fetch/--no-fetch", default=True, show_default=True,
               help="Fetch Crossref metadata for the DOI and update descriptive fields.")
 @click.option("--dry-run", is_flag=True, help="Show the proposed update without writing.")
@@ -310,13 +314,20 @@ def paper_rekey(
               help="When fetching Crossref metadata, replace authored_by edges.")
 @click.pass_context
 def paper_set_doi(
-    ctx, socket_path, db_url, pretty, paper_id, doi, fetch, dry_run, rebuild_authors,
+    ctx, socket_path, db_url, pretty, paper_id, doi, clear, fetch, dry_run, rebuild_authors,
 ):
-    """Set PAPER_ID's DOI; optionally refresh metadata from Crossref."""
+    """Set PAPER_ID's DOI; optionally refresh metadata from Crossref.
+
+    Pass --clear instead of a DOI to remove the DOI entirely.
+    """
+    if clear and doi:
+        raise click.UsageError("--clear and an explicit DOI are mutually exclusive")
+    if not clear and not doi:
+        raise click.UsageError("provide a DOI argument or pass --clear")
     client = _client_ctx(ctx, socket_path, db_url)
     out = _handle(lambda: client.set_paper_doi(
         paper_id, doi=doi, fetch=fetch, dry_run=dry_run,
-        rebuild_authors=rebuild_authors,
+        rebuild_authors=rebuild_authors, clear=clear,
     ))
     _emit(out, pretty)
 

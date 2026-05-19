@@ -25,9 +25,9 @@ class DOIOverrideError(ValueError):
 @dataclass
 class DOIOverrideResult:
     paper_id: str
-    status: str  # updated | dry-run
+    status: str  # updated | dry-run | cleared
     old_doi: str | None
-    new_doi: str
+    new_doi: str | None
     source: str
     fetched: bool
     title: str | None = None
@@ -171,6 +171,34 @@ def set_paper_doi(
             pass
 
     return result
+
+
+def clear_paper_doi(client, paper_id: str) -> DOIOverrideResult:
+    """Unset a paper's DOI and its metadata-verify provenance.
+
+    Drops `doi`, `metadata_source`, `metadata_score`. Leaves `_raw`, title,
+    year, authors, citekey, pdf, text, and embeddings untouched. Idempotent.
+    """
+    paper = client.get_node(paper_id)
+    if paper.get("type") != "paper":
+        raise DOIOverrideError(f"node {paper_id} is not a paper")
+
+    props = dict(paper.get("properties") or {})
+    old_doi = props.get("doi")
+    new_props = {k: v for k, v in props.items() if k not in ("doi", "metadata_source", "metadata_score")}
+
+    client.update_node(paper_id, properties=new_props)
+
+    return DOIOverrideResult(
+        paper_id=str(paper_id),
+        status="cleared",
+        old_doi=old_doi,
+        new_doi=None,
+        source="doi-cleared",
+        fetched=False,
+        title=new_props.get("title"),
+        year=new_props.get("year"),
+    )
 
 
 def _env_flag(name: str, default: bool) -> bool:

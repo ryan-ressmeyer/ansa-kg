@@ -378,10 +378,11 @@ class Client:
         self,
         paper_id: UUID | str,
         *,
-        doi: str,
+        doi: str | None = None,
         fetch: bool = True,
         dry_run: bool = False,
         rebuild_authors: bool = True,
+        clear: bool = False,
     ) -> dict:
         return self._request(
             "POST",
@@ -391,6 +392,7 @@ class Client:
                 "fetch": fetch,
                 "dry_run": dry_run,
                 "rebuild_authors": rebuild_authors,
+                "clear": clear,
             },
         )
 

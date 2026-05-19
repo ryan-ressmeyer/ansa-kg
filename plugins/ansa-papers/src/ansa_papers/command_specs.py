@@ -178,8 +178,11 @@ def paper_command_specs() -> list[CommandSpec]:
             args=[
                 Arg(name="paper_id", is_argument=True, required=True,
                     bind=ArgBind(target="path_param", name="paper_id")),
-                Arg(name="doi", is_argument=True, required=True,
+                Arg(name="doi", is_argument=True, required=False,
                     bind=ArgBind(target="body", name="doi")),
+                Arg(name="clear", cli_name="--clear", is_flag=True,
+                    help="Unset the paper's DOI (and metadata_source/metadata_score).",
+                    bind=ArgBind(target="body", name="clear")),
                 Arg(name="fetch", flag_pair=True, default=True,
                     show_default=True,
                     help="Fetch Crossref metadata for the DOI.",
