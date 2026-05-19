@@ -394,6 +394,19 @@ class Client:
             },
         )
 
+    def replace_paper_pdf(
+        self,
+        paper_id: UUID | str,
+        *,
+        file_bytes: bytes,
+        filename: str = "upload.pdf",
+    ) -> dict:
+        """Upload (or replace) the primary PDF on a paper node."""
+        files = {"file": (filename, file_bytes, "application/pdf")}
+        return self._request(
+            "POST", f"/papers/{paper_id}/pdf", files=files,
+        )
+
     def get_scratchpad(self, paper_id: UUID | str) -> dict:
         return self._request("GET", f"/papers/{paper_id}/scratchpad")
 

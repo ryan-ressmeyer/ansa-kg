@@ -321,6 +321,25 @@ def paper_set_doi(
     _emit(out, pretty)
 
 
+@paper.command("set-pdf")
+@socket_option
+@db_option
+@pretty_option
+@click.argument("paper_id")
+@click.argument("pdf_path", type=click.Path(exists=True, dir_okay=False))
+@click.pass_context
+def paper_set_pdf(ctx, socket_path, db_url, pretty, paper_id, pdf_path):
+    """Upload (or replace) PAPER_ID's primary PDF and refresh extracted text."""
+    from pathlib import Path as _P
+
+    client = _client_ctx(ctx, socket_path, db_url)
+    data = _P(pdf_path).read_bytes()
+    out = _handle(lambda: client.replace_paper_pdf(
+        paper_id, file_bytes=data, filename=_P(pdf_path).name,
+    ))
+    _emit(out, pretty)
+
+
 @paper.command("similar")
 @socket_option
 @db_option

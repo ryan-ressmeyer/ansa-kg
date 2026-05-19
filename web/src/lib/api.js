@@ -119,6 +119,19 @@ export const api = {
     return request('PATCH', `/attachments/${id}`, payload);
   },
   deleteAttachment: (id) => request('DELETE', `/attachments/${id}`),
+  replacePaperPdf: async (paperId, file) => {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    const r = await fetch(`/api/papers/${paperId}/pdf`, {
+      method: 'POST',
+      body: form,
+    });
+    if (!r.ok) {
+      const txt = await r.text();
+      throw new Error(`${r.status}: ${txt}`);
+    }
+    return r.json();
+  },
   uploadAttachment: async (paperId, file, { kind, title, description } = {}) => {
     const form = new FormData();
     form.append('file', file, file.name);

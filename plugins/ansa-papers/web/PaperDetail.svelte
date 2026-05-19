@@ -23,6 +23,45 @@
   let doiError = null;
   let doiMessage = null;
 
+  let pdfFileInput;
+  let pdfUploading = false;
+  let pdfError = null;
+  let pdfMessage = null;
+
+  function pickPdf() {
+    if (pdfUploading) return;
+    pdfError = null;
+    pdfMessage = null;
+    pdfFileInput?.click();
+  }
+
+  async function onPdfSelected(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    pdfUploading = true;
+    pdfError = null;
+    pdfMessage = null;
+    try {
+      const result = await api.replacePaperPdf(node.id, file);
+      [node, neighbors] = await Promise.all([api.getNode(node.id), api.neighbors(node.id)]);
+      pdfMessage = result.replaced
+        ? `Replaced PDF (${formatBytes(result.size_bytes)}, text: ${result.text_status}).`
+        : `Uploaded PDF (${formatBytes(result.size_bytes)}, text: ${result.text_status}).`;
+    } catch (e) {
+      pdfError = String(e.message || e);
+    } finally {
+      pdfUploading = false;
+    }
+  }
+
+  function formatBytes(n) {
+    if (n == null) return '?';
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  }
+
   // Scratchpad state
   let scratchBody = '';
   let scratchOriginal = '';
@@ -144,6 +183,14 @@
   );
 </script>
 
+<input
+  type="file"
+  accept="application/pdf"
+  bind:this={pdfFileInput}
+  on:change={onPdfSelected}
+  style="display:none"
+/>
+
 <div class="split">
   <article class="paper">
     <header>
@@ -203,7 +250,25 @@
       <section class="pdf">
         <h3>PDF</h3>
         <iframe src={pdfUrl} title="PDF"></iframe>
-        <p class="dl"><a href={pdfUrl} target="_blank" rel="noopener">Open in new tab</a></p>
+        <p class="dl">
+          <a href={pdfUrl} target="_blank" rel="noopener">Open in new tab</a>
+          <span class="sep">·</span>
+          <button class="linkbtn" type="button" on:click={pickPdf} disabled={pdfUploading}>
+            {pdfUploading ? 'Uploading…' : 'Replace PDF'}
+          </button>
+        </p>
+        {#if pdfError}<p class="err">PDF upload failed: {pdfError}</p>{/if}
+        {#if pdfMessage}<p class="ok">{pdfMessage}</p>{/if}
+      </section>
+    {:else}
+      <section class="pdf-missing">
+        <h3>PDF</h3>
+        <p class="muted">No PDF attached to this paper.</p>
+        <button type="button" on:click={pickPdf} disabled={pdfUploading}>
+          {pdfUploading ? 'Uploading…' : 'Upload PDF'}
+        </button>
+        {#if pdfError}<p class="err">PDF upload failed: {pdfError}</p>{/if}
+        {#if pdfMessage}<p class="ok">{pdfMessage}</p>{/if}
       </section>
     {/if}
 
@@ -349,7 +414,11 @@
   .ok { color: #15803d; font-size: 0.85rem; }
   .abstract p { line-height: 1.5; }
   .pdf iframe { width: 100%; height: 70vh; border: 1px solid #e4e4e7; }
-  .dl { font-size: 0.85rem; }
+  .dl { font-size: 0.85rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .dl .sep { color: #d4d4d8; }
+  .pdf-missing { margin: 1rem 0; padding: 0.75rem 1rem; border: 1px dashed #d4d4d8; border-radius: 0.5rem; background: #fafafa; }
+  .pdf-missing button { padding: 0.35rem 0.75rem; font-size: 0.85rem; }
+  .pdf-missing .muted { margin: 0 0 0.5rem; }
   .rels { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 1rem; }
   .rels ul { list-style: none; padding: 0; }
   .rels li { padding: 0.2rem 0; border-bottom: 1px solid #f4f4f5; }

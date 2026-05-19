@@ -195,6 +195,21 @@ def paper_command_specs() -> list[CommandSpec]:
             route=Route(method="POST", path="/papers/{paper_id}/doi",
                         body_style="json"),
         ),
+        # ---- paper set-pdf -----------------------------------------------
+        CommandSpec(
+            name="set-pdf",
+            group_path=["paper"],
+            help="Upload (or replace) PAPER_ID's primary PDF; auto-refreshes text.",
+            args=[
+                Arg(name="paper_id", is_argument=True, required=True,
+                    bind=ArgBind(target="path_param", name="paper_id")),
+                Arg(name="pdf_path", is_argument=True, required=True,
+                    type="path",
+                    bind=ArgBind(target="multipart_file_bytes", name="file")),
+            ],
+            route=Route(method="POST", path="/papers/{paper_id}/pdf",
+                        body_style="multipart"),
+        ),
         # ---- paper similar -----------------------------------------------
         CommandSpec(
             name="similar",

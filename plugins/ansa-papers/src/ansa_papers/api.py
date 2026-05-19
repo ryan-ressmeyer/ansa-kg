@@ -12,6 +12,7 @@ terminal summary payload (always exactly one).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import mimetypes
 import re
@@ -451,6 +452,73 @@ def register(app: FastAPI) -> None:
             raise HTTPException(status_code=400, detail=str(e))
         finally:
             client.close()
+
+    @app.post("/api/papers/{paper_id}/pdf")
+    def papers_replace_pdf(
+        paper_id: str,
+        request: Request,
+        file: UploadFile = File(...),
+    ):
+        """Upload (or replace) the primary PDF for a paper.
+
+        Overwrites `papers/pdfs/<citekey>.pdf`, updates `properties.pdf`
+        with the new path + content_hash, and runs `refresh_text` so the
+        extracted-text sidecar matches. Embedding is left alone — re-run
+        `enrich --embed` if the text materially changed.
+        """
+        graph = request.app.state.graph
+        try:
+            uid = UUID(paper_id)
+        except ValueError:
+            raise HTTPException(status_code=404, detail=f"paper {paper_id} not found")
+        node = graph.get_node(uid)
+        if node is None or node.type != "paper":
+            raise HTTPException(status_code=404, detail=f"paper {paper_id} not found")
+
+        data = file.file.read()
+        if not data:
+            raise HTTPException(status_code=400, detail="empty pdf upload")
+        if not data.startswith(b"%PDF-"):
+            raise HTTPException(
+                status_code=400,
+                detail="not a PDF (missing %PDF- header)",
+            )
+
+        props = dict(node.properties or {})
+        citekey = props.get("citekey") or paper_id
+        rel_path = f"{citekey}.pdf"
+        old_pdf = props.get("pdf") or {}
+        replaced = bool(old_pdf.get("path"))
+        content_hash = hashlib.sha256(data).hexdigest()
+
+        graph.storage.put("papers", "pdfs", rel_path, data)
+        props["pdf"] = {
+            "kind": "file_ref",
+            "path": f"papers/pdfs/{rel_path}",
+            "content_hash": content_hash,
+            "managed_by_plugin": "papers",
+        }
+        node.properties = props
+        graph.update_node(node)
+
+        client = Client.in_process(graph)
+        try:
+            from ansa_papers.enrichers import refresh_text
+
+            result = refresh_text(client, paper_id)
+            text_status = result.status
+        finally:
+            client.close()
+
+        return {
+            "paper_id": paper_id,
+            "citekey": props.get("citekey"),
+            "pdf_path": props["pdf"]["path"],
+            "content_hash": content_hash,
+            "replaced": replaced,
+            "text_status": text_status,
+            "size_bytes": len(data),
+        }
 
     # ---- single-id ops ------------------------------------------------
 
