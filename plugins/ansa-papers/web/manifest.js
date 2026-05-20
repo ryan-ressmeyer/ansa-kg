@@ -27,6 +27,16 @@ export const slots = {
 // direction. The list view consults these to enable a "Prune orphans"
 // action. Direction matches the server: `incoming` means the node would
 // be the edge's target; `outgoing` means the source.
+// Per-node-type visual style for the graph view. `labelProp` names a property
+// to render as the node label (null = never labeled). `labelPriority` drives
+// zoom-based label visibility — higher = visible at more zoom levels.
+export const nodeStyles = {
+  paper:          { color: '#3b82f6', shape: 'ellipse',   size: 22, labelProp: 'title',    labelPriority: 10 },
+  author:         { color: '#a1a1aa', shape: 'ellipse',   size: 8,  labelProp: 'name',     labelPriority: 1 },
+  attachment:     { color: '#94a3b8', shape: 'rectangle', size: 12, labelProp: 'filename', labelPriority: 3 },
+  cite_candidate: { color: '#fca5a5', shape: 'triangle',  size: 10, labelProp: 'target_doi', labelPriority: 2 },
+};
+
 export const orphanRules = {
   author: {
     edge: 'authored_by',

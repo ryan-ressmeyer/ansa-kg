@@ -40,3 +40,103 @@ export function getOrphanRule(type) {
   }
   return null;
 }
+
+export const DEFAULT_NODE_STYLE = {
+  color: '#6366f1',
+  shape: 'ellipse',
+  size: 16,
+  labelProp: 'name',
+  labelPriority: 4,
+};
+
+// Merge plugin `nodeStyles` exports into { type → style }. Later plugins
+// win on conflict (registry key order).
+export function loadNodeStyles() {
+  const out = {};
+  for (const plugin of Object.values(plugins)) {
+    if (!plugin?.nodeStyles) continue;
+    for (const [type, style] of Object.entries(plugin.nodeStyles)) {
+      out[type] = { ...DEFAULT_NODE_STYLE, ...style };
+    }
+  }
+  return out;
+}
+
+// Cytoscape stylesheet from a { type → style } map. Labels are gated by a
+// `.show-label` class the graph page toggles on zoom changes.
+export function compileCytoscapeStyle(styleMap) {
+  const sheet = [
+    { selector: 'node', style: {
+      'background-color': DEFAULT_NODE_STYLE.color,
+      'shape': DEFAULT_NODE_STYLE.shape,
+      'width': DEFAULT_NODE_STYLE.size,
+      'height': DEFAULT_NODE_STYLE.size,
+      'label': '',
+      'font-size': 10,
+      'color': '#18181b',
+      'text-valign': 'bottom',
+      'text-margin-y': 4,
+      'text-background-color': '#ffffff',
+      'text-background-opacity': 0.85,
+      'text-background-padding': 2,
+      'border-width': 0,
+    }},
+    { selector: 'node.show-label', style: { 'label': 'data(label)' } },
+    { selector: 'node:selected', style: {
+      'border-width': 3,
+      'border-color': '#18181b',
+      'label': 'data(label)',
+    }},
+    { selector: 'node.hidden', style: { 'display': 'none' } },
+    { selector: 'node.pinned', style: { 'border-width': 2, 'border-color': '#fbbf24' } },
+    { selector: 'edge', style: {
+      'line-color': '#d4d4d8',
+      'target-arrow-color': '#d4d4d8',
+      'target-arrow-shape': 'triangle',
+      'curve-style': 'bezier',
+      'width': 1,
+      'label': '',
+      'font-size': 8,
+      'color': '#71717a',
+    }},
+    { selector: 'edge.show-label', style: { 'label': 'data(label)' } },
+    { selector: 'edge:selected', style: {
+      'line-color': '#18181b',
+      'target-arrow-color': '#18181b',
+      'width': 2,
+      'label': 'data(label)',
+    }},
+  ];
+  for (const [type, style] of Object.entries(styleMap)) {
+    sheet.push({
+      selector: `node[type = "${type}"]`,
+      style: {
+        'background-color': style.color,
+        'shape': style.shape,
+        'width': style.size,
+        'height': style.size,
+      },
+    });
+  }
+  return sheet;
+}
+
+// Plugin-contributed sidebar entries. Host built-ins are merged in by the
+// layout; sort by `order` ascending.
+export function loadNavEntries() {
+  const out = [];
+  for (const [pluginKey, plugin] of Object.entries(plugins)) {
+    if (!Array.isArray(plugin?.pages)) continue;
+    for (const page of plugin.pages) {
+      if (!page?.path || !page?.label) continue;
+      out.push({
+        path: page.path,
+        label: page.label,
+        kind: page.kind === 'graph' ? 'graph' : 'list',
+        order: typeof page.order === 'number' ? page.order : 100,
+        source: pluginKey,
+      });
+    }
+  }
+  return out;
+}

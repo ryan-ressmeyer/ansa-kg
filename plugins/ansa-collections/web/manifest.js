@@ -14,3 +14,11 @@ export const slots = {
     collection: () => import('./CollectionCreateAction.svelte'),
   },
 };
+
+export const nodeStyles = {
+  collection: { color: '#f59e0b', shape: 'roundrectangle', size: 32, labelProp: 'name', labelPriority: 30 },
+};
+
+export const pages = [
+  { path: '/collections', label: 'Collections', kind: 'list', order: 40 },
+];

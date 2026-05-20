@@ -19,3 +19,13 @@ export const slots = {
     note: () => import('./NoteCreateAction.svelte'),
   },
 };
+
+export const nodeStyles = {
+  note: { color: '#10b981', shape: 'diamond', size: 14, labelProp: 'title', labelPriority: 5 },
+};
+
+// Top-level pages contributed to the host sidebar.
+// `kind` controls the leading glyph: 'graph' = ◉, 'list' = ☰.
+export const pages = [
+  { path: '/notes', label: 'Notes', kind: 'list', order: 30 },
+];
