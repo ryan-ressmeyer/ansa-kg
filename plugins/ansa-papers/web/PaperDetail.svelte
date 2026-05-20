@@ -27,6 +27,8 @@
   let pdfUploading = false;
   let pdfError = null;
   let pdfMessage = null;
+  let pdfFetching = false;
+  let pdfFetchResult = null;
 
   function pickPdf() {
     if (pdfUploading) return;
@@ -52,6 +54,45 @@
       pdfError = String(e.message || e);
     } finally {
       pdfUploading = false;
+    }
+  }
+
+  async function tryFetchPdf() {
+    if (pdfFetching) return;
+    pdfFetching = true;
+    pdfError = null;
+    pdfMessage = null;
+    pdfFetchResult = null;
+    try {
+      const r = await fetch(`/api/papers/${node.id}/pdf/fetch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      if (!r.ok) {
+        const text = await r.text();
+        try { throw new Error(JSON.parse(text).detail ?? text); }
+        catch { throw new Error(text); }
+      }
+      const result = await r.json();
+      pdfFetchResult = result;
+      if (result.status === 'fetched') {
+        [node, neighbors] = await Promise.all([api.getNode(node.id), api.neighbors(node.id)]);
+        const src = result.candidate?.source ?? 'unknown';
+        const tier = result.candidate?.tier ?? '?';
+        pdfMessage = `Fetched PDF from ${src} (tier ${tier}, ${formatBytes(result.size_bytes)}).`;
+      } else if (result.status === 'no_candidates') {
+        pdfError = 'No public PDF found by any resolver. Try uploading manually.';
+      } else if (result.status === 'all_failed') {
+        const tried = (result.candidates_tried || []).length;
+        pdfError = `Tried ${tried} source${tried === 1 ? '' : 's'}, none returned a valid PDF.`;
+      } else {
+        pdfError = `fetch returned status: ${result.status}`;
+      }
+    } catch (e) {
+      pdfError = String(e.message || e);
+    } finally {
+      pdfFetching = false;
     }
   }
 
@@ -249,6 +290,12 @@
     {#if pdfUrl}
       <section class="pdf">
         <h3>PDF</h3>
+        {#if props.pdf?.fetched_from}
+          <p class="provenance">
+            Source: {props.pdf.fetched_from.source}
+            (tier {props.pdf.fetched_from.tier}{props.pdf.fetched_from.version ? `, ${props.pdf.fetched_from.version}` : ''}{props.pdf.fetched_from.license ? `, ${props.pdf.fetched_from.license}` : ''})
+          </p>
+        {/if}
         <iframe src={pdfUrl} title="PDF"></iframe>
         <p class="dl">
           <a href={pdfUrl} target="_blank" rel="noopener">Open in new tab</a>
@@ -264,11 +311,30 @@
       <section class="pdf-missing">
         <h3>PDF</h3>
         <p class="muted">No PDF attached to this paper.</p>
-        <button type="button" on:click={pickPdf} disabled={pdfUploading}>
-          {pdfUploading ? 'Uploading…' : 'Upload PDF'}
-        </button>
-        {#if pdfError}<p class="err">PDF upload failed: {pdfError}</p>{/if}
+        <div class="pdf-actions">
+          <button type="button" on:click={pickPdf} disabled={pdfUploading || pdfFetching}>
+            {pdfUploading ? 'Uploading…' : 'Upload PDF'}
+          </button>
+          <button type="button" on:click={tryFetchPdf} disabled={pdfUploading || pdfFetching}>
+            {pdfFetching ? 'Searching…' : 'Try to fetch PDF'}
+          </button>
+        </div>
+        {#if pdfError}<p class="err">{pdfError}</p>{/if}
         {#if pdfMessage}<p class="ok">{pdfMessage}</p>{/if}
+        {#if pdfFetchResult && pdfFetchResult.candidates_tried?.length}
+          <details class="fetch-log">
+            <summary>{pdfFetchResult.candidates_tried.length} source{pdfFetchResult.candidates_tried.length === 1 ? '' : 's'} tried</summary>
+            <ul>
+              {#each pdfFetchResult.candidates_tried as a}
+                <li>
+                  <code>{a.source ?? '?'}</code>
+                  {#if a.tier}(tier {a.tier}){/if}
+                  — {a.error ?? `HTTP ${a.http_status ?? '?'}`}
+                </li>
+              {/each}
+            </ul>
+          </details>
+        {/if}
       </section>
     {/if}
 
@@ -419,6 +485,11 @@
   .pdf-missing { margin: 1rem 0; padding: 0.75rem 1rem; border: 1px dashed #d4d4d8; border-radius: 0.5rem; background: #fafafa; }
   .pdf-missing button { padding: 0.35rem 0.75rem; font-size: 0.85rem; }
   .pdf-missing .muted { margin: 0 0 0.5rem; }
+  .pdf-actions { display: flex; gap: 0.5rem; }
+  .provenance { margin: 0 0 0.4rem; color: #6b7280; font-size: 0.8rem; }
+  .fetch-log { margin-top: 0.5rem; font-size: 0.8rem; color: #525252; }
+  .fetch-log ul { margin: 0.3rem 0 0 1rem; padding: 0; }
+  .fetch-log code { background: #f3f4f6; padding: 0 0.25rem; border-radius: 3px; }
   .rels { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 1rem; }
   .rels ul { list-style: none; padding: 0; }
   .rels li { padding: 0.2rem 0; border-bottom: 1px solid #f4f4f5; }

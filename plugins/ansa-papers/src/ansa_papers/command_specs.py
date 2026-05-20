@@ -44,6 +44,10 @@ def paper_command_specs() -> list[CommandSpec]:
                     cli_name="--enrich-crossref",
                     help="When the PDF carries a DOI, fetch Crossref metadata to fill gaps.",
                     bind=ArgBind(target="multipart_field", name="enrich_crossref")),
+                Arg(name="fetch_pdf", flag_pair=True, default=True,
+                    cli_name="--fetch-pdf",
+                    help="After a DOI/arXiv import, best-effort download a public PDF.",
+                    bind=ArgBind(target="multipart_field", name="fetch_pdf")),
                 Arg(name="provenance",
                     help="Override default provenance string.",
                     bind=ArgBind(target="multipart_field", name="provenance")),
@@ -212,6 +216,34 @@ def paper_command_specs() -> list[CommandSpec]:
             ],
             route=Route(method="POST", path="/papers/{paper_id}/pdf",
                         body_style="multipart"),
+        ),
+        # ---- paper fetch-pdf --------------------------------------------
+        # Always routed through the bulk streaming endpoint; --id sends
+        # ids=[X] via singleton_list, mirroring `paper verify` / `rekey`.
+        CommandSpec(
+            name="fetch-pdf",
+            group_path=["paper"],
+            help="Best-effort download a public PDF for one or many papers.",
+            args=[
+                Arg(name="paper_id", cli_name="--id",
+                    help="A single paper id.",
+                    bind=ArgBind(target="body", name="ids",
+                                 transform="singleton_list")),
+                Arg(name="all_missing", cli_name="--all-missing", is_flag=True,
+                    help="Fetch for every paper without a PDF.",
+                    bind=ArgBind(target="body", name="all_missing")),
+                Arg(name="limit", type="int",
+                    help="Stop after N papers.",
+                    bind=ArgBind(target="body", name="limit")),
+                Arg(name="force", is_flag=True,
+                    help="Re-fetch even if the paper already has a PDF.",
+                    bind=ArgBind(target="body", name="force")),
+            ],
+            route=Route(method="POST", path="/papers/pdf/fetch",
+                        body_style="json", response="stream"),
+            render=Render(
+                info_template="  [{index}/{total}] {citekey}: {status} ({source})",
+            ),
         ),
         # ---- paper similar -----------------------------------------------
         CommandSpec(

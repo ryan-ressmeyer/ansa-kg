@@ -104,11 +104,22 @@ in
     environment = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
       default = { };
-      example = lib.literalExpression ''{ ANSA_AUTO_EMBED = "1"; }'';
+      example = lib.literalExpression ''
+        {
+          ANSA_AUTO_EMBED      = "1";
+          ANSA_UNPAYWALL_EMAIL = "you@example.com";  # enables PDF auto-fetch via Unpaywall
+        }
+      '';
       description = ''
         Extra environment variables for the unit. Merged after the
         module's defaults, so this overrides them. Note `ANSA_AUTO_MIGRATE`
         defaults to `"0"` (preStart owns migrations) — override with care.
+
+        For automatic PDF retrieval after DOI/arXiv imports, set
+        `ANSA_UNPAYWALL_EMAIL` (required for the Unpaywall resolver; the
+        other resolvers — Crossref `link`, OpenAlex, Europe PMC, arXiv,
+        bioRxiv — work without it). Disable entirely with
+        `ANSA_PDF_FETCH = "0"`.
       '';
     };
   };

@@ -409,6 +409,44 @@ class Client:
             "POST", f"/papers/{paper_id}/pdf", files=files,
         )
 
+    def fetch_paper_pdf(
+        self,
+        paper_id: UUID | str,
+        *,
+        tiers: list[str] | None = None,
+        force: bool = False,
+    ) -> dict:
+        """Best-effort download of a public PDF for a paper.
+
+        Server-side resolution against Unpaywall / Crossref-link /
+        OpenAlex / Europe PMC / arXiv / bioRxiv. Returns the same shape
+        the CLI prints.
+        """
+        body: dict = {"force": force}
+        if tiers is not None:
+            body["tiers"] = tiers
+        return self._request(
+            "POST", f"/papers/{paper_id}/pdf/fetch", json=body,
+        )
+
+    def fetch_paper_pdfs(
+        self,
+        *,
+        ids: list[str] | None = None,
+        all_missing: bool = False,
+        limit: int | None = None,
+        tiers: list[str] | None = None,
+        force: bool = False,
+    ) -> Iterator[dict]:
+        """Stream NDJSON events from `POST /papers/pdf/fetch`."""
+        body: dict = {
+            "ids": ids, "all_missing": all_missing, "limit": limit,
+            "force": force,
+        }
+        if tiers is not None:
+            body["tiers"] = tiers
+        return self._request_stream("POST", "/papers/pdf/fetch", json=body)
+
     def get_scratchpad(self, paper_id: UUID | str) -> dict:
         return self._request("GET", f"/papers/{paper_id}/scratchpad")
 

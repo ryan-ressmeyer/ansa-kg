@@ -39,6 +39,7 @@ def _disable_auto_enrich(monkeypatch):
     monkeypatch.setenv("ANSA_AUTO_EMBED", "0")
     monkeypatch.setenv("ANSA_AUTO_OCR_FOR_METADATA", "0")
     monkeypatch.setenv("ANSA_AUTO_CITES", "0")
+    monkeypatch.setenv("ANSA_PDF_FETCH", "0")
 
 
 @pytest.fixture

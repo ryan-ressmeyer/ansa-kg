@@ -87,6 +87,17 @@ class BulkEnrichBody(EnrichBody):
     limit: int | None = None
 
 
+class FetchPdfBody(BaseModel):
+    tiers: list[str] | None = None
+    force: bool = False
+
+
+class BulkFetchPdfBody(FetchPdfBody):
+    ids: list[str] | None = None
+    all_missing: bool = False
+    limit: int | None = None
+
+
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._\- ]+")
 
 
@@ -221,6 +232,7 @@ def _summary_to_dict(summary, paper_id: str | None) -> dict:
         "edges_added": summary.edges_added,
         "skipped": summary.skipped,
         "paper_ids": summary.paper_ids,
+        "pdf_fetch": getattr(summary, "pdf_fetch", None),
     }
 
 
@@ -310,6 +322,7 @@ def register(app: FastAPI) -> None:
         citekey: str | None = Form(None),
         provenance: str | None = Form(None),
         enrich_crossref: bool = Form(True),
+        fetch_pdf: bool = Form(True),
     ):
         sources = [bool(pdf), bool(doi), bool(arxiv)]
         if sum(sources) != 1:
@@ -351,6 +364,7 @@ def register(app: FastAPI) -> None:
                 summary = import_doi(
                     client, doi.strip(),
                     provenance=provenance or "crossref-import-web",
+                    fetch_pdf=fetch_pdf,
                 )
             else:
                 from ansa_papers.importers import import_arxiv
@@ -358,6 +372,7 @@ def register(app: FastAPI) -> None:
                 summary = import_arxiv(
                     client, arxiv.strip(),
                     provenance=provenance or "arxiv-import-web",
+                    fetch_pdf=fetch_pdf,
                 )
         except HTTPException:
             raise
@@ -537,6 +552,95 @@ def register(app: FastAPI) -> None:
             "text_status": text_status,
             "size_bytes": len(data),
         }
+
+    @app.post("/api/papers/{paper_id}/pdf/fetch")
+    def papers_fetch_pdf(paper_id: str, body: FetchPdfBody, request: Request):
+        """Best-effort fetch a public PDF for a paper via tiered resolvers."""
+        graph = request.app.state.graph
+        _require_paper(graph, paper_id)
+        client = Client.in_process(graph)
+        try:
+            from ansa_papers.pdf_fetch import fetch_pdf
+
+            result = fetch_pdf(
+                client, paper_id, tiers=body.tiers, force=body.force,
+            )
+            return result.as_dict()
+        finally:
+            client.close()
+
+    @app.post("/api/papers/pdf/fetch")
+    def papers_fetch_pdf_bulk(body: BulkFetchPdfBody, request: Request):
+        """Bulk PDF fetch. Streams `info` per paper + final `result`."""
+        selectors = sum(bool(x) for x in (body.ids, body.all_missing))
+        if selectors != 1:
+            raise HTTPException(
+                status_code=400,
+                detail="provide exactly one of: ids, all_missing",
+            )
+        graph = request.app.state.graph
+        client = Client.in_process(graph)
+
+        if body.ids:
+            for pid in body.ids:
+                try:
+                    node = client.get_node(pid)
+                except ClientError as e:
+                    client.close()
+                    raise HTTPException(status_code=e.status, detail=e.detail)
+                if node.get("type") != "paper":
+                    client.close()
+                    raise HTTPException(
+                        status_code=404, detail=f"paper {pid} not found",
+                    )
+            targets = list(body.ids)
+        else:
+            papers = client.query({"type": "paper", "limit": 100000})
+            targets = [
+                p["id"] for p in papers
+                if not (p.get("properties") or {}).get("pdf", {}).get("path")
+            ]
+        if body.limit:
+            targets = targets[: body.limit]
+
+        def gen():
+            from ansa_papers.pdf_fetch import fetch_pdf
+
+            results: list[dict] = []
+            fetched = 0
+            failed = 0
+            skipped = 0
+            try:
+                for i, pid in enumerate(targets, 1):
+                    res = fetch_pdf(
+                        client, pid, tiers=body.tiers, force=body.force,
+                    )
+                    row = res.as_dict()
+                    results.append(row)
+                    if res.status == "fetched":
+                        fetched += 1
+                    elif res.status.startswith("skipped"):
+                        skipped += 1
+                    else:
+                        failed += 1
+                    yield {
+                        "type": "info", "index": i, "total": len(targets),
+                        "id": res.paper_id, "citekey": res.citekey,
+                        "status": res.status,
+                        "source": res.candidate.source if res.candidate else None,
+                    }
+                yield {
+                    "type": "result",
+                    "total": len(targets),
+                    "fetched": fetched,
+                    "skipped": skipped,
+                    "failed": failed,
+                    "results": results,
+                }
+            finally:
+                client.close()
+
+        return StreamingResponse(_ndjson(gen()), media_type="application/x-ndjson")
 
     # ---- single-id ops ------------------------------------------------
 

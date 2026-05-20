@@ -103,12 +103,29 @@ class ImportSummary:
     edges_added: int = 0
     skipped: list[str] = None  # type: ignore[assignment]
     paper_ids: list[str] = None  # type: ignore[assignment]
+    pdf_fetch: dict | None = None
 
     def __post_init__(self):
         if self.skipped is None:
             self.skipped = []
         if self.paper_ids is None:
             self.paper_ids = []
+
+
+def _maybe_fetch_pdf(
+    client: Client, paper_id: str, *, enabled: bool | None,
+) -> dict | None:
+    """Run pdf_fetch.fetch_pdf when enabled. Soft-fails — returns None on error."""
+    if enabled is False:
+        return None
+    if enabled is None and not _env_flag("ANSA_PDF_FETCH", True):
+        return None
+    try:
+        from ansa_papers import pdf_fetch as _pf
+        result = _pf.fetch_pdf(client, paper_id)
+        return result.as_dict()
+    except Exception as e:
+        return {"status": f"failed:{type(e).__name__}", "error": str(e)}
 
 
 # ---------- citekey utilities -------------------------------------------
@@ -273,7 +290,13 @@ def import_bibtex(
             client, paper, _split_authors(fields.get("author", "")),
             summary=summary, provenance=provenance, cache=author_cache,
         )
-        _maybe_auto_enrich(client, paper["id"], has_pdf=False)
+        # bibtex import: only attempt fetch when we have something resolvable.
+        if doi or fields.get("eprint"):
+            pdf_result = _maybe_fetch_pdf(client, paper["id"], enabled=None)
+        else:
+            pdf_result = None
+        has_pdf = bool(pdf_result and pdf_result.get("status") == "fetched")
+        _maybe_auto_enrich(client, paper["id"], has_pdf=has_pdf)
         _maybe_auto_cites(client, paper["id"])
 
     return summary
@@ -323,6 +346,7 @@ def import_doi(
     *,
     http: httpx.Client | None = None,
     provenance: str = "crossref-import",
+    fetch_pdf: bool | None = None,
 ) -> ImportSummary:
     summary = ImportSummary()
     if existing := _existing_paper_by(client, citekey=None, doi=doi):
@@ -362,7 +386,10 @@ def import_doi(
         client, paper, authors,
         summary=summary, provenance=provenance, cache={},
     )
-    _maybe_auto_enrich(client, paper["id"], has_pdf=False)
+    pdf_result = _maybe_fetch_pdf(client, paper["id"], enabled=fetch_pdf)
+    summary.pdf_fetch = pdf_result
+    has_pdf = bool(pdf_result and pdf_result.get("status") == "fetched")
+    _maybe_auto_enrich(client, paper["id"], has_pdf=has_pdf)
     _maybe_auto_cites(client, paper["id"])
     return summary
 
@@ -431,6 +458,7 @@ def import_arxiv(
     *,
     http: httpx.Client | None = None,
     provenance: str = "arxiv-import",
+    fetch_pdf: bool | None = None,
 ) -> ImportSummary:
     summary = ImportSummary()
     norm_id = normalize_arxiv_id(arxiv_id)
@@ -482,7 +510,10 @@ def import_arxiv(
         client, paper, authors,
         summary=summary, provenance=provenance, cache={},
     )
-    _maybe_auto_enrich(client, paper["id"], has_pdf=False)
+    pdf_result = _maybe_fetch_pdf(client, paper["id"], enabled=fetch_pdf)
+    summary.pdf_fetch = pdf_result
+    has_pdf = bool(pdf_result and pdf_result.get("status") == "fetched")
+    _maybe_auto_enrich(client, paper["id"], has_pdf=has_pdf)
     _maybe_auto_cites(client, paper["id"])
     return summary
 

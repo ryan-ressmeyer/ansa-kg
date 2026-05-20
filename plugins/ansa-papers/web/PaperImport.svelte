@@ -20,6 +20,12 @@
   const inflight = new Set(); // active AbortControllers, for Stop
   let doi = '';
   let arxiv = '';
+  // When importing by DOI/arXiv, server-side best-effort PDF fetch is on
+  // by default; user can opt out per-import.
+  let fetchPdf = true;
+  // Last DOI/arXiv import surfaces the pdf_fetch result so users can see
+  // which source supplied the PDF (or which sources failed).
+  let lastFetchResult = null;
   // Single-file metadata overrides only apply when queue has exactly one
   // file AND the user opened the override panel manually.
   let title = '';
@@ -163,7 +169,7 @@
       await runQueue();
       return;
     }
-    busy = true; error = '';
+    busy = true; error = ''; lastFetchResult = null;
     try {
       const fd = new FormData();
       if (mode === 'doi') {
@@ -173,6 +179,7 @@
         if (!arxiv.trim()) throw new Error('enter an arXiv id');
         fd.append('arxiv', arxiv.trim());
       }
+      fd.append('fetch_pdf', String(fetchPdf));
       const r = await fetch('/api/papers/import', { method: 'POST', body: fd });
       if (!r.ok) {
         const text = await r.text();
@@ -180,6 +187,7 @@
         catch { throw new Error(text); }
       }
       const body = await r.json();
+      lastFetchResult = body.pdf_fetch ?? null;
       if (body.paper_id) {
         dialog?.close();
         reset();
@@ -339,9 +347,17 @@
     <label>DOI
       <input bind:value={doi} placeholder="10.1038/..." />
     </label>
+    <label class="inline-check">
+      <input type="checkbox" bind:checked={fetchPdf} disabled={busy} />
+      Try to download a public PDF (Unpaywall / OpenAlex / arXiv / bioRxiv)
+    </label>
   {:else}
     <label>arXiv id
       <input bind:value={arxiv} placeholder="2106.12345" />
+    </label>
+    <label class="inline-check">
+      <input type="checkbox" bind:checked={fetchPdf} disabled={busy} />
+      Try to download the arXiv PDF
     </label>
   {/if}
 
@@ -397,6 +413,8 @@
   .error { color: #b91c1c; font-size: 0.85rem; }
   .busy, .summary { color: #525252; font-size: 0.85rem; }
   .actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
+  .inline-check { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: #525252; }
+  .inline-check input { width: auto; }
   .drop-overlay {
     position: fixed; inset: 0; background: rgba(37,99,235,0.15);
     border: 3px dashed #2563eb; display: flex; align-items: center; justify-content: center;

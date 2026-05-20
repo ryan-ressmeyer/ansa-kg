@@ -71,12 +71,14 @@ def paper():
 @click.option("--citekey", help="Override the generated citekey (PDF-drop only).")
 @click.option("--enrich-crossref/--no-enrich-crossref", default=True,
               help="When the PDF carries a DOI, fetch Crossref metadata to fill gaps.")
+@click.option("--fetch-pdf/--no-fetch-pdf", default=True, show_default=True,
+              help="After a DOI/arXiv import, best-effort download a public PDF.")
 @click.option("--provenance", default=None, help="Override default provenance string.")
 @click.pass_context
 def paper_import(
     ctx, socket_path, db_url, pretty,
     bib_path, doi, arxiv_id, pdf_path,
-    title, authors, year, citekey, enrich_crossref, provenance,
+    title, authors, year, citekey, enrich_crossref, fetch_pdf, provenance,
 ):
     """Import papers from a source. Exactly one of --bib/--doi/--arxiv/--pdf."""
     flags = [bool(bib_path), bool(doi), bool(arxiv_id), bool(pdf_path)]
@@ -97,11 +99,13 @@ def paper_import(
             from ansa_papers.importers import import_doi
             summary = import_doi(
                 client, doi, provenance=provenance or "crossref-import",
+                fetch_pdf=fetch_pdf,
             )
         elif arxiv_id:
             from ansa_papers.importers import import_arxiv
             summary = import_arxiv(
                 client, arxiv_id, provenance=provenance or "arxiv-import",
+                fetch_pdf=fetch_pdf,
             )
         else:
             from ansa_papers.importers import import_pdf
@@ -125,6 +129,7 @@ def paper_import(
         "authors_added": summary.authors_added,
         "edges_added": summary.edges_added,
         "skipped": summary.skipped,
+        "pdf_fetch": getattr(summary, "pdf_fetch", None),
     }
     _emit(out, pretty)
 
@@ -348,6 +353,68 @@ def paper_set_pdf(ctx, socket_path, db_url, pretty, paper_id, pdf_path):
     out = _handle(lambda: client.replace_paper_pdf(
         paper_id, file_bytes=data, filename=_P(pdf_path).name,
     ))
+    _emit(out, pretty)
+
+
+@paper.command("fetch-pdf")
+@socket_option
+@db_option
+@pretty_option
+@click.option("--id", "paper_id", default=None, help="A single paper id.")
+@click.option("--all-missing", "all_missing", is_flag=True,
+              help="Run on every paper without a PDF.")
+@click.option("--limit", type=int, default=None,
+              help="Stop after N papers (with --all-missing).")
+@click.option("--tiers", "tiers", default=None,
+              help='Comma-separated tier filter, e.g. "A,B" (default A,B,C).')
+@click.option("--force", is_flag=True,
+              help="Re-fetch even if the paper already has a PDF.")
+@click.pass_context
+def paper_fetch_pdf(
+    ctx, socket_path, db_url, pretty,
+    paper_id, all_missing, limit, tiers, force,
+):
+    """Best-effort download a public PDF for a paper.
+
+    Tiered resolvers: Unpaywall / Crossref-link / OpenAlex (Tier A),
+    Europe PMC + acceptedVersion repos (Tier B), arXiv / bioRxiv (Tier C).
+    Stops at the first successful download.
+    """
+    if bool(paper_id) == bool(all_missing):
+        click.echo(json.dumps(
+            {"error": "specify exactly one of --id, --all-missing"}), err=True)
+        sys.exit(1)
+
+    tier_list = (
+        [t.strip().upper() for t in tiers.split(",") if t.strip()]
+        if tiers else None
+    )
+
+    client = _client_ctx(ctx, socket_path, db_url)
+
+    if paper_id:
+        out = _handle(lambda: client.fetch_paper_pdf(
+            paper_id, tiers=tier_list, force=force,
+        ))
+        _emit(out, pretty)
+        return
+
+    def _info(ev):
+        short = ev.get("citekey") or (ev["id"][:8])
+        src = ev.get("source") or "-"
+        click.echo(
+            f"  [{ev['index']}/{ev['total']}] {short}: {ev['status']} ({src})",
+            err=True,
+        )
+
+    summary = _drain_stream(
+        client.fetch_paper_pdfs(
+            all_missing=True, limit=limit, tiers=tier_list, force=force,
+        ),
+        on_info=_info,
+    ) or {"type": "result"}
+
+    out = {k: v for k, v in summary.items() if k != "type"}
     _emit(out, pretty)
 
 

@@ -42,6 +42,21 @@ cd web && npm install && npm run build
 
 A NixOS module (`services.ansa`) is shipped in `nix/` for running as a system service.
 
+### Optional: automatic PDF fetch
+
+After a DOI or arXiv import, ansa-papers can best-effort download a public PDF via tiered resolvers (Unpaywall, Crossref `link[]`, OpenAlex, Europe PMC, arXiv direct, bioRxiv/medRxiv). Per-import opt-out via the web UI checkbox or `ansa paper import --no-fetch-pdf`. After-the-fact: `ansa paper fetch-pdf --id <paper-id>` or `--all-missing`.
+
+Configure via environment (defaults shown):
+
+```
+ANSA_PDF_FETCH=1                  # set to 0 to disable auto-fetch on import
+ANSA_PDF_FETCH_TIERS="A,B,C"      # A=published, B=accepted, C=preprint
+ANSA_PDF_FETCH_MAX_BYTES=80000000 # per-download cap
+ANSA_UNPAYWALL_EMAIL=             # required for Unpaywall; resolver is skipped if unset
+```
+
+Provenance is recorded on `properties.pdf.fetched_from = {source, tier, version, url, license}` and in `_raw.pdf_fetch.candidates_tried`.
+
 ## Layout
 
 ```
