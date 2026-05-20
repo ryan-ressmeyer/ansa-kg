@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { api } from '$lib/api.js';
+  import MarkdownEditor from '$lib/MarkdownEditor.svelte';
   import AttachmentsPanel from './AttachmentsPanel.svelte';
 
   export let node;       // paper node from /nodes/{id}
@@ -105,14 +106,10 @@
 
   // Scratchpad state
   let scratchBody = '';
-  let scratchOriginal = '';
   let scratchMtime = null;
   let scratchLoading = true;
-  let scratchSaving = false;
   let scratchError = null;
   let now = Date.now();
-
-  $: scratchDirty = scratchBody !== scratchOriginal;
 
   onMount(() => {
     loadScratchpad();
@@ -126,7 +123,6 @@
     try {
       const r = await api.getScratchpad(node.id);
       scratchBody = r.body ?? '';
-      scratchOriginal = scratchBody;
       scratchMtime = r.mtime ?? null;
     } catch (e) {
       scratchError = String(e.message || e);
@@ -135,21 +131,10 @@
     }
   }
 
-  async function saveScratchpad() {
-    if (!scratchDirty || scratchSaving) return;
-    scratchSaving = true;
-    scratchError = null;
-    try {
-      const r = await api.putScratchpad(node.id, scratchBody);
-      scratchOriginal = r.body ?? scratchBody;
-      scratchBody = scratchOriginal;
-      scratchMtime = r.mtime ?? null;
-      now = Date.now();
-    } catch (e) {
-      scratchError = String(e.message || e);
-    } finally {
-      scratchSaving = false;
-    }
+  async function saveScratchpad(next) {
+    const r = await api.putScratchpad(node.id, next);
+    scratchMtime = r.mtime ?? null;
+    now = Date.now();
   }
 
   function formatRelative(mtime, nowMs) {
@@ -402,27 +387,22 @@
       <div class="scratch-status">
         {#if scratchLoading}
           <span class="muted">loading…</span>
-        {:else if scratchDirty}
-          <span class="muted">unsaved changes</span>
         {:else if scratchMtime}
           <span class="muted">saved {savedLabel}</span>
         {/if}
-        <button
-          type="button"
-          on:click={saveScratchpad}
-          disabled={!scratchDirty || scratchSaving || scratchLoading}
-        >
-          {scratchSaving ? 'Saving…' : 'Save'}
-        </button>
       </div>
     </div>
     {#if scratchError}<p class="err">Scratchpad: {scratchError}</p>{/if}
-    <textarea
-      bind:value={scratchBody}
-      disabled={scratchLoading}
-      spellcheck="false"
-      placeholder="# Notes…"
-    ></textarea>
+    {#if !scratchLoading}
+      <div class="scratch-editor">
+        <MarkdownEditor
+          bind:value={scratchBody}
+          onSave={saveScratchpad}
+          placeholder="# Notes…"
+          minHeight="100%"
+        />
+      </div>
+    {/if}
   </aside>
 </div>
 
@@ -451,17 +431,17 @@
   .scratch-head h3 { margin: 0; font-size: 1rem; }
   .scratch-status { display: flex; align-items: center; gap: 0.75rem; }
   .muted { color: #71717a; font-size: 0.8rem; }
-  .scratchpad textarea {
+  .scratch-editor {
     flex: 1;
-    width: 100%;
-    resize: none;
-    border: 1px solid #e4e4e7;
-    border-radius: 0.375rem;
-    padding: 0.6rem 0.75rem;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.85rem;
-    line-height: 1.5;
-    background: #fafafa;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .scratch-editor :global(.md-editor) { flex: 1; min-height: 0; }
+  .scratch-editor :global(.md-editor .src),
+  .scratch-editor :global(.md-editor .view) {
+    flex: 1;
+    overflow: auto;
   }
   @media (max-width: 900px) {
     .split { grid-template-columns: minmax(0, 1fr); }
