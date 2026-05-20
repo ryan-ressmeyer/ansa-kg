@@ -112,9 +112,9 @@ def test_resolve_crossref_link_filters_to_pdfs():
     assert cands[0].source == "crossref-link"
 
 
-def test_pmc_landing_url_normalized(monkeypatch):
-    """Unpaywall sometimes returns a PMC article landing page instead of the
-    PDF; the normalizer rewrites it to /pdf/ which 302s to the file."""
+def test_pmc_urls_dropped_from_unpaywall(monkeypatch):
+    """Unpaywall PMC URLs are unreachable (PoW gate). We drop them at
+    resolve time so Europe PMC's authoritative resolver gets a chance."""
     from ansa_papers import pdf_fetch as pf
 
     monkeypatch.setenv("ANSA_UNPAYWALL_EMAIL", "test@example.com")
@@ -127,7 +127,10 @@ def test_pmc_landing_url_normalized(monkeypatch):
                     "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1393035",
                     "version": "submittedVersion",
                 },
-                "oa_locations": [],
+                "oa_locations": [{
+                    "url": "https://publisher.example/full.pdf",
+                    "version": "publishedVersion",
+                }],
             })
         return httpx.Response(404)
 
@@ -135,29 +138,28 @@ def test_pmc_landing_url_normalized(monkeypatch):
     cands, _ = pf.find_candidates({"doi": "10.1/x"}, http=http)
     http.close()
 
-    assert len(cands) == 1
-    assert cands[0].url == "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1393035/pdf/"
+    # PMC candidate dropped; the publisher one survives.
+    assert [c.url for c in cands] == ["https://publisher.example/full.pdf"]
 
 
-def test_pmc_landing_legacy_id_form_normalized():
+def test_should_skip_url_recognizes_pmc_variants():
     from ansa_papers import pdf_fetch as pf
 
-    # Old-style numeric id without PMC prefix (what Unpaywall returned for
-    # Barlow 1953 on kamaji).
-    raw = "https://www.ncbi.nlm.nih.gov/pmc/articles/1393035"
-    assert pf._normalize_candidate_url(raw) == raw + "/pdf/"
+    for skip in [
+        "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1393035",
+        "https://www.ncbi.nlm.nih.gov/pmc/articles/1393035",
+        "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1393035/pdf/",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC1393035/pdf/jphysiol.pdf",
+    ]:
+        assert pf._should_skip_url(skip), skip
 
-
-def test_normalize_leaves_non_pmc_urls_untouched():
-    from ansa_papers import pdf_fetch as pf
-
-    for raw in [
+    for keep in [
         "https://arxiv.org/pdf/2406.01234.pdf",
         "https://publisher.example/full.pdf",
-        "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC123/pdf/",
+        "https://europepmc.org/articles/PMC123?pdf=render",
         "https://www.ncbi.nlm.nih.gov/pubmed/123",
     ]:
-        assert pf._normalize_candidate_url(raw) == raw
+        assert not pf._should_skip_url(keep), keep
 
 
 def test_resolve_arxiv_direct_url():

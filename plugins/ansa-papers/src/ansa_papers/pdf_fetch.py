@@ -388,25 +388,23 @@ _RESOLVERS = (
 )
 
 
-_PMC_LANDING_RE = re.compile(
-    r"^(https?://(?:www\.)?ncbi\.nlm\.nih\.gov/pmc/articles/(?:PMC)?\d+)/?$"
+_PMC_HOST_RE = re.compile(
+    r"^https?://(?:www\.)?(?:pmc\.)?ncbi\.nlm\.nih\.gov/(?:pmc/)?articles/"
 )
 
 
-def _normalize_candidate_url(url: str) -> str:
-    """Rewrite known landing-page URLs to their direct-PDF equivalents.
+def _should_skip_url(url: str) -> bool:
+    """Drop URLs we know are programmatically inaccessible.
 
-    PMC: `…/pmc/articles/{id}` → `…/pmc/articles/{id}/pdf/`. The trailing
-    `/pdf/` form returns a 302 to the actual filename-versioned PDF;
-    `follow_redirects=True` handles the hop. Unpaywall sometimes points
-    at the landing page instead of the PDF, and the response is HTML —
-    which we'd correctly reject as `not-a-pdf`, but at the cost of a
-    miss. This normalization gives us a real shot.
+    PMC (ncbi.nlm.nih.gov/pmc/... and pmc.ncbi.nlm.nih.gov/...) now
+    fronts every PDF endpoint with a JS proof-of-work challenge:
+    requests get a 1.8 KB "Preparing to download..." HTML page instead
+    of the PDF. Unpaywall still indexes PMC URLs as OA copies; we'd
+    waste an attempt on every one. Europe PMC's resolver answers the
+    "is this actually downloadable?" question authoritatively via
+    `hasPDF` / `isOpenAccess`, so dropping PMC URLs here costs nothing.
     """
-    m = _PMC_LANDING_RE.match(url.strip())
-    if m:
-        return m.group(1) + "/pdf/"
-    return url
+    return bool(_PMC_HOST_RE.match(url.strip()))
 
 
 _SOURCE_PRIORITY = {
@@ -440,7 +438,8 @@ def find_candidates(
         for c in cands:
             if c.tier not in tier_set:
                 continue
-            c.url = _normalize_candidate_url(c.url)
+            if _should_skip_url(c.url):
+                continue
             all_cands.append(c)
 
     # Sort best-first, then dedupe so the highest-ranked of any URL wins.
