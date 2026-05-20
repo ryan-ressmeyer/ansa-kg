@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Iterable
@@ -387,6 +388,27 @@ _RESOLVERS = (
 )
 
 
+_PMC_LANDING_RE = re.compile(
+    r"^(https?://(?:www\.)?ncbi\.nlm\.nih\.gov/pmc/articles/(?:PMC)?\d+)/?$"
+)
+
+
+def _normalize_candidate_url(url: str) -> str:
+    """Rewrite known landing-page URLs to their direct-PDF equivalents.
+
+    PMC: `…/pmc/articles/{id}` → `…/pmc/articles/{id}/pdf/`. The trailing
+    `/pdf/` form returns a 302 to the actual filename-versioned PDF;
+    `follow_redirects=True` handles the hop. Unpaywall sometimes points
+    at the landing page instead of the PDF, and the response is HTML —
+    which we'd correctly reject as `not-a-pdf`, but at the cost of a
+    miss. This normalization gives us a real shot.
+    """
+    m = _PMC_LANDING_RE.match(url.strip())
+    if m:
+        return m.group(1) + "/pdf/"
+    return url
+
+
 _SOURCE_PRIORITY = {
     "crossref-link": 0,
     "unpaywall": 1,
@@ -415,7 +437,11 @@ def find_candidates(
         except Exception as e:  # belt-and-suspenders
             errors.append({"source": resolver.__name__, "error": f"raised:{type(e).__name__}"})
             continue
-        all_cands.extend(c for c in cands if c.tier in tier_set)
+        for c in cands:
+            if c.tier not in tier_set:
+                continue
+            c.url = _normalize_candidate_url(c.url)
+            all_cands.append(c)
 
     # Sort best-first, then dedupe so the highest-ranked of any URL wins.
     all_cands.sort(key=lambda c: (c.tier, _SOURCE_PRIORITY.get(c.source, 99)))

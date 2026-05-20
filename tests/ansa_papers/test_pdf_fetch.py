@@ -112,6 +112,54 @@ def test_resolve_crossref_link_filters_to_pdfs():
     assert cands[0].source == "crossref-link"
 
 
+def test_pmc_landing_url_normalized(monkeypatch):
+    """Unpaywall sometimes returns a PMC article landing page instead of the
+    PDF; the normalizer rewrites it to /pdf/ which 302s to the file."""
+    from ansa_papers import pdf_fetch as pf
+
+    monkeypatch.setenv("ANSA_UNPAYWALL_EMAIL", "test@example.com")
+
+    def handler(request):
+        url = str(request.url)
+        if "api.unpaywall.org" in url:
+            return httpx.Response(200, json={
+                "best_oa_location": {
+                    "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1393035",
+                    "version": "submittedVersion",
+                },
+                "oa_locations": [],
+            })
+        return httpx.Response(404)
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    cands, _ = pf.find_candidates({"doi": "10.1/x"}, http=http)
+    http.close()
+
+    assert len(cands) == 1
+    assert cands[0].url == "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1393035/pdf/"
+
+
+def test_pmc_landing_legacy_id_form_normalized():
+    from ansa_papers import pdf_fetch as pf
+
+    # Old-style numeric id without PMC prefix (what Unpaywall returned for
+    # Barlow 1953 on kamaji).
+    raw = "https://www.ncbi.nlm.nih.gov/pmc/articles/1393035"
+    assert pf._normalize_candidate_url(raw) == raw + "/pdf/"
+
+
+def test_normalize_leaves_non_pmc_urls_untouched():
+    from ansa_papers import pdf_fetch as pf
+
+    for raw in [
+        "https://arxiv.org/pdf/2406.01234.pdf",
+        "https://publisher.example/full.pdf",
+        "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC123/pdf/",
+        "https://www.ncbi.nlm.nih.gov/pubmed/123",
+    ]:
+        assert pf._normalize_candidate_url(raw) == raw
+
+
 def test_resolve_arxiv_direct_url():
     from ansa_papers import pdf_fetch as pf
 
