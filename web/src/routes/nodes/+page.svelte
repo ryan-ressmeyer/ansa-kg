@@ -8,6 +8,8 @@
   let search = '';
   let nodes = [];
   let nodeTypes = [];
+  let transientTypes = new Set();
+  let showTransient = false;
   let selected = new Set();
   let busy = false;
   let orphanMode = false;       // when true, the list shows only orphan results
@@ -35,7 +37,10 @@
 
   async function refresh() {
     const types = await api.listTypes();
-    nodeTypes = types.nodes;
+    transientTypes = new Set(types.transient_nodes ?? []);
+    nodeTypes = showTransient
+      ? types.nodes
+      : types.nodes.filter((t) => !transientTypes.has(t));
 
     let list;
     if (orphanMode && typeFilter && getOrphanRule(typeFilter)) {
@@ -55,6 +60,9 @@
     }
 
     let filtered = list;
+    if (!typeFilter && !showTransient) {
+      filtered = filtered.filter((n) => !transientTypes.has(n.type));
+    }
     if (search && !useFts) {
       const s = search.toLowerCase();
       filtered = filtered.filter((n) =>
@@ -178,6 +186,12 @@
   {/if}
   {#if ActionsComponent}
     <span class="page-actions"><svelte:component this={ActionsComponent} /></span>
+  {/if}
+  {#if transientTypes.size > 0}
+    <label class="transient-toggle" title="Show plugin-internal placeholder types (e.g. cite_candidate)">
+      <input type="checkbox" bind:checked={showTransient} on:change={refresh} />
+      Show transient
+    </label>
   {/if}
 </div>
 

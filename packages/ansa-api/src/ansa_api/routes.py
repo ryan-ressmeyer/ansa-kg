@@ -196,6 +196,7 @@ def register_routes(app: FastAPI) -> None:
         return TypeListResponse(
             nodes=[t.name for t in graph.types.node_types()],
             edges=[t.name for t in graph.types.edge_types()],
+            transient_nodes=[t.name for t in graph.types.node_types() if t.transient],
         )
 
     @router.get("/types/{name}", response_model=TypeShowResponse)
@@ -225,6 +226,7 @@ def register_routes(app: FastAPI) -> None:
                 }
                 for f in td.fields.values()
             },
+            transient=td.transient if td.kind == "node" else False,
             valid_source_types=td.valid_source_types,
             valid_target_types=td.valid_target_types,
         )
@@ -248,6 +250,7 @@ def register_routes(app: FastAPI) -> None:
                 "required": required,
                 "optional": optional,
                 "description": "",
+                "transient": td.transient,
             })
 
         edge_types = []

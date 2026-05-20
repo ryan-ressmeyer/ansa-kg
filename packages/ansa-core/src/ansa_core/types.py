@@ -75,6 +75,10 @@ class TypeDef:
     extends: str | None = None
     provenance_default: str = "manual"
     completeness_weights: dict[str, float] = field(default_factory=dict)
+    # node-only: declares the type as a plugin-internal placeholder (e.g.
+    # cite_candidate awaiting reconciliation). UI surfaces hide transient
+    # nodes from default views; the data is still queryable.
+    transient: bool = False
     # edge-only:
     valid_source_types: list[str] | None = None
     valid_target_types: list[str] | None = None
@@ -150,6 +154,7 @@ def parse_type_def(data: dict, *, kind: str = "node") -> TypeDef:
         extends=data.get("extends"),
         provenance_default=data.get("provenance_default", "manual"),
         completeness_weights=completeness,
+        transient=bool(data.get("transient", False)),
         valid_source_types=data.get("valid_source_types"),
         valid_target_types=data.get("valid_target_types"),
     )

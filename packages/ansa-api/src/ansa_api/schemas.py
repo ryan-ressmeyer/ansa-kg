@@ -43,6 +43,7 @@ class DeleteResult(BaseModel):
 class TypeListResponse(BaseModel):
     nodes: list[str]
     edges: list[str]
+    transient_nodes: list[str] = Field(default_factory=list)
 
 
 class TypeShowResponse(BaseModel):
@@ -50,6 +51,7 @@ class TypeShowResponse(BaseModel):
     kind: str
     extends: str | None = None
     fields: dict[str, dict[str, Any]]
+    transient: bool = False
     valid_source_types: list[str] | None = None
     valid_target_types: list[str] | None = None
 

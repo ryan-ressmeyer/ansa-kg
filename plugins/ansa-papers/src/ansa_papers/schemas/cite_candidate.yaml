@@ -1,4 +1,5 @@
 type: cite_candidate
+transient: true
 fields:
   target_doi: { type: string,  required: true }
   ordinal:    { type: integer, required: false }

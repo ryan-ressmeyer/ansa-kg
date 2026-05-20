@@ -127,11 +127,22 @@ async def test_types_listing(papers_client):
     body = r.json()
     assert "paper" in body["nodes"]
     assert "cites" in body["edges"]
+    # cite_candidate is registered but flagged transient.
+    assert "cite_candidate" in body["nodes"]
+    assert "cite_candidate" in body["transient_nodes"]
+    assert "paper" not in body["transient_nodes"]
 
     r = await papers_client.get("/api/types/paper", params={"kind": "node"})
     assert r.status_code == 200
     assert r.json()["name"] == "paper"
     assert "title" in r.json()["fields"]
+    assert r.json()["transient"] is False
+
+    r = await papers_client.get(
+        "/api/types/cite_candidate", params={"kind": "node"}
+    )
+    assert r.status_code == 200
+    assert r.json()["transient"] is True
 
     r = await papers_client.get("/api/types/missing")
     assert r.status_code == 404

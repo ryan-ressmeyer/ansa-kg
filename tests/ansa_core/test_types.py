@@ -47,3 +47,16 @@ def test_full_completeness():
     )
     assert result.ok
     assert result.completeness == 1.0
+
+
+def test_transient_flag_defaults_false():
+    td = parse_type_def({"type": "paper", "fields": {}}, kind="node")
+    assert td.transient is False
+
+
+def test_transient_flag_round_trips():
+    td = parse_type_def(
+        {"type": "cite_candidate", "transient": True, "fields": {}},
+        kind="node",
+    )
+    assert td.transient is True

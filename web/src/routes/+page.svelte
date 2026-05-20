@@ -13,6 +13,7 @@
   let container;
   let cy;
   let nodeTypes = [];
+  let transientTypes = new Set();
   let nodeCount = 0;
   let edgeCount = 0;
 
@@ -101,7 +102,9 @@
     loading = true;
     try {
       const types = await api.listTypes();
-      nodeTypes = types.nodes;
+      transientTypes = new Set(types.transient_nodes ?? []);
+      // Exclude transient types from the user-facing type dropdown.
+      nodeTypes = types.nodes.filter((t) => !transientTypes.has(t));
       // Seed visibility for any new types as visible.
       for (const t of nodeTypes) if (!(t in typeVisible)) typeVisible[t] = true;
       typeVisible = typeVisible; // svelte reactivity
@@ -112,8 +115,9 @@
         try {
           const center = await api.getNode(focusId);
           const ns = await api.neighbors(focusId);
-          nodes = [center, ...ns.map((p) => p.node)];
-          edges = ns.map((p) => p.edge);
+          const visibleNs = ns.filter((p) => !transientTypes.has(p.node.type));
+          nodes = [center, ...visibleNs.map((p) => p.node)];
+          edges = visibleNs.map((p) => p.edge);
           focusError = null;
         } catch (e) {
           focusError = e.message;
@@ -123,6 +127,7 @@
       } else {
         const params = typeFilter ? { type: typeFilter, limit: cap } : { limit: cap };
         nodes = await api.listNodes(params);
+        nodes = nodes.filter((n) => !transientTypes.has(n.type));
         edges = await api.listEdges({ limit: cap * 3 });
       }
 
@@ -245,6 +250,7 @@
       const newNodes = [];
       const newEdges = [];
       for (const p of pairs) {
+        if (transientTypes.has(p.node.type)) continue;
         if (!existing.has(p.node.id)) newNodes.push(elementFromNode(p.node));
         if (!existingEdges.has(p.edge.id)) newEdges.push(elementFromEdge(p.edge));
       }
@@ -325,7 +331,7 @@
       });
     }
     const types = new Set([...Object.keys(styleMap), ...Object.keys(counts)]);
-    return [...types].sort().map((t) => ({
+    return [...types].filter((t) => !transientTypes.has(t)).sort().map((t) => ({
       type: t,
       style: styleMap[t] ?? DEFAULT_NODE_STYLE,
       count: counts[t] ?? 0,
