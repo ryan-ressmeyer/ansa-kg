@@ -137,10 +137,10 @@ def core_command_specs() -> list[CommandSpec]:
             args=[
                 Arg(name="inline_yaml", cli_name="--inline",
                     help="Inline YAML query spec.",
-                    bind=ArgBind(target="client_only")),
+                    bind=ArgBind(target="body_yaml_inline")),
                 Arg(name="file_path", cli_name="--file", type="path",
                     help="Path to YAML query file.",
-                    bind=ArgBind(target="client_only")),
+                    bind=ArgBind(target="body_yaml_file")),
             ],
             route=Route(method="POST", path="/query", body_style="json"),
         ),

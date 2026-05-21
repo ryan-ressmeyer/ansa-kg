@@ -28,6 +28,7 @@ from typing import Any
 
 import click
 import httpx
+import yaml
 
 from ansa_plugin_sdk import Arg, CommandSpec
 
@@ -202,6 +203,8 @@ def _pack_request(spec: CommandSpec, values: dict[str, Any]) -> dict[str, Any]:
     body: dict[str, Any] = dict(spec.route.body_defaults or {})
     multipart_data: dict[str, Any] = dict(spec.route.body_defaults or {})
     multipart_files: dict[str, Any] = {}
+    yaml_root_body: Any = None
+    yaml_root_source: str | None = None
 
     def _transform(arg, val):
         if arg.bind.transform == "singleton_list":
@@ -225,6 +228,18 @@ def _pack_request(spec: CommandSpec, values: dict[str, Any]) -> dict[str, Any]:
             params[wire_name] = _transform(arg, val)
         elif arg.bind.target == "body":
             body[wire_name] = _transform(arg, val)
+        elif arg.bind.target in ("body_yaml_inline", "body_yaml_file"):
+            label = arg.cli_name or arg.name
+            if yaml_root_source is not None:
+                raise click.UsageError(
+                    f"{label} and {yaml_root_source} are mutually exclusive",
+                )
+            yaml_root_source = label
+            raw = Path(val).read_text() if arg.bind.target == "body_yaml_file" else val
+            try:
+                yaml_root_body = yaml.safe_load(raw)
+            except yaml.YAMLError as e:
+                raise click.UsageError(f"invalid YAML in {label}: {e}") from e
         elif arg.bind.target == "multipart_field":
             multipart_data[wire_name] = str(_transform(arg, val))
         elif arg.bind.target == "multipart_file_bytes":
@@ -237,7 +252,10 @@ def _pack_request(spec: CommandSpec, values: dict[str, Any]) -> dict[str, Any]:
     if params:
         out["params"] = params
     if spec.route.body_style == "json":
-        out["json"] = body
+        if yaml_root_source is not None:
+            out["json"] = yaml_root_body
+        else:
+            out["json"] = body
     elif spec.route.body_style == "multipart":
         if multipart_data:
             out["data"] = multipart_data

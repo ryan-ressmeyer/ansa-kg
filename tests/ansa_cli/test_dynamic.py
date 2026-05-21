@@ -84,6 +84,64 @@ def test_pack_request_multipart_file_bytes(tmp_path):
     assert data == b"%PDF-1.4\nfake"
 
 
+def test_pack_request_body_yaml_inline():
+    spec = CommandSpec(
+        name="run",
+        args=[
+            Arg(name="inline_yaml", cli_name="--inline",
+                bind=ArgBind(target="body_yaml_inline")),
+            Arg(name="file_path", cli_name="--file", type="path",
+                bind=ArgBind(target="body_yaml_file")),
+        ],
+        route=Route(method="POST", path="/query", body_style="json"),
+    )
+    req = dynamic._pack_request(spec, {
+        "inline_yaml": "type: paper\nwhere:\n  year: {ge: 2024}\n",
+        "file_path": None,
+    })
+    assert req["json"] == {"type": "paper", "where": {"year": {"ge": 2024}}}
+
+
+def test_pack_request_body_yaml_file(tmp_path):
+    p = tmp_path / "q.yaml"
+    p.write_text("type: paper\nlimit: 3\n")
+    spec = CommandSpec(
+        name="run",
+        args=[
+            Arg(name="inline_yaml", cli_name="--inline",
+                bind=ArgBind(target="body_yaml_inline")),
+            Arg(name="file_path", cli_name="--file", type="path",
+                bind=ArgBind(target="body_yaml_file")),
+        ],
+        route=Route(method="POST", path="/query", body_style="json"),
+    )
+    req = dynamic._pack_request(spec, {
+        "inline_yaml": None,
+        "file_path": str(p),
+    })
+    assert req["json"] == {"type": "paper", "limit": 3}
+
+
+def test_pack_request_body_yaml_mutually_exclusive(tmp_path):
+    p = tmp_path / "q.yaml"
+    p.write_text("type: paper\n")
+    spec = CommandSpec(
+        name="run",
+        args=[
+            Arg(name="inline_yaml", cli_name="--inline",
+                bind=ArgBind(target="body_yaml_inline")),
+            Arg(name="file_path", cli_name="--file", type="path",
+                bind=ArgBind(target="body_yaml_file")),
+        ],
+        route=Route(method="POST", path="/query", body_style="json"),
+    )
+    with pytest.raises(click.UsageError):
+        dynamic._pack_request(spec, {
+            "inline_yaml": "type: note",
+            "file_path": str(p),
+        })
+
+
 # ---- end-to-end dispatch with MockTransport ---------------------------
 
 
