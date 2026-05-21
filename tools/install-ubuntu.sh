@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
 # Install the ansa CLI on Ubuntu (or any Debian-ish distro). Idempotent: safe
-# to re-run; existing shell/remote config is left alone unless --force.
+# to re-run. Writes a launcher to ~/.local/bin/ansa that shells out to
+# `uv run` inside this repo, so `ansa` is a real executable on PATH (works
+# in subprocesses, non-interactive shells, systemd, etc.) — not a shell alias.
 #
 # Usage:
 #   tools/install-ubuntu.sh
 #   tools/install-ubuntu.sh --remote NAME URL          # register a daemon remote
 #   tools/install-ubuntu.sh --remote lab http://lab:7327 --force
-#   tools/install-ubuntu.sh --no-alias                 # don't touch shell rc files
-#   tools/install-ubuntu.sh --repo-dir ~/src/ansa-kg
+#   tools/install-ubuntu.sh --repo-dir /path/to/ansa-kg   # override auto-discovery
+#   tools/install-ubuntu.sh --bin-dir ~/.local/bin     # where to write the launcher
 #
 # What it does:
-#   1. Verifies prerequisites (git, curl) and installs uv if missing.
-#   2. Clones github.com/ryan-ressmeyer/ansa-kg into --repo-dir if absent.
+#   1. Verifies prerequisites are on PATH (git, curl, uv). Fails with
+#      install hints if anything is missing — does NOT install them for you.
+#   2. Discovers the repo root from the script's own location (via git), and
+#      sanity-checks the layout. --repo-dir overrides discovery.
 #   3. Runs `uv sync` to materialize the workspace venv.
-#   4. Adds an `ansa` alias to ~/.zshrc and/or ~/.bashrc (whichever exists).
+#   4. Writes a launcher script to <bin-dir>/ansa with the repo path baked in.
 #   5. (Optional) Registers a remote via `ansa connect add --use`.
 #   6. (Optional) Verifies the CLI can talk to that remote.
 #
@@ -22,85 +26,87 @@
 
 set -euo pipefail
 
-REPO_URL="https://github.com/ryan-ressmeyer/ansa-kg.git"
-REPO_DIR="${HOME}/code/ansa-kg"
+REPO_DIR=""
+BIN_DIR="${HOME}/.local/bin"
 REMOTE_NAME=""
 REMOTE_URL=""
-DO_ALIAS=1
 FORCE=0
 
-usage() { sed -n '2,22p' "$0"; }
+usage() { sed -n '2,26p' "$0"; }
+
+log()  { printf '\033[1;34m[ansa-install]\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[ansa-install]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31m[ansa-install]\033[0m %s\n' "$*" >&2; exit 1; }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --repo-dir)  REPO_DIR="$2"; shift 2 ;;
+    --bin-dir)   BIN_DIR="$2"; shift 2 ;;
     --remote)
       [[ $# -ge 3 ]] || { echo "--remote requires NAME and URL" >&2; exit 2; }
       REMOTE_NAME="$2"; REMOTE_URL="$3"; shift 3 ;;
-    --no-alias)  DO_ALIAS=0; shift ;;
     --force)     FORCE=1; shift ;;
     -h|--help)   usage; exit 0 ;;
     *) echo "unknown arg: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
 
-log()  { printf '\033[1;34m[ansa-install]\033[0m %s\n' "$*"; }
-warn() { printf '\033[1;33m[ansa-install]\033[0m %s\n' "$*" >&2; }
-die()  { printf '\033[1;31m[ansa-install]\033[0m %s\n' "$*" >&2; exit 1; }
-
 # 1. prerequisites ------------------------------------------------------------
-for bin in git curl; do
-  command -v "$bin" >/dev/null || die "missing '$bin' — install with: sudo apt-get install -y $bin"
-done
+command -v git  >/dev/null || die "missing 'git' — install with: sudo apt-get install -y git"
+command -v curl >/dev/null || die "missing 'curl' — install with: sudo apt-get install -y curl"
+command -v uv   >/dev/null || die "missing 'uv' — install from https://docs.astral.sh/uv/getting-started/installation/ (e.g. 'curl -LsSf https://astral.sh/uv/install.sh | sh')"
 
-if ! command -v uv >/dev/null; then
-  log "installing uv (astral)"
-  curl -LsSf https://astral.sh/uv/install.sh | sh
-  export PATH="${HOME}/.local/bin:${PATH}"
-  command -v uv >/dev/null || die "uv install ran but 'uv' still not on PATH — open a new shell or add ~/.local/bin to PATH"
-else
-  log "uv already installed: $(uv --version)"
+log "prerequisites ok: git, curl, uv ($(uv --version))"
+
+# 2. discover repo ------------------------------------------------------------
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
+if [[ -z "${REPO_DIR}" ]]; then
+  REPO_DIR="$(git -C "${SCRIPT_DIR}" rev-parse --show-toplevel 2>/dev/null)" \
+    || die "could not find a git repo containing ${SCRIPT_DIR} — run this script from inside the ansa-kg checkout, or pass --repo-dir"
 fi
 
-# 2. repo ---------------------------------------------------------------------
-if [[ -d "${REPO_DIR}/.git" ]]; then
-  log "repo present at ${REPO_DIR}"
-else
-  log "cloning ${REPO_URL} into ${REPO_DIR}"
-  mkdir -p "$(dirname "${REPO_DIR}")"
-  git clone "${REPO_URL}" "${REPO_DIR}"
-fi
+# Resolve to an absolute path and sanity-check the layout. This catches both
+# "script was copied somewhere weird" and "--repo-dir points at the wrong repo".
+REPO_DIR="$(cd -- "${REPO_DIR}" && pwd)" || die "repo dir does not exist: ${REPO_DIR}"
+[[ -f "${REPO_DIR}/pyproject.toml" ]] \
+  || die "unexpected layout at ${REPO_DIR} — missing pyproject.toml"
+[[ -f "${REPO_DIR}/packages/ansa-cli/pyproject.toml" ]] \
+  || die "unexpected layout at ${REPO_DIR} — missing packages/ansa-cli (is this really ansa-kg?)"
+
+log "using repo at ${REPO_DIR}"
 
 # 3. uv sync ------------------------------------------------------------------
-log "running uv sync in ${REPO_DIR}"
+log "running uv sync"
 (cd "${REPO_DIR}" && uv sync)
 
 ANSA_CMD=(uv run --project "${REPO_DIR}" ansa)
 
-# 4. shell alias --------------------------------------------------------------
-add_alias() {
-  local rcfile="$1"
-  [[ -f "${rcfile}" ]] || return 0
-  if grep -qE "^alias ansa=" "${rcfile}"; then
-    if [[ "${FORCE}" -eq 1 ]]; then
-      log "rewriting ansa alias in ${rcfile}"
-      sed -i.bak -E "s|^alias ansa=.*|alias ansa='uv run --project ${REPO_DIR} ansa'|" "${rcfile}"
-    else
-      log "alias already present in ${rcfile} (use --force to overwrite)"
-    fi
-    return 0
-  fi
-  log "adding ansa alias to ${rcfile}"
-  printf '\n# ansa CLI (workspace at %s)\nalias ansa=%s\n' \
-    "${REPO_DIR}" "'uv run --project ${REPO_DIR} ansa'" >> "${rcfile}"
-}
+# 4. launcher -----------------------------------------------------------------
+LAUNCHER="${BIN_DIR}/ansa"
+mkdir -p "${BIN_DIR}"
 
-if [[ "${DO_ALIAS}" -eq 1 ]]; then
-  add_alias "${HOME}/.zshrc"
-  add_alias "${HOME}/.bashrc"
+if [[ -e "${LAUNCHER}" && "${FORCE}" -ne 1 ]]; then
+  # If it already points at the same repo, that's fine — silently keep it.
+  if grep -qF -- "--project ${REPO_DIR} " "${LAUNCHER}" 2>/dev/null; then
+    log "launcher already present at ${LAUNCHER}"
+  else
+    die "launcher exists at ${LAUNCHER} but points elsewhere — rerun with --force to overwrite"
+  fi
 else
-  log "skipping shell alias (--no-alias)"
+  log "writing launcher to ${LAUNCHER}"
+  cat >"${LAUNCHER}" <<EOF
+#!/usr/bin/env bash
+# Generated by tools/install-ubuntu.sh — runs the ansa CLI out of ${REPO_DIR}.
+exec uv run --project "${REPO_DIR}" ansa "\$@"
+EOF
+  chmod +x "${LAUNCHER}"
 fi
+
+case ":${PATH}:" in
+  *":${BIN_DIR}:"*) ;;
+  *) warn "${BIN_DIR} is not on PATH — add it to your shell rc (e.g. export PATH=\"${BIN_DIR}:\$PATH\")" ;;
+esac
 
 # 5. remote config (opt-in) ---------------------------------------------------
 if [[ -n "${REMOTE_NAME}" && -n "${REMOTE_URL}" ]]; then
@@ -119,4 +125,4 @@ else
   log "no --remote provided; configure later with: ansa connect add NAME URL --use"
 fi
 
-log "done. Open a new shell (or 'source ~/.zshrc') so the 'ansa' alias is on PATH."
+log "done. 'ansa' is now on PATH at ${LAUNCHER}."
