@@ -74,6 +74,7 @@ class SearchRequest(BaseModel):
     q: str
     type: str | None = None
     limit: int = 50
+    authors: list[str] | None = None
 
 
 class SearchHit(BaseModel):

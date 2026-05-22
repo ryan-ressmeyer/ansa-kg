@@ -350,11 +350,18 @@ class Client:
     # ---- search / similar / fts admin ---------------------------------
 
     def search(
-        self, q: str, *, type: str | None = None, limit: int = 50,
+        self,
+        q: str,
+        *,
+        type: str | None = None,
+        limit: int = 50,
+        authors: list[str] | None = None,
     ) -> list[dict]:
         body: dict = {"q": q, "limit": limit}
         if type is not None:
             body["type"] = type
+        if authors is not None:
+            body["authors"] = list(authors)
         return self._request("POST", "/search", json=body)
 
     def similar(

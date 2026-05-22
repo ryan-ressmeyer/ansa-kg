@@ -215,6 +215,13 @@ def core_command_specs() -> list[CommandSpec]:
                     bind=ArgBind(target="body", name="type")),
                 Arg(name="limit", type="int", default=50, show_default=True,
                     bind=ArgBind(target="body", name="limit")),
+                Arg(name="authors", cli_name="--author",
+                    multiple=True,
+                    help=(
+                        "Restrict to papers with a matching author "
+                        "(case-insensitive). Multiple --author flags AND together."
+                    ),
+                    bind=ArgBind(target="body", name="authors")),
             ],
             route=Route(method="POST", path="/search", body_style="json"),
         ),

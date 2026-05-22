@@ -433,7 +433,9 @@ def register_routes(app: FastAPI) -> None:
     def search(body: SearchRequest, graph: Graph = Depends(_graph)) -> list[SearchHit]:
         if body.limit <= 0 or body.limit > 500:
             raise HTTPException(status_code=400, detail="limit must be in 1..500")
-        hits = graph.search(body.q, type=body.type, limit=body.limit)
+        hits = graph.search(
+            body.q, type=body.type, limit=body.limit, authors=body.authors,
+        )
         return [SearchHit(**h) for h in hits]
 
     @router.post("/similar", response_model=list[SimilarHit])

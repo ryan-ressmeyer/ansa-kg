@@ -327,18 +327,38 @@ class SQLiteRepository:
         *,
         type: str | None = None,
         limit: int = 50,
+        authors: list[str] | None = None,
     ) -> list[dict]:
         """FTS5 MATCH ranked by bm25; returns node_id, type, score, snippet.
 
         The snippet is taken from whichever indexed column matched first
-        (title -> abstract -> authors_text).
+        (title -> abstract -> authors_text). When `authors` is provided, each
+        token is column-scoped to ``authors_text:"..."`` and ANDed against
+        the title/body free-text expression (if any).
         """
         if not self._fts_enabled:
             return []
         q = (q or "").strip()
-        if not q:
+        # Normalize author tokens: lowercase, strip, drop empties.
+        author_tokens: list[str] = []
+        if authors:
+            for raw in authors:
+                if not isinstance(raw, str):
+                    continue
+                tok = raw.strip().lower()
+                if tok:
+                    author_tokens.append(tok)
+        # Short-circuit: nothing usable -> no match.
+        if not q and not author_tokens:
             return []
-        params: dict = {"q": _fts5_quote(q), "lim": int(limit)}
+        parts: list[str] = []
+        if q:
+            parts.append(_fts5_quote(q))
+        for tok in author_tokens:
+            # Escape embedded `"` by doubling, wrap, scope to column.
+            parts.append('authors_text:"' + tok.replace('"', '""') + '"')
+        match_expr = " ".join(parts)
+        params: dict = {"q": match_expr, "lim": int(limit)}
         sql = (
             f"SELECT node_id, type, bm25({FTS_TABLE_NAME}) AS score, "
             f"snippet({FTS_TABLE_NAME}, 2, '<mark>', '</mark>', '…', 16) AS snip_title, "

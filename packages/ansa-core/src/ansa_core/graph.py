@@ -232,11 +232,16 @@ class Graph:
     # ---- search --------------------------------------------------------
 
     def search(
-        self, q: str, *, type: str | None = None, limit: int = 50,
+        self,
+        q: str,
+        *,
+        type: str | None = None,
+        limit: int = 50,
+        authors: list[str] | None = None,
     ) -> list[dict]:
         if not hasattr(self.repo, "search"):
             return []
-        return self.repo.search(q, type=type, limit=limit)
+        return self.repo.search(q, type=type, limit=limit, authors=authors)
 
     def similar(
         self,

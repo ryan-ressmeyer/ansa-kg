@@ -1,56 +1,56 @@
-<!-- TODO: rebuilt by paper-list-overhaul -->
+<!-- Papers tab: tailored toolbar, sort bar, in-page table. -->
 <script>
   import { onMount } from 'svelte';
   import { api } from '$lib/api.js';
-  import { loadSlot, getOrphanRule } from '$lib/slots.js';
+  import { loadSlot } from '$lib/slots.js';
   import RowActions from '$lib/RowActions.svelte';
 
   const typeFilter = 'paper';
-  let search = '';
+
+  let titleSearch = '';
+  let authorSearch = '';
   let nodes = [];
   let selected = new Set();
   let busy = false;
-  let orphanMode = false;
 
-  let ColumnsComponent = null;
   let FiltersComponent = null;
   let ActionsComponent = null;
   let filterState = {};
 
-  // `paper` has FTS coverage server-side.
-  const FTS_TYPES = new Set(['paper', 'note']);
+  let sortBy = 'year';
+  let sortDir = 'desc';
+
+  // Split on ';', trim, drop empties, lowercase.
+  function parseAuthorTokens(s) {
+    if (!s) return [];
+    return s
+      .split(';')
+      .map((t) => t.trim().toLowerCase())
+      .filter((t) => t.length > 0);
+  }
 
   async function loadSlots() {
-    ColumnsComponent = await loadSlot('list-columns', typeFilter);
     FiltersComponent = await loadSlot('list-filters', typeFilter);
     ActionsComponent = await loadSlot('page-actions', typeFilter);
   }
 
   async function refresh() {
+    const authors = parseAuthorTokens(authorSearch);
+    const q = (titleSearch || '').trim();
     let list;
-    let useFts = false;
-    if (orphanMode && getOrphanRule(typeFilter)) {
-      const rule = getOrphanRule(typeFilter);
-      list = await api.findOrphans({
-        type: typeFilter, edge: rule.edge, direction: rule.direction,
+    if (q || authors.length > 0) {
+      const hits = await api.search({
+        type: typeFilter,
+        q: q || '',
+        authors: authors.length > 0 ? authors : undefined,
+        limit: 200,
       });
+      list = await Promise.all(hits.map((h) => api.getNode(h.node_id)));
     } else {
-      useFts = search && FTS_TYPES.has(typeFilter);
-      if (useFts) {
-        const hits = await api.search({ q: search, type: typeFilter, limit: 200 });
-        list = await Promise.all(hits.map((h) => api.getNode(h.node_id)));
-      } else {
-        list = await api.listNodes({ type: typeFilter });
-      }
+      list = await api.listNodes({ type: typeFilter });
     }
 
     let filtered = list;
-    if (search && !useFts) {
-      const s = search.toLowerCase();
-      filtered = filtered.filter((n) =>
-        JSON.stringify(n.properties || {}).toLowerCase().includes(s)
-      );
-    }
     if (FiltersComponent && filterState && typeof filterState.predicate === 'function') {
       filtered = filtered.filter(filterState.predicate);
     }
@@ -60,24 +60,39 @@
     if (pruned.size !== selected.size) selected = pruned;
   }
 
-  async function findOrphans() {
-    orphanMode = true;
-    selected = new Set();
-    await refresh();
+  // Client-side sort: empty/missing values sort last in both directions.
+  function sortKey(n) {
+    const p = n.properties || {};
+    if (sortBy === 'year') {
+      const y = p.year;
+      return typeof y === 'number' ? y : (y ? parseInt(y, 10) : null);
+    }
+    if (sortBy === 'title') return p.title || '';
+    if (sortBy === 'citekey') return p.citekey || '';
+    return '';
   }
 
-  async function exitOrphanMode() {
-    orphanMode = false;
-    selected = new Set();
-    await refresh();
+  function isEmpty(v) {
+    return v == null || v === '' || (typeof v === 'number' && Number.isNaN(v));
   }
 
-  async function pruneAllOrphans() {
-    const ids = nodes.map((n) => n.id);
-    if (!ids.length) return;
-    if (!confirm(`Delete all ${ids.length} orphan ${typeFilter}(s)? This cannot be undone.`)) return;
-    await deleteNodes(ids);
-  }
+  $: sortedNodes = (() => {
+    const arr = [...nodes];
+    const dir = sortDir === 'asc' ? 1 : -1;
+    arr.sort((a, b) => {
+      const ka = sortKey(a);
+      const kb = sortKey(b);
+      const ea = isEmpty(ka);
+      const eb = isEmpty(kb);
+      if (ea && eb) return 0;
+      if (ea) return 1;  // empties last regardless of direction
+      if (eb) return -1;
+      if (ka < kb) return -1 * dir;
+      if (ka > kb) return 1 * dir;
+      return 0;
+    });
+    return arr;
+  })();
 
   function toggleSelected(id) {
     const next = new Set(selected);
@@ -87,7 +102,7 @@
 
   function toggleAll(e) {
     if (e.target.checked) {
-      selected = new Set(nodes.map((n) => n.id));
+      selected = new Set(sortedNodes.map((n) => n.id));
     } else {
       selected = new Set();
     }
@@ -113,7 +128,7 @@
   async function deleteSelected() {
     const ids = [...selected];
     if (!ids.length) return;
-    if (!confirm(`Delete ${ids.length} node(s)? This cannot be undone.`)) return;
+    if (!confirm(`Delete ${ids.length} paper(s)? This cannot be undone.`)) return;
     await deleteNodes(ids);
   }
 
@@ -123,16 +138,19 @@
         label: 'Delete',
         danger: true,
         run: async () => {
-          if (!confirm(`Delete node ${n.id.slice(0, 8)}? This cannot be undone.`)) return;
+          if (!confirm(`Delete paper ${n.id.slice(0, 8)}? This cannot be undone.`)) return;
           await deleteNodes([n.id]);
         },
       },
     ];
   }
 
+  function flipDir() {
+    sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+  }
+
   $: if (filterState) refresh();
-  $: allSelected = nodes.length > 0 && nodes.every((n) => selected.has(n.id));
-  $: orphanRule = getOrphanRule(typeFilter);
+  $: allSelected = sortedNodes.length > 0 && sortedNodes.every((n) => selected.has(n.id));
 
   onMount(async () => {
     await loadSlots();
@@ -141,35 +159,52 @@
 </script>
 
 <h2>Papers</h2>
+
 <div class="toolbar">
   <input
-    placeholder="search papers..."
-    bind:value={search}
+    class="grow"
+    placeholder="search title / abstract..."
+    bind:value={titleSearch}
     on:input={refresh}
-    disabled={orphanMode}
   />
-  {#if orphanRule && !orphanMode}
-    <button type="button" class="orphan-trigger" on:click={findOrphans}>
-      Find orphans
-    </button>
-  {/if}
+  <input
+    class="grow"
+    placeholder="authors (semicolon-separated)..."
+    bind:value={authorSearch}
+    on:input={refresh}
+  />
   {#if ActionsComponent}
     <span class="page-actions"><svelte:component this={ActionsComponent} /></span>
   {/if}
 </div>
 
-{#if orphanMode && orphanRule}
-  <div class="orphan-bar">
-    <span>
-      {nodes.length} orphan {typeFilter}{nodes.length === 1 ? '' : 's'}
-      <span class="muted">— {orphanRule.label}</span>
-    </span>
-    <button type="button" class="danger" on:click={pruneAllOrphans} disabled={busy || nodes.length === 0}>
-      Prune all
-    </button>
-    <button type="button" on:click={exitOrphanMode}>Cancel</button>
+<div class="sortbar">
+  <span class="sortbar-label">Sort by:</span>
+  <div class="seg">
+    <button
+      type="button"
+      class:active={sortBy === 'year'}
+      on:click={() => (sortBy = 'year')}
+    >Year</button>
+    <button
+      type="button"
+      class:active={sortBy === 'title'}
+      on:click={() => (sortBy = 'title')}
+    >Title</button>
+    <button
+      type="button"
+      class:active={sortBy === 'citekey'}
+      on:click={() => (sortBy = 'citekey')}
+    >Citekey</button>
   </div>
-{/if}
+  <button
+    type="button"
+    class="dir"
+    on:click={flipDir}
+    title={sortDir === 'asc' ? 'Ascending' : 'Descending'}
+  >{sortDir === 'asc' ? '↑' : '↓'}</button>
+  <span class="count">{sortedNodes.length} paper{sortedNodes.length === 1 ? '' : 's'}</span>
+</div>
 
 {#if FiltersComponent}
   <div class="plugin-filters">
@@ -187,53 +222,76 @@
   </div>
 {/if}
 
-{#if ColumnsComponent}
-  <svelte:component
-    this={ColumnsComponent}
-    {nodes}
-    {selected}
-    {toggleSelected}
-    {toggleAll}
-    {allSelected}
-    {rowActions}
-  />
-{:else}
-  <table>
-    <thead>
+<table>
+  <thead>
+    <tr>
+      <th class="select-col">
+        <input type="checkbox" checked={allSelected} on:change={toggleAll} />
+      </th>
+      <th>citekey</th>
+      <th>year</th>
+      <th>title</th>
+      <th>doi</th>
+      <th>pdf</th>
+      <th class="actions-col"></th>
+    </tr>
+  </thead>
+  <tbody>
+    {#each sortedNodes as n (n.id)}
+      {@const p = n.properties || {}}
       <tr>
-        <th class="select-col">
-          <input type="checkbox" checked={allSelected} on:change={toggleAll} />
-        </th>
-        <th>id</th>
-        <th>title</th>
-        <th>provenance</th>
-        <th class="actions-col"></th>
+        <td class="select-col">
+          <input
+            type="checkbox"
+            checked={selected.has(n.id)}
+            on:change={() => toggleSelected(n.id)}
+          />
+        </td>
+        <td><code>{p.citekey || ''}</code></td>
+        <td>{p.year ?? ''}</td>
+        <td><a href="/nodes/{n.id}">{p.title || n.id.slice(0, 8)}</a></td>
+        <td>
+          {#if p.doi}
+            <a href="https://doi.org/{p.doi}" target="_blank" rel="noopener noreferrer">
+              <code>{p.doi}</code>
+            </a>
+          {/if}
+        </td>
+        <td>{p.pdf ? '✓' : ''}</td>
+        <td class="actions-col"><RowActions actions={rowActions(n)} /></td>
       </tr>
-    </thead>
-    <tbody>
-      {#each nodes as n}
-        <tr>
-          <td class="select-col">
-            <input
-              type="checkbox"
-              checked={selected.has(n.id)}
-              on:change={() => toggleSelected(n.id)}
-            />
-          </td>
-          <td><a href="/nodes/{n.id}"><code>{n.id.slice(0, 8)}</code></a></td>
-          <td>{n.properties?.title || ''}</td>
-          <td>{n.provenance}</td>
-          <td class="actions-col"><RowActions actions={rowActions(n)} /></td>
-        </tr>
-      {/each}
-    </tbody>
-  </table>
-{/if}
+    {/each}
+  </tbody>
+</table>
 
 <style>
-  .toolbar { display: flex; gap: 1rem; margin-bottom: 1rem; align-items: center; }
+  .toolbar {
+    display: flex; gap: 0.75rem; margin-bottom: 0.75rem; align-items: center;
+    flex-wrap: wrap;
+  }
+  .toolbar input.grow { flex: 1 1 220px; min-width: 180px; padding: 0.3rem 0.5rem; }
   .page-actions { margin-left: auto; }
-  .plugin-filters { margin-bottom: 1rem; padding: 0.5rem 0.75rem; background: #f9fafb; border: 1px solid #e4e4e7; border-radius: 4px; }
+  .sortbar {
+    display: flex; gap: 0.6rem; align-items: center;
+    margin-bottom: 0.75rem; font-size: 0.9rem;
+  }
+  .sortbar-label { color: #52525b; }
+  .seg { display: inline-flex; border: 1px solid #d4d4d8; border-radius: 4px; overflow: hidden; }
+  .seg button {
+    padding: 0.2rem 0.6rem; border: none; background: white; cursor: pointer;
+    font-size: 0.85rem; border-right: 1px solid #d4d4d8;
+  }
+  .seg button:last-child { border-right: none; }
+  .seg button.active { background: #2563eb; color: white; }
+  .dir {
+    padding: 0.2rem 0.55rem; border: 1px solid #d4d4d8; background: white;
+    border-radius: 4px; cursor: pointer; font-size: 1rem; line-height: 1;
+  }
+  .count { color: #71717a; margin-left: auto; font-size: 0.85rem; }
+  .plugin-filters {
+    margin-bottom: 1rem; padding: 0.5rem 0.75rem;
+    background: #f9fafb; border: 1px solid #e4e4e7; border-radius: 4px;
+  }
   .bulk-bar {
     display: flex; gap: 0.75rem; align-items: center;
     margin-bottom: 0.75rem; padding: 0.5rem 0.75rem;
@@ -246,26 +304,11 @@
   }
   .bulk-bar button.danger { color: #b91c1c; border-color: #fca5a5; }
   .bulk-bar button:disabled { opacity: 0.5; cursor: not-allowed; }
-  .orphan-trigger {
-    padding: 0.25rem 0.6rem; border: 1px solid #d4d4d8;
-    background: white; border-radius: 3px; cursor: pointer;
-  }
-  .orphan-bar {
-    display: flex; gap: 0.75rem; align-items: center;
-    margin-bottom: 0.75rem; padding: 0.5rem 0.75rem;
-    background: #fef9c3; border: 1px solid #fde68a; border-radius: 4px;
-    font-size: 0.9rem;
-  }
-  .orphan-bar .muted { color: #71717a; }
-  .orphan-bar button {
-    padding: 0.25rem 0.6rem; border: 1px solid #d4d4d8;
-    background: white; border-radius: 3px; cursor: pointer;
-  }
-  .orphan-bar button.danger { color: #b91c1c; border-color: #fca5a5; }
-  .orphan-bar button:disabled { opacity: 0.5; cursor: not-allowed; }
-  input { padding: 0.25rem 0.5rem; }
   table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #e4e4e7; font-size: 0.9rem; }
+  th, td {
+    text-align: left; padding: 0.4rem 0.6rem;
+    border-bottom: 1px solid #e4e4e7; font-size: 0.9rem;
+  }
   th { background: #f4f4f5; }
   code { font-size: 0.85rem; }
   .select-col { width: 1.5rem; }

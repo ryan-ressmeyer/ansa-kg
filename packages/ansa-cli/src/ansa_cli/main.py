@@ -502,11 +502,23 @@ def plugin_list(ctx, socket_path, db_url, pretty):
 @click.argument("query")
 @click.option("--type", "ntype", default=None, help="Restrict to a node type.")
 @click.option("--limit", default=50, type=int, show_default=True)
+@click.option(
+    "--author",
+    "authors",
+    multiple=True,
+    help=(
+        "Restrict to papers with a matching author (case-insensitive, "
+        "substring tokenized by FTS). Multiple --author flags AND together."
+    ),
+)
 @click.pass_context
-def search(ctx, socket_path, db_url, pretty, query, ntype, limit):
+def search(ctx, socket_path, db_url, pretty, query, ntype, limit, authors):
     """Full-text search over indexed nodes (currently: papers)."""
     client = _client_ctx(ctx, socket_path, db_url)
-    out = _handle(lambda: client.search(query, type=ntype, limit=limit))
+    auth_list = list(authors) if authors else None
+    out = _handle(
+        lambda: client.search(query, type=ntype, limit=limit, authors=auth_list),
+    )
     emit(out, pretty)
 
 
