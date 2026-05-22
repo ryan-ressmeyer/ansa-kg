@@ -9,7 +9,11 @@
 
   $: props = node?.properties ?? {};
 
-  $: pdfUrl = props.pdf?.path ? '/api/storage/' + props.pdf.path : null;
+  // Suffix with content_hash so the iframe re-fetches after a replace
+  // (same URL otherwise → browser serves the cached old PDF).
+  $: pdfUrl = props.pdf?.path
+    ? '/api/storage/' + props.pdf.path + (props.pdf.content_hash ? '#' + props.pdf.content_hash : '')
+    : null;
   $: textUrl = props.text?.path ? '/api/storage/' + props.text.path : null;
   $: hasEmbedding = Array.isArray(props.embedding) && props.embedding.length > 0;
 
