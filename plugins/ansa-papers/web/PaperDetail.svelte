@@ -9,10 +9,10 @@
 
   $: props = node?.properties ?? {};
 
-  // Suffix with content_hash so the iframe re-fetches after a replace
-  // (same URL otherwise → browser serves the cached old PDF).
+  // Suffix with content_hash as a query param so the iframe re-fetches after
+  // a replace. URL fragments (#) don't bypass cache; query strings do.
   $: pdfUrl = props.pdf?.path
-    ? '/api/storage/' + props.pdf.path + (props.pdf.content_hash ? '#' + props.pdf.content_hash : '')
+    ? '/api/storage/' + props.pdf.path + (props.pdf.content_hash ? '?v=' + props.pdf.content_hash : '')
     : null;
   $: textUrl = props.text?.path ? '/api/storage/' + props.text.path : null;
   $: hasEmbedding = Array.isArray(props.embedding) && props.embedding.length > 0;
