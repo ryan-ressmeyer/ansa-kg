@@ -37,6 +37,11 @@ export const nodeStyles = {
   cite_candidate: { color: '#fca5a5', shape: 'triangle',  size: 10, labelProp: 'target_doi', labelPriority: 2 },
 };
 
+export const pages = [
+  { path: '/papers',  label: 'Papers',  kind: 'list', order: 25 },
+  { path: '/authors', label: 'Authors', kind: 'list', order: 26 },
+];
+
 export const orphanRules = {
   author: {
     edge: 'authored_by',
