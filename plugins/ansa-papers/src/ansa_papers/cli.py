@@ -438,10 +438,24 @@ def paper_similar(ctx, socket_path, db_url, pretty, paper_id, limit):
 @click.argument("paper_id")
 @click.option("--edit", "edit_flag", is_flag=True,
               help="Open $EDITOR on the current body; PUT on save.")
+@click.option("--set-file", "set_file", default=None, metavar="PATH",
+              help="Overwrite the body from PATH ('-' reads stdin). "
+                   "Mutually exclusive with --edit.")
 @click.pass_context
-def paper_scratchpad(ctx, socket_path, db_url, paper_id, edit_flag):
-    """Print PAPER_ID's scratchpad markdown, or edit it with --edit."""
+def paper_scratchpad(ctx, socket_path, db_url, paper_id, edit_flag, set_file):
+    """Print PAPER_ID's scratchpad markdown, edit it with --edit, or
+    overwrite it non-interactively with --set-file PATH."""
+    if edit_flag and set_file is not None:
+        raise click.UsageError("--edit and --set-file are mutually exclusive.")
     client = _client_ctx(ctx, socket_path, db_url)
+    if set_file is not None:
+        if set_file == "-":
+            body = sys.stdin.read()
+        else:
+            from pathlib import Path as _P
+            body = _P(set_file).read_text()
+        _handle(lambda: client.put_scratchpad(paper_id, body))
+        return
     current = _handle(lambda: client.get_scratchpad(paper_id))
     if not edit_flag:
         click.echo(current["body"], nl=False)

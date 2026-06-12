@@ -183,3 +183,86 @@ def test_cli_scratchpad_edit_unchanged_no_put(graph_with_papers, monkeypatch):
     result = runner.invoke(paper_group, ["scratchpad", p["id"], "--edit"], obj={"remote": None})
     assert result.exit_code == 0
     assert c.get_scratchpad(p["id"])["body"] == "original\n"
+
+
+def _patch_resolve(graph, monkeypatch):
+    from contextlib import contextmanager
+
+    from ansa_cli import client as client_mod
+
+    def _fake_resolve(*, socket, db_url, remote):
+        @contextmanager
+        def _cm():
+            cl = client_mod.Client.in_process(graph)
+            try:
+                yield cl
+            finally:
+                cl.close()
+
+        return _cm()
+
+    monkeypatch.setattr("ansa_cli.main.resolve_client", _fake_resolve)
+
+
+def test_cli_scratchpad_set_file_puts_file_contents(graph_with_papers, monkeypatch, tmp_path):
+    _patch_resolve(graph_with_papers, monkeypatch)
+
+    c = make_client(graph_with_papers)
+    p = _seed_paper(c, citekey="smith2020on", title="On Vision")
+    c.put_scratchpad(p["id"], "before\n")
+
+    body_file = tmp_path / "body.md"
+    body_file.write_text("# from file\n\nnew body\n")
+
+    from ansa_papers.cli import paper as paper_group
+
+    runner = CliRunner()
+    result = runner.invoke(
+        paper_group,
+        ["scratchpad", p["id"], "--set-file", str(body_file)],
+        obj={"remote": None},
+    )
+    assert result.exit_code == 0, result.output
+    assert c.get_scratchpad(p["id"])["body"] == "# from file\n\nnew body\n"
+
+
+def test_cli_scratchpad_set_file_dash_reads_stdin(graph_with_papers, monkeypatch):
+    _patch_resolve(graph_with_papers, monkeypatch)
+
+    c = make_client(graph_with_papers)
+    p = _seed_paper(c, citekey="smith2020on", title="On Vision")
+    c.put_scratchpad(p["id"], "before\n")
+
+    from ansa_papers.cli import paper as paper_group
+
+    runner = CliRunner()
+    result = runner.invoke(
+        paper_group,
+        ["scratchpad", p["id"], "--set-file", "-"],
+        obj={"remote": None},
+        input="# from stdin\n",
+    )
+    assert result.exit_code == 0, result.output
+    assert c.get_scratchpad(p["id"])["body"] == "# from stdin\n"
+
+
+def test_cli_scratchpad_set_file_and_edit_mutually_exclusive(graph_with_papers, monkeypatch, tmp_path):
+    _patch_resolve(graph_with_papers, monkeypatch)
+
+    c = make_client(graph_with_papers)
+    p = _seed_paper(c, citekey="smith2020on", title="On Vision")
+    c.put_scratchpad(p["id"], "original\n")
+
+    body_file = tmp_path / "body.md"
+    body_file.write_text("should not be written\n")
+
+    from ansa_papers.cli import paper as paper_group
+
+    runner = CliRunner()
+    result = runner.invoke(
+        paper_group,
+        ["scratchpad", p["id"], "--edit", "--set-file", str(body_file)],
+        obj={"remote": None},
+    )
+    assert result.exit_code != 0
+    assert c.get_scratchpad(p["id"])["body"] == "original\n"
