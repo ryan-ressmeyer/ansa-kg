@@ -403,6 +403,35 @@ class Client:
             },
         )
 
+    def set_paper_metadata(
+        self,
+        paper_id: UUID | str,
+        *,
+        title: str | None = None,
+        year: int | None = None,
+        journal: str | None = None,
+        abstract: str | None = None,
+        authors: list[str] | None = None,
+    ) -> dict:
+        """Edit a paper's descriptive metadata; merges into existing properties.
+
+        Only the provided fields are sent (and changed server-side). A
+        non-empty `authors` list replaces the `authored_by` edges with
+        `provenance="manual"`. Returns the updated paper node.
+        """
+        body: dict = {}
+        if title is not None:
+            body["title"] = title
+        if year is not None:
+            body["year"] = year
+        if journal is not None:
+            body["journal"] = journal
+        if abstract is not None:
+            body["abstract"] = abstract
+        if authors is not None:
+            body["authors"] = authors
+        return self._request("POST", f"/papers/{paper_id}/metadata", json=body)
+
     def replace_paper_pdf(
         self,
         paper_id: UUID | str,

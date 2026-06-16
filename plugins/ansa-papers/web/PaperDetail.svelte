@@ -28,6 +28,24 @@
   let doiError = null;
   let doiMessage = null;
 
+  // Metadata edit (title/year/journal/abstract/authors)
+  let metaEditing = false;
+  let metaSaving = false;
+  let metaError = null;
+  let metaMessage = null;
+  let metaTitle = '';
+  let metaYear = '';
+  let metaJournal = '';
+  let metaAbstract = '';
+  let metaAuthors = []; // [{ name }]
+
+  // Rekey: manual button + auto-prompt modal after edits
+  let rekeyModal = null; // { old, next } | null
+  let rekeyApplying = false;
+  let rekeyError = null;
+  let rekeyMessage = null;
+  let rekeyChecking = false;
+
   let pdfFileInput;
   let pdfUploading = false;
   let pdfError = null;
@@ -177,11 +195,112 @@
         : `Updated DOI to ${result.new_doi}`;
       doiEditing = false;
       similar = [];
+      await maybePromptRekey();
     } catch (e) {
       doiError = String(e.message || e);
     } finally {
       doiSaving = false;
     }
+  }
+
+  function editMeta() {
+    metaTitle = props.title ?? '';
+    metaYear = props.year != null ? String(props.year) : '';
+    metaJournal = props.journal ?? '';
+    metaAbstract = props.abstract ?? '';
+    metaAuthors = authoredEdges.map((a) => ({ name: a.node.properties?.name ?? '' }));
+    metaError = null;
+    metaMessage = null;
+    metaEditing = true;
+  }
+
+  function addAuthor() {
+    metaAuthors = [...metaAuthors, { name: '' }];
+  }
+
+  function removeAuthor(i) {
+    metaAuthors = metaAuthors.filter((_, idx) => idx !== i);
+  }
+
+  async function saveMeta() {
+    metaSaving = true;
+    metaError = null;
+    metaMessage = null;
+    try {
+      const fields = {
+        title: metaTitle.trim(),
+        journal: metaJournal.trim(),
+        abstract: metaAbstract.trim(),
+      };
+      const yearTrimmed = metaYear.trim();
+      if (yearTrimmed !== '') {
+        const y = Number.parseInt(yearTrimmed, 10);
+        if (Number.isNaN(y)) throw new Error(`invalid year: ${metaYear}`);
+        fields.year = y;
+      }
+      const names = metaAuthors.map((a) => a.name.trim()).filter(Boolean);
+      if (names.length) fields.authors = names;
+
+      await api.editPaperMetadata(node.id, fields);
+      [node, neighbors] = await Promise.all([api.getNode(node.id), api.neighbors(node.id)]);
+      metaMessage = 'Metadata updated.';
+      metaEditing = false;
+      similar = [];
+      await maybePromptRekey();
+    } catch (e) {
+      metaError = String(e.message || e);
+    } finally {
+      metaSaving = false;
+    }
+  }
+
+  // After any edit that can change the citekey, ask the backend (dry-run)
+  // whether the citekey would change and, if so, prompt to rekey now.
+  async function maybePromptRekey() {
+    rekeyError = null;
+    rekeyMessage = null;
+    rekeyChecking = true;
+    try {
+      const r = await api.rekeyPaper(node.id, { dry_run: true });
+      const row = r.changed ? r.results[0] : null;
+      if (row && row.status === 'would-rename' && row.new_citekey !== row.old_citekey) {
+        rekeyModal = { old: row.old_citekey, next: row.new_citekey };
+      }
+    } catch (e) {
+      rekeyError = String(e.message || e);
+    } finally {
+      rekeyChecking = false;
+    }
+  }
+
+  // Manual "Rekey" button: same dry-run → confirm flow.
+  async function rekeyNow() {
+    await maybePromptRekey();
+    if (!rekeyModal && !rekeyError) {
+      rekeyMessage = 'Citekey already matches current metadata.';
+    }
+  }
+
+  async function applyRekey() {
+    rekeyApplying = true;
+    rekeyError = null;
+    try {
+      const r = await api.rekeyPaper(node.id, { dry_run: false });
+      [node, neighbors] = await Promise.all([api.getNode(node.id), api.neighbors(node.id)]);
+      const row = r.changed ? r.results[0] : null;
+      rekeyMessage = row
+        ? `Rekeyed: ${row.old_citekey} → ${row.new_citekey}`
+        : 'Rekey complete.';
+      rekeyModal = null;
+    } catch (e) {
+      rekeyError = String(e.message || e);
+    } finally {
+      rekeyApplying = false;
+    }
+  }
+
+  function skipRekey() {
+    rekeyModal = null;
   }
 
   async function loadSimilar() {
@@ -241,6 +360,53 @@
         {#if props.text_status}<span>text: {props.text_status}</span>{/if}
         {#if hasEmbedding}<span>embed: {props.embedding_model || 'yes'} ({props.embedding.length}d)</span>{/if}
       </p>
+      <p class="paper-actions">
+        <button class="linkbtn" type="button" on:click={editMeta}>Edit metadata</button>
+        <span class="sep">·</span>
+        <button class="linkbtn" type="button" on:click={rekeyNow} disabled={rekeyChecking || rekeyApplying}>
+          {rekeyChecking ? 'Checking…' : 'Rekey'}
+        </button>
+      </p>
+      {#if metaEditing}
+        <form class="meta-edit" on:submit|preventDefault={saveMeta}>
+          <label>
+            Title
+            <input bind:value={metaTitle} placeholder="Paper title" />
+          </label>
+          <div class="meta-row">
+            <label>
+              Year
+              <input bind:value={metaYear} inputmode="numeric" placeholder="2024" />
+            </label>
+            <label>
+              Journal / venue
+              <input bind:value={metaJournal} placeholder="Journal name" />
+            </label>
+          </div>
+          <label>
+            Abstract
+            <textarea bind:value={metaAbstract} rows="4" placeholder="Abstract…"></textarea>
+          </label>
+          <div class="authors-edit">
+            <span class="authors-label">Authors (ordered)</span>
+            {#each metaAuthors as a, i (i)}
+              <div class="author-row">
+                <input bind:value={a.name} placeholder="Author name" />
+                <button type="button" class="linkbtn" on:click={() => removeAuthor(i)}>Remove</button>
+              </div>
+            {/each}
+            <button type="button" class="add-author" on:click={addAuthor}>+ Add author</button>
+          </div>
+          <div class="meta-actions">
+            <button type="submit" disabled={metaSaving}>{metaSaving ? 'Saving…' : 'Save metadata'}</button>
+            <button type="button" on:click={() => (metaEditing = false)} disabled={metaSaving}>Cancel</button>
+          </div>
+          {#if metaError}<p class="err">Metadata update failed: {metaError}</p>{/if}
+        </form>
+      {/if}
+      {#if metaMessage}<p class="ok">{metaMessage}</p>{/if}
+      {#if rekeyMessage}<p class="ok">{rekeyMessage}</p>{/if}
+      {#if rekeyError}<p class="err">Rekey check failed: {rekeyError}</p>{/if}
       {#if doiEditing}
         <form class="doi-edit" on:submit|preventDefault={saveDoi}>
           <label>
@@ -410,6 +576,30 @@
   </aside>
 </div>
 
+{#if rekeyModal}
+  <div class="modal-backdrop" role="presentation" on:click|self={skipRekey}>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rekey-title">
+      <h3 id="rekey-title">Citekey will change</h3>
+      <p>
+        The new metadata produces a different citekey:
+      </p>
+      <p class="rekey-keys">
+        <code>{rekeyModal.old}</code> → <code>{rekeyModal.next}</code>
+      </p>
+      <p class="muted">
+        Rekeying renames the PDF, text sidecar, and scratchpad to match.
+      </p>
+      {#if rekeyError}<p class="err">{rekeyError}</p>{/if}
+      <div class="modal-actions">
+        <button type="button" on:click={applyRekey} disabled={rekeyApplying}>
+          {rekeyApplying ? 'Rekeying…' : 'Rekey now'}
+        </button>
+        <button type="button" on:click={skipRekey} disabled={rekeyApplying}>Skip</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 <style>
   .split {
     display: grid;
@@ -462,6 +652,24 @@
   .doi-edit .check { display: flex; align-items: center; gap: 0.4rem; }
   .doi-actions { display: flex; gap: 0.5rem; }
   .ok { color: #15803d; font-size: 0.85rem; }
+  .paper-actions { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; margin: 0.25rem 0 0.5rem; }
+  .meta-edit { display: grid; gap: 0.6rem; max-width: 620px; margin: 0.75rem 0; padding: 0.75rem; border: 1px solid #e4e4e7; border-radius: 0.5rem; background: #fafafa; }
+  .meta-edit label { display: grid; gap: 0.25rem; font-size: 0.85rem; color: #52525b; }
+  .meta-edit input, .meta-edit textarea { padding: 0.35rem 0.45rem; border: 1px solid #d4d4d8; border-radius: 0.25rem; font: inherit; }
+  .meta-edit textarea { resize: vertical; }
+  .meta-row { display: grid; grid-template-columns: 8rem 1fr; gap: 0.6rem; }
+  .authors-edit { display: grid; gap: 0.35rem; }
+  .authors-label { font-size: 0.85rem; color: #52525b; }
+  .author-row { display: flex; gap: 0.5rem; align-items: center; }
+  .author-row input { flex: 1; padding: 0.3rem 0.45rem; border: 1px solid #d4d4d8; border-radius: 0.25rem; font: inherit; }
+  .add-author { justify-self: start; border: 0; background: none; color: #2563eb; padding: 0; font: inherit; cursor: pointer; }
+  .meta-actions { display: flex; gap: 0.5rem; }
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 50; }
+  .modal { background: #fff; border-radius: 0.5rem; padding: 1.25rem 1.5rem; max-width: 30rem; box-shadow: 0 10px 40px rgba(0,0,0,0.25); }
+  .modal h3 { margin: 0 0 0.5rem; }
+  .rekey-keys { font-size: 0.95rem; }
+  .rekey-keys code { background: #f3f4f6; padding: 0.1rem 0.3rem; border-radius: 3px; }
+  .modal-actions { display: flex; gap: 0.5rem; margin-top: 1rem; }
   .abstract p { line-height: 1.5; }
   .pdf iframe { width: 100%; height: 70vh; border: 1px solid #e4e4e7; }
   .dl { font-size: 0.85rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }

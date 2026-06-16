@@ -202,6 +202,30 @@ def paper_command_specs() -> list[CommandSpec]:
             route=Route(method="POST", path="/papers/{paper_id}/doi",
                         body_style="json"),
         ),
+        # ---- paper edit --------------------------------------------------
+        CommandSpec(
+            name="edit",
+            group_path=["paper"],
+            help="Edit PAPER_ID's descriptive metadata "
+                 "(title/year/journal/abstract/authors).",
+            args=[
+                Arg(name="paper_id", is_argument=True, required=True,
+                    bind=ArgBind(target="path_param", name="paper_id")),
+                Arg(name="title", help="New title.",
+                    bind=ArgBind(target="body", name="title")),
+                Arg(name="year", type="int", help="New publication year.",
+                    bind=ArgBind(target="body", name="year")),
+                Arg(name="journal", help="New journal/venue.",
+                    bind=ArgBind(target="body", name="journal")),
+                Arg(name="abstract", help="New abstract.",
+                    bind=ArgBind(target="body", name="abstract")),
+                Arg(name="author", cli_name="--author", multiple=True,
+                    help="Author name; repeatable. Replaces the full author list.",
+                    bind=ArgBind(target="body", name="authors")),
+            ],
+            route=Route(method="POST", path="/papers/{paper_id}/metadata",
+                        body_style="json"),
+        ),
         # ---- paper set-pdf -----------------------------------------------
         CommandSpec(
             name="set-pdf",

@@ -39,6 +39,14 @@ class DOIUpdateBody(BaseModel):
     clear: bool = False
 
 
+class MetadataUpdateBody(BaseModel):
+    title: str | None = None
+    year: int | None = None
+    journal: str | None = None
+    abstract: str | None = None
+    authors: list[str] | None = None
+
+
 class ScratchpadBody(BaseModel):
     body: str
 
@@ -483,6 +491,48 @@ def register(app: FastAPI) -> None:
             raise HTTPException(status_code=status, detail=str(e))
         except Exception as e:
             raise HTTPException(status_code=400, detail=str(e))
+        finally:
+            client.close()
+
+    @app.post("/api/papers/{paper_id}/metadata")
+    def papers_set_metadata(
+        paper_id: str, body: MetadataUpdateBody, request: Request,
+    ):
+        """Edit a paper's descriptive metadata (title/year/journal/abstract/authors).
+
+        Scalar fields are *merged* into the existing properties — read-modify-write,
+        never a full replace — so identity/storage/enrichment fields (`citekey`,
+        `doi`, `_raw`, `pdf`, `embedding`, …) are preserved. Only fields present in
+        the body are touched. A non-empty `authors` list rebuilds the `authored_by`
+        edges with `provenance="manual"`; an absent or empty list leaves authors
+        alone (this endpoint never clears all authors).
+        """
+        graph = request.app.state.graph
+        try:
+            uid = UUID(paper_id)
+        except ValueError:
+            raise HTTPException(status_code=404, detail=f"paper {paper_id} not found")
+        node = graph.get_node(uid)
+        if node is None or node.type != "paper":
+            raise HTTPException(status_code=404, detail=f"paper {paper_id} not found")
+
+        props = dict(node.properties or {})
+        for field in ("title", "year", "journal", "abstract"):
+            val = getattr(body, field)
+            if val is not None:
+                props[field] = val
+
+        client = Client.in_process(graph)
+        try:
+            updated = client.update_node(paper_id, properties=props)
+            if body.authors:
+                from ansa_papers.metadata_resolver import _rebuild_authored_by
+
+                _rebuild_authored_by(
+                    client, paper_id, body.authors, provenance="manual",
+                )
+                updated = client.get_node(paper_id)
+            return updated
         finally:
             client.close()
 

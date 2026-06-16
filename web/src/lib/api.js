@@ -33,6 +33,17 @@ export const api = {
   neighbors: (id) => request('GET', `/nodes/${id}/neighbors?direction=both`),
   setPaperDoi: (id, { doi, fetch = true, dry_run = false, rebuild_authors = true } = {}) =>
     request('POST', `/papers/${id}/doi`, { doi, fetch, dry_run, rebuild_authors }),
+  editPaperMetadata: (id, { title, year, journal, abstract, authors } = {}) => {
+    const payload = {};
+    if (title !== undefined) payload.title = title;
+    if (year !== undefined) payload.year = year;
+    if (journal !== undefined) payload.journal = journal;
+    if (abstract !== undefined) payload.abstract = abstract;
+    if (authors !== undefined) payload.authors = authors;
+    return request('POST', `/papers/${id}/metadata`, payload);
+  },
+  rekeyPaper: (id, { dry_run = false } = {}) =>
+    request('POST', `/papers/${id}/rekey`, { dry_run }),
   getScratchpad: (id) => request('GET', `/papers/${id}/scratchpad`),
   putScratchpad: (id, body) => request('PUT', `/papers/${id}/scratchpad`, { body }),
   createNote: ({ title, body = '', tags, attach_to } = {}) =>

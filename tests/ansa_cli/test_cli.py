@@ -116,3 +116,52 @@ def test_paper_set_doi_cli_updates_without_fetch(runner, db_url):
     updated = json.loads(r.output)
     assert updated["properties"]["doi"] == "10.1037/h0037368"
     assert updated["properties"]["metadata_source"] == "doi-override"
+
+
+def test_paper_edit_cli_updates_scalars_and_authors(runner, db_url):
+    r = _run(
+        runner,
+        "node", "add", "--db", db_url,
+        "--type", "paper",
+        "--props", '{"title":"Old","year":2010,"journal":"J Old"}',
+    )
+    paper_id = json.loads(r.output)["id"]
+
+    r = _run(
+        runner,
+        "paper", "edit", "--db", db_url,
+        "--title", "New Title",
+        "--year", "2022",
+        "--author", "Ada Lovelace",
+        "--author", "Alan Turing",
+        paper_id,
+    )
+    body = json.loads(r.output)
+    assert body["properties"]["title"] == "New Title"
+    assert body["properties"]["year"] == 2022
+    assert body["properties"]["journal"] == "J Old"
+
+    # authored_by edges were built in order.
+    r = _run(runner, "neighbors", "--db", db_url, "--direction", "out", paper_id)
+    nb = json.loads(r.output)
+    authors = [
+        n["node"]["properties"]["name"]
+        for n in nb
+        if n["edge"]["type"] == "authored_by"
+    ]
+    assert set(authors) == {"Ada Lovelace", "Alan Turing"}
+
+
+def test_paper_edit_cli_requires_a_field(runner, db_url):
+    r = _run(
+        runner,
+        "node", "add", "--db", db_url, "--type", "paper",
+        "--props", '{"title":"Old"}',
+    )
+    paper_id = json.loads(r.output)["id"]
+
+    r = runner.invoke(
+        cli, ["paper", "edit", "--db", db_url, paper_id],
+        catch_exceptions=False,
+    )
+    assert r.exit_code != 0

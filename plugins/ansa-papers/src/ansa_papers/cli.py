@@ -337,6 +337,42 @@ def paper_set_doi(
     _emit(out, pretty)
 
 
+@paper.command("edit")
+@socket_option
+@db_option
+@pretty_option
+@click.argument("paper_id")
+@click.option("--title", default=None, help="New title.")
+@click.option("--year", type=int, default=None, help="New publication year.")
+@click.option("--journal", default=None, help="New journal/venue.")
+@click.option("--abstract", default=None, help="New abstract.")
+@click.option("--author", "authors", multiple=True,
+              help="Author name; repeatable. Replaces the full author list "
+                   "(in the order given). Omit to leave authors unchanged.")
+@click.pass_context
+def paper_edit(
+    ctx, socket_path, db_url, pretty,
+    paper_id, title, year, journal, abstract, authors,
+):
+    """Edit PAPER_ID's descriptive metadata (title/year/journal/abstract/authors).
+
+    Merges into existing properties — identity/storage/enrichment fields
+    (citekey, doi, pdf, embeddings, _raw) are preserved. Run `paper rekey`
+    separately if the citekey should follow the new metadata.
+    """
+    if not any((title, year, journal, abstract, authors)):
+        raise click.UsageError(
+            "specify at least one of --title/--year/--journal/--abstract/--author",
+        )
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.set_paper_metadata(
+        paper_id,
+        title=title, year=year, journal=journal, abstract=abstract,
+        authors=list(authors) or None,
+    ))
+    _emit(out, pretty)
+
+
 @paper.command("set-pdf")
 @socket_option
 @db_option

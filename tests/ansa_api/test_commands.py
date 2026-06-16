@@ -32,6 +32,7 @@ def test_commands_endpoint_includes_papers_specs(graph_with_papers):
     assert (["paper"], "rekey") in names
     assert (["paper"], "extract") in names
     assert (["paper"], "set-doi") in names
+    assert (["paper"], "edit") in names
 
 
 def test_commands_etag_matches_payload_hash(graph_with_papers):

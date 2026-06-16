@@ -681,11 +681,17 @@ def verify_paper(
     )
 
 
-def _rebuild_authored_by(client, paper_id: str, author_names: list[str]) -> None:
+def _rebuild_authored_by(
+    client, paper_id: str, author_names: list[str],
+    *, provenance: str = "metadata-verify",
+) -> None:
     """Replace the paper's authored_by edges with edges to the named authors.
 
     Existing authored_by edges are deleted; orphan author nodes are *not*
-    cleaned up (other papers may still reference them).
+    cleaned up (other papers may still reference them). `provenance` stamps
+    both newly-created author nodes and the rebuilt edges — callers pass
+    "manual" for hand edits, leaving the default "metadata-verify" for
+    automated metadata resolution.
     """
     existing = client.list_edges(source=paper_id, type="authored_by")
     for e in existing:
@@ -700,13 +706,13 @@ def _rebuild_authored_by(client, paper_id: str, author_names: list[str]) -> None
             author = hits[0]
         else:
             author = client.add_node(
-                type="author", properties={"name": name}, provenance="metadata-verify",
+                type="author", properties={"name": name}, provenance=provenance,
             )
         try:
             client.add_edge(
                 source=paper_id, target=author["id"],
                 type="authored_by", properties={"position": pos},
-                provenance="metadata-verify",
+                provenance=provenance,
             )
         except Exception:
             pass

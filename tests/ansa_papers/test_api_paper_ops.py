@@ -265,3 +265,119 @@ def test_enrich_bulk_requires_a_kind(client, graph_with_papers):
     with pytest.raises(ClientError) as exc:
         list(client.enrich_papers(ids=[pid]))
     assert exc.value.status == 400
+
+
+# ---- /papers/{id}/metadata (edit) ---------------------------------------
+
+
+def _seed_rich_paper(graph):
+    """Paper carrying _raw/pdf/embedding so edits can prove they're preserved."""
+    node = graph.add_node(
+        "paper",
+        {
+            "title": "Original Title",
+            "year": 2020,
+            "journal": "Journal of Originals",
+            "abstract": "Original abstract.",
+            "citekey": "anon2020original",
+            "doi": "10.1/orig",
+            "_raw": {"crossref": {"sentinel": 1}},
+            "pdf": {
+                "kind": "file_ref",
+                "path": "papers/pdfs/anon2020original.pdf",
+                "content_hash": "deadbeef",
+            },
+            "embedding": [0.1, 0.2, 0.3],
+            "embedding_model": "nomic-embed-text",
+        },
+    )
+    return str(node.id)
+
+
+def _authors_of(client, paper_id):
+    """Return [(name, position, provenance)] sorted by position."""
+    edges = client.list_edges(source=paper_id, type="authored_by")
+    rows = []
+    for e in edges:
+        target = client.get_node(e["target"])
+        rows.append((
+            (target.get("properties") or {}).get("name"),
+            (e.get("properties") or {}).get("position", 0),
+            e.get("provenance"),
+        ))
+    rows.sort(key=lambda r: r[1])
+    return rows
+
+
+def test_set_metadata_merges_scalars_preserves_raw(client, graph_with_papers):
+    pid = _seed_rich_paper(graph_with_papers)
+
+    out = client.set_paper_metadata(pid, title="New Title", year=2021)
+
+    assert out["properties"]["title"] == "New Title"
+    assert out["properties"]["year"] == 2021
+    # Untouched scalar fields stay.
+    assert out["properties"]["journal"] == "Journal of Originals"
+    assert out["properties"]["abstract"] == "Original abstract."
+    # Identity / storage / enrichment fields must survive the merge.
+    assert out["properties"]["citekey"] == "anon2020original"
+    assert out["properties"]["doi"] == "10.1/orig"
+    assert out["properties"]["_raw"] == {"crossref": {"sentinel": 1}}
+    assert out["properties"]["pdf"]["content_hash"] == "deadbeef"
+    assert out["properties"]["embedding"] == [0.1, 0.2, 0.3]
+
+
+def test_set_metadata_partial_only_changes_given(client, graph_with_papers):
+    pid = _seed_rich_paper(graph_with_papers)
+
+    out = client.set_paper_metadata(pid, journal="New Journal")
+
+    assert out["properties"]["journal"] == "New Journal"
+    assert out["properties"]["title"] == "Original Title"
+    assert out["properties"]["year"] == 2020
+
+
+def test_set_metadata_rebuilds_authors_with_manual_provenance(
+    client, graph_with_papers,
+):
+    pid = _seed_rich_paper(graph_with_papers)
+    # Pre-existing author edge that should be replaced.
+    old = graph_with_papers.add_node("author", {"name": "Old Author"})
+    graph_with_papers.add_edge(
+        source=UUID(pid), target=old.id, type="authored_by",
+        properties={"position": 0},
+    )
+
+    out = client.set_paper_metadata(pid, authors=["Ada Lovelace", "Alan Turing"])
+
+    rows = _authors_of(client, pid)
+    assert [r[0] for r in rows] == ["Ada Lovelace", "Alan Turing"]
+    assert [r[1] for r in rows] == [0, 1]
+    # Hand edits stamp "manual" provenance, not "metadata-verify".
+    assert all(r[2] == "manual" for r in rows)
+    # Title etc. untouched when only authors are sent.
+    assert out["properties"]["title"] == "Original Title"
+
+
+def test_set_metadata_empty_authors_leaves_authors_alone(
+    client, graph_with_papers,
+):
+    pid = _seed_rich_paper(graph_with_papers)
+    keep = graph_with_papers.add_node("author", {"name": "Keep Me"})
+    graph_with_papers.add_edge(
+        source=UUID(pid), target=keep.id, type="authored_by",
+        properties={"position": 0},
+    )
+
+    client.set_paper_metadata(pid, authors=[], title="Just A Title")
+
+    rows = _authors_of(client, pid)
+    assert [r[0] for r in rows] == ["Keep Me"]
+
+
+def test_set_metadata_404_on_bogus_id(client):
+    with pytest.raises(ClientError) as exc:
+        client.set_paper_metadata(
+            "00000000-0000-0000-0000-000000000000", title="x",
+        )
+    assert exc.value.status == 404
