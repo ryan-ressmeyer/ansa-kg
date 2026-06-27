@@ -24,11 +24,29 @@ from ansa_plugin_sdk.testing import make_client
 
 
 def test_make_citekey_family_first():
-    assert make_citekey(first_author="Smith, Jane", year=2020, title="On Vision Models") == "smith2020on"
+    # Leading preposition "On" is skipped in favor of the first content word.
+    assert make_citekey(first_author="Smith, Jane", year=2020, title="On Vision Models") == "smith2020vision"
 
 
 def test_make_citekey_given_first():
     assert make_citekey(first_author="Jane Smith", year=2021, title="LGN Models") == "smith2021lgn"
+
+
+def test_make_citekey_skips_leading_article():
+    assert make_citekey(first_author="Doe", year=2020, title="The Visual Cortex") == "doe2020visual"
+    assert make_citekey(first_author="Doe", year=2020, title="A Survey of Models") == "doe2020survey"
+    assert make_citekey(first_author="Doe", year=2020, title="An Atlas") == "doe2020atlas"
+
+
+def test_make_citekey_skips_multiple_stopwords():
+    # Both "On" and "the" are stopwords; first content word is "Origin".
+    assert make_citekey(first_author="Darwin", year=1859, title="On the Origin of Species") == "darwin1859origin"
+
+
+def test_make_citekey_all_stopwords_falls_back():
+    # Degenerate title made entirely of stopwords: keep the first word rather
+    # than emitting the generic "paper" placeholder.
+    assert make_citekey(first_author="Doe", year=2020, title="Of The") == "doe2020of"
 
 
 def test_make_citekey_strips_unicode():
@@ -191,15 +209,15 @@ def test_import_pdf_writes_file_and_creates_paper(graph_with_papers, tmp_path):
     assert summary.authors_added == 2
 
     p = g.list_nodes(type="paper")[0]
-    assert p.properties["citekey"] == "smith2024a"
+    assert p.properties["citekey"] == "smith2024local"
     pdf_ref = p.properties["pdf"]
     assert pdf_ref["kind"] == "file_ref"
     assert pdf_ref["managed_by_plugin"] == "papers"
-    assert pdf_ref["path"].endswith("smith2024a.pdf")
+    assert pdf_ref["path"].endswith("smith2024local.pdf")
     assert len(pdf_ref["content_hash"]) == 64
 
     # File actually landed in storage
-    stored = g.storage.get("papers", "pdfs", "smith2024a.pdf")
+    stored = g.storage.get("papers", "pdfs", "smith2024local.pdf")
     assert stored.read_bytes() == b"%PDF-1.4\nfake"
     c.close()
 

@@ -59,10 +59,10 @@ def _seed_paper(
 def test_proposed_citekey_unchanged_when_correct(graph_with_papers):
     c = make_client(graph_with_papers)
     p = _seed_paper(
-        c, citekey="thilo2003the", title="The site of saccadic suppression",
+        c, citekey="thilo2003site", title="The site of saccadic suppression",
         year=2003, first_author="Thilo, Karen V.",
     )
-    assert compute_proposed_citekey(c, p) == "thilo2003the"
+    assert compute_proposed_citekey(c, p) == "thilo2003site"
 
 
 def test_proposed_citekey_recomputes_from_metadata(graph_with_papers):
@@ -71,7 +71,7 @@ def test_proposed_citekey_recomputes_from_metadata(graph_with_papers):
         c, citekey="indeed2004brief", title="The site of saccadic suppression",
         year=2003, first_author="Thilo, Karen V.",
     )
-    assert compute_proposed_citekey(c, p) == "thilo2003the"
+    assert compute_proposed_citekey(c, p) == "thilo2003site"
 
 
 # ---- rekey_paper -------------------------------------------------------
@@ -80,12 +80,12 @@ def test_proposed_citekey_recomputes_from_metadata(graph_with_papers):
 def test_rekey_unchanged_no_op(graph_with_papers):
     c = make_client(graph_with_papers)
     p = _seed_paper(
-        c, citekey="smith2020on", title="On Vision Models", year=2020,
+        c, citekey="smith2020vision", title="On Vision Models", year=2020,
         first_author="Smith, Jane",
     )
     res = rekey_paper(c, p["id"])
     assert res.status == "unchanged"
-    assert res.old_citekey == res.new_citekey == "smith2020on"
+    assert res.old_citekey == res.new_citekey == "smith2020vision"
 
 
 def test_rekey_renames_pdf_and_sidecar(graph_with_papers):
@@ -98,16 +98,16 @@ def test_rekey_renames_pdf_and_sidecar(graph_with_papers):
     res = rekey_paper(c, p["id"])
     assert res.status == "renamed"
     assert res.old_citekey == "indeed2004brief"
-    assert res.new_citekey == "thilo2003the"
+    assert res.new_citekey == "thilo2003site"
 
     # DB updated
     refreshed = c.get_node(p["id"])
-    assert refreshed["properties"]["citekey"] == "thilo2003the"
-    assert refreshed["properties"]["pdf"]["path"] == "papers/pdfs/thilo2003the.pdf"
+    assert refreshed["properties"]["citekey"] == "thilo2003site"
+    assert refreshed["properties"]["pdf"]["path"] == "papers/pdfs/thilo2003site.pdf"
 
     # Files moved
-    assert c.get_file("papers", "pdfs", "thilo2003the.pdf") == b"%PDF-real-content"
-    assert c.get_file("papers", "ocr", "thilo2003the.txt") == b"extracted text"
+    assert c.get_file("papers", "pdfs", "thilo2003site.pdf") == b"%PDF-real-content"
+    assert c.get_file("papers", "ocr", "thilo2003site.txt") == b"extracted text"
     assert c.head_file("papers", "pdfs", "indeed2004brief.pdf") is None
     assert c.head_file("papers", "ocr", "indeed2004brief.txt") is None
 
@@ -116,7 +116,7 @@ def test_rekey_collision_resolved_with_hash_suffix(graph_with_papers):
     c = make_client(graph_with_papers)
     # Existing paper already owns the natural citekey.
     _seed_paper(
-        c, citekey="thilo2003the", title="Some other Thilo paper", year=2003,
+        c, citekey="thilo2003site", title="Some other Thilo paper", year=2003,
         first_author="Thilo, Karen V.", pdf_bytes=None,
     )
     p = _seed_paper(
@@ -125,9 +125,9 @@ def test_rekey_collision_resolved_with_hash_suffix(graph_with_papers):
     )
     res = rekey_paper(c, p["id"])
     assert res.status == "collision-resolved"
-    assert res.new_citekey.startswith("thilo2003the")
-    assert res.new_citekey != "thilo2003the"
-    assert len(res.new_citekey) == len("thilo2003the") + 4
+    assert res.new_citekey.startswith("thilo2003site")
+    assert res.new_citekey != "thilo2003site"
+    assert len(res.new_citekey) == len("thilo2003site") + 4
 
 
 def test_rekey_dry_run_does_not_mutate(graph_with_papers):
@@ -139,14 +139,14 @@ def test_rekey_dry_run_does_not_mutate(graph_with_papers):
     )
     res = rekey_paper(c, p["id"], dry_run=True)
     assert res.status == "would-rename"
-    assert res.new_citekey == "thilo2003the"
+    assert res.new_citekey == "thilo2003site"
 
     # Nothing actually changed.
     refreshed = c.get_node(p["id"])
     assert refreshed["properties"]["citekey"] == "indeed2004brief"
     assert c.head_file("papers", "pdfs", "indeed2004brief.pdf") is not None
     assert c.head_file("papers", "ocr", "indeed2004brief.txt") is not None
-    assert c.head_file("papers", "pdfs", "thilo2003the.pdf") is None
+    assert c.head_file("papers", "pdfs", "thilo2003site.pdf") is None
 
 
 def test_rekey_paper_without_pdf(graph_with_papers):
@@ -158,7 +158,7 @@ def test_rekey_paper_without_pdf(graph_with_papers):
     res = rekey_paper(c, p["id"])
     assert res.status == "renamed"
     refreshed = c.get_node(p["id"])
-    assert refreshed["properties"]["citekey"] == "thilo2003the"
+    assert refreshed["properties"]["citekey"] == "thilo2003site"
     assert "pdf" not in refreshed["properties"]
 
 
@@ -177,9 +177,9 @@ def test_rekey_moves_scratchpad_when_present(graph_with_papers):
     assert res.warnings == []
 
     refreshed = c.get_node(p["id"])
-    assert refreshed["properties"]["scratchpad_path"] == "papers/scratchpads/thilo2003the.md"
+    assert refreshed["properties"]["scratchpad_path"] == "papers/scratchpads/thilo2003site.md"
 
-    assert c.get_file("papers", "scratchpads", "thilo2003the.md") == b"# my notes\n"
+    assert c.get_file("papers", "scratchpads", "thilo2003site.md") == b"# my notes\n"
     assert c.head_file("papers", "scratchpads", "indeed2004brief.md") is None
 
 
@@ -194,7 +194,7 @@ def test_rekey_noop_for_scratchpads_when_unset(graph_with_papers):
     assert res.status == "renamed"
     assert res.warnings == []
     assert c.head_file("papers", "scratchpads", "indeed2004brief.md") is None
-    assert c.head_file("papers", "scratchpads", "thilo2003the.md") is None
+    assert c.head_file("papers", "scratchpads", "thilo2003site.md") is None
 
 
 def test_rekey_warns_when_scratchpad_path_set_but_file_missing(graph_with_papers):
@@ -215,7 +215,7 @@ def test_rekey_warns_when_scratchpad_path_set_but_file_missing(graph_with_papers
 
     refreshed = c.get_node(p["id"])
     # Citekey moved; scratchpad_path NOT rewritten since nothing moved.
-    assert refreshed["properties"]["citekey"] == "thilo2003the"
+    assert refreshed["properties"]["citekey"] == "thilo2003site"
     assert refreshed["properties"]["scratchpad_path"] == "papers/scratchpads/indeed2004brief.md"
 
 

@@ -148,15 +148,27 @@ def _last_name(author: str) -> str:
     return _ascii(parts[-1] if parts else a)
 
 
+# Leading words that carry no descriptive weight in a citekey. Articles plus
+# common short prepositions/conjunctions — skipped so e.g. "The Visual Cortex"
+# keys on "visual", not "the". A title made entirely of these falls back to its
+# first word (see make_citekey).
+_CITEKEY_STOPWORDS = frozenset({
+    "a", "an", "the",
+    "on", "of", "in", "to", "for", "with", "at", "by", "from", "as",
+    "into", "onto", "upon", "via",
+    "and", "or", "but", "nor",
+})
+
+
 def make_citekey(*, first_author: str, year: int | None, title: str) -> str:
     last = _last_name(first_author) or "anon"
-    title_word = ""
-    for word in (title or "").split():
-        title_word = _ascii(word)
-        if title_word:
-            break
-    if not title_word:
-        title_word = "paper"
+    words = [w for w in (_ascii(w) for w in (title or "").split()) if w]
+    # First content word (skipping stopwords); fall back to the first word so a
+    # degenerate all-stopword title still yields something over "paper".
+    title_word = next(
+        (w for w in words if w not in _CITEKEY_STOPWORDS),
+        words[0] if words else "paper",
+    )
     yr = str(year) if year else "nodate"
     return f"{last}{yr}{title_word}"
 
