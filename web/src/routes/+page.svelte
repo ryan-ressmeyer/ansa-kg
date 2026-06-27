@@ -125,7 +125,9 @@
           edges = [];
         }
       } else {
-        const params = typeFilter ? { type: typeFilter, limit: cap } : { limit: cap };
+        const params = typeFilter
+          ? { type: typeFilter, limit: cap, summary: true }
+          : { limit: cap, summary: true };
         nodes = await api.listNodes(params);
         nodes = nodes.filter((n) => !transientTypes.has(n.type));
         edges = await api.listEdges({ limit: cap * 3 });

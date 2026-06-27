@@ -65,6 +65,40 @@ async def test_node_crud_roundtrip(client):
     assert r.status_code == 404
 
 
+async def test_list_nodes_summary_strips_heavy_props(client):
+    heavy = {
+        "title": "Lean Me",
+        "citekey": "doe2020lean",
+        "year": 2020,
+        "_raw": {"crossref": {"reference": [{"DOI": "10.1/x"}] * 50}},
+        "embedding": [0.1] * 768,
+        "text": "full plain text body",
+    }
+    nid = (await client.post(
+        "/api/nodes", json={"type": "paper", "properties": heavy},
+    )).json()["id"]
+
+    # Default (no summary): full properties round-trip.
+    full = (await client.get("/api/nodes", params={"type": "paper"})).json()
+    assert len(full) == 1
+    assert "_raw" in full[0]["properties"]
+    assert "embedding" in full[0]["properties"]
+
+    # summary=true: heavy props dropped, display props retained.
+    lean = (await client.get(
+        "/api/nodes", params={"type": "paper", "summary": "true"},
+    )).json()
+    assert len(lean) == 1
+    props = lean[0]["properties"]
+    assert props["title"] == "Lean Me"
+    assert props["citekey"] == "doe2020lean"
+    assert props["year"] == 2020
+    assert "_raw" not in props
+    assert "embedding" not in props
+    assert "text" not in props
+    assert lean[0]["id"] == nid
+
+
 async def test_edge_crud_and_neighbors(client):
     a = (await client.post("/api/nodes", json={"type": "note"})).json()
     b = (await client.post("/api/nodes", json={"type": "note"})).json()

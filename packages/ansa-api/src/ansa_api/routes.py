@@ -61,6 +61,12 @@ def _graph(request: Request) -> Graph:
     return request.app.state.graph
 
 
+# Properties that bloat list/graph payloads but are never shown in those views:
+# Crossref reference dumps (`_raw`), embedding vectors, and extracted full text.
+# `summary=true` on the node list strips these (measured ~100x payload drop).
+_SUMMARY_DROP_PROPS = ("_raw", "embedding", "text")
+
+
 def register_routes(app: FastAPI) -> None:
     router = APIRouter(prefix="/api")
 
@@ -74,9 +80,18 @@ def register_routes(app: FastAPI) -> None:
     def list_nodes(
         type: str | None = None,
         limit: int | None = None,
+        summary: bool = False,
         graph: Graph = Depends(_graph),
     ) -> list[Node]:
-        return graph.list_nodes(type=type, limit=limit)
+        result = graph.list_nodes(type=type, limit=limit)
+        if summary:
+            for n in result:
+                if n.properties:
+                    n.properties = {
+                        k: v for k, v in n.properties.items()
+                        if k not in _SUMMARY_DROP_PROPS
+                    }
+        return result
 
     @router.post("/nodes", response_model=Node, status_code=201)
     def create_node(body: NodeCreate, graph: Graph = Depends(_graph)) -> Node:

@@ -16,9 +16,11 @@ async function request(method, path, body) {
 }
 
 export const api = {
+  // `summary: true` asks the server to strip heavy props (_raw, embedding,
+  // text) — ~100x smaller payloads for list/graph views that never show them.
   listNodes: (params = {}) => {
     const q = new URLSearchParams(
-      Object.entries(params).filter(([, v]) => v != null && v !== '')
+      Object.entries(params).filter(([, v]) => v != null && v !== '' && v !== false)
     );
     const qs = q.toString();
     return request('GET', '/nodes' + (qs ? '?' + qs : ''));

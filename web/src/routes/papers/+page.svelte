@@ -10,6 +10,9 @@
   let titleSearch = '';
   let authorSearch = '';
   let nodes = [];
+  let allNodes = [];      // lean cache of every paper (heavy props stripped)
+  let loaded = false;
+  let reqSeq = 0;         // monotonic guard against out-of-order responses
   let selected = new Set();
   let busy = false;
 
@@ -34,7 +37,22 @@
     ActionsComponent = await loadSlot('page-actions', typeFilter);
   }
 
+  // Load every paper once, lean (server strips _raw/embedding/text). Both the
+  // unfiltered view and the search path resolve against this cache, so the
+  // table never fans out into a per-result getNode storm.
+  async function loadAll() {
+    allNodes = await api.listNodes({ type: typeFilter, summary: true });
+    loaded = true;
+  }
+
   async function refresh() {
+    // Each call claims a sequence number; any awaited result that isn't the
+    // latest is dropped, so a slow full-list load can't clobber a newer
+    // filtered one.
+    const seq = ++reqSeq;
+    if (!loaded) await loadAll();
+    if (seq !== reqSeq) return;
+
     const authors = parseAuthorTokens(authorSearch);
     const q = (titleSearch || '').trim();
     let list;
@@ -45,9 +63,12 @@
         authors: authors.length > 0 ? authors : undefined,
         limit: 200,
       });
-      list = await Promise.all(hits.map((h) => api.getNode(h.node_id)));
+      if (seq !== reqSeq) return;
+      // Map FTS hits (ranked) onto cached lean nodes, preserving rank order.
+      const byId = new Map(allNodes.map((n) => [n.id, n]));
+      list = hits.map((h) => byId.get(h.node_id)).filter(Boolean);
     } else {
-      list = await api.listNodes({ type: typeFilter });
+      list = allNodes;
     }
 
     let filtered = list;
@@ -122,6 +143,7 @@
     busy = false;
     if (errors.length) alert(`Some deletes failed:\n${errors.join('\n')}`);
     selected = new Set();
+    loaded = false;  // drop the cache so refresh() re-fetches without deleted rows
     await refresh();
   }
 
