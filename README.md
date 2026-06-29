@@ -33,6 +33,19 @@ ANSA_DB_URL=sqlite:///./scratch.db uv run ansa paper import --pdf path/to/paper.
 ANSA_DB_URL=sqlite:///./scratch.db uv run ansa search "visual cortex"
 ```
 
+Install the `ansa` CLI onto your PATH (editable, with all plugins) so you can
+call it from anywhere instead of `uv run` inside the repo:
+
+```bash
+scripts/install-cli.sh
+# then, from any directory:
+ansa --remote kamaji search "visual cortex"
+```
+
+The script uses `uv tool install`, so the CLI lives in its own environment and
+`git pull` updates it with no reinstall. If `ansa` isn't on your PATH
+afterwards, run `uv tool update-shell` and restart your shell.
+
 For the web UI:
 
 ```bash
