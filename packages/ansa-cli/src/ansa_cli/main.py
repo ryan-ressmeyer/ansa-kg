@@ -220,11 +220,29 @@ def node_get(ctx, socket_path, db_url, pretty, node_id):
 @pretty_option
 @click.option("--type", "ntype", default=None, help="Filter by type.")
 @click.option("--limit", default=None, type=int)
+@click.option("--full", is_flag=True,
+              help="Include heavy fields (_raw, embedding, text). Default strips them.")
+@click.option("--fields", default=None,
+              help="Comma-separated property keys to keep (implies a full fetch).")
 @click.pass_context
-def node_list(ctx, socket_path, db_url, pretty, ntype, limit):
-    """List nodes."""
+def node_list(ctx, socket_path, db_url, pretty, ntype, limit, full, fields):
+    """List nodes.
+
+    Lean by default: the bulky `_raw`, `embedding`, and `text` properties are
+    stripped. Use --full to keep everything, or --fields to project to a
+    specific set of property keys.
+    """
     client = _client_ctx(ctx, socket_path, db_url)
-    out = _handle(lambda: client.list_nodes(type=ntype, limit=limit))
+    want_summary = not (full or fields)
+    out = _handle(lambda: client.list_nodes(
+        type=ntype, limit=limit, summary=want_summary,
+    ))
+    if fields:
+        keep = {f.strip() for f in fields.split(",") if f.strip()}
+        for n in out:
+            props = n.get("properties")
+            if isinstance(props, dict):
+                n["properties"] = {k: v for k, v in props.items() if k in keep}
     emit(out, pretty)
 
 

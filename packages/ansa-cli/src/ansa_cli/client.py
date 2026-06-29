@@ -233,12 +233,17 @@ class Client:
 
     # ---- nodes ---------------------------------------------------------
 
-    def list_nodes(self, *, type: str | None = None, limit: int | None = None) -> list[dict]:
+    def list_nodes(
+        self, *, type: str | None = None, limit: int | None = None,
+        summary: bool = False,
+    ) -> list[dict]:
         params: dict = {}
         if type is not None:
             params["type"] = type
         if limit is not None:
             params["limit"] = limit
+        if summary:
+            params["summary"] = True
         return self._request("GET", "/nodes", params=params)
 
     def add_node(self, *, type: str, properties: dict, provenance: str = "manual") -> dict:

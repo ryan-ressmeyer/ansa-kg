@@ -46,6 +46,27 @@ def test_node_lifecycle(runner, db_url):
     assert json.loads(r.output) == {"deleted": True}
 
 
+def test_node_list_is_lean_by_default(runner, db_url):
+    props = '{"title":"P","_raw":{"crossref":{"big":"x"}},"embedding":[1,2,3],"text":{"kind":"file_ref"}}'
+    _run(runner, "node", "add", "--db", db_url, "--type", "paper", "--props", props)
+
+    # Default: heavy fields stripped.
+    r = _run(runner, "node", "list", "--db", db_url, "--type", "paper")
+    lean = json.loads(r.output)[0]["properties"]
+    assert lean["title"] == "P"
+    assert "_raw" not in lean and "embedding" not in lean and "text" not in lean
+
+    # --full restores them.
+    r = _run(runner, "node", "list", "--db", db_url, "--type", "paper", "--full")
+    full = json.loads(r.output)[0]["properties"]
+    assert "_raw" in full and "embedding" in full and "text" in full
+
+    # --fields projects to the named property keys only.
+    r = _run(runner, "node", "list", "--db", db_url, "--type", "paper", "--fields", "title,embedding")
+    proj = json.loads(r.output)[0]["properties"]
+    assert set(proj) == {"title", "embedding"}
+
+
 def test_storage_gc_dry_run_smoke(runner, db_url):
     r = _run(runner, "storage", "gc", "--db", db_url)
     out = json.loads(r.output)
