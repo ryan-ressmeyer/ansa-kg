@@ -102,14 +102,21 @@ class Graph:
 
     def delete_node(self, node_id: UUID) -> bool:
         existing = self.repo.get_node(node_id)
+        if existing is None:
+            # Idempotent: nothing to delete, no files to clean.
+            return self.repo.delete_node(node_id)
+
+        # Clean plugin-managed storage files *before* removing the row, so a
+        # filesystem error aborts the whole delete rather than orphaning the
+        # row. Files still referenced by another node are left in place.
+        for relpath in self._owned_files(existing):
+            if self._path_referenced_by_other(relpath, exclude_id=node_id):
+                continue
+            self._delete_storage_path(relpath)
+
         ok = self.repo.delete_node(node_id)
-        if ok and existing is not None:
-            if hasattr(self.repo, "fts_delete"):
-                self.repo.fts_delete(node_id)
-            if existing.type == "author":
-                # Cascade resyncs any paper that referenced this author.
-                # (FK ON DELETE CASCADE has already removed the edges.)
-                pass
+        if ok and hasattr(self.repo, "fts_delete"):
+            self.repo.fts_delete(node_id)
         return ok
 
     def list_nodes(self, *, type: str | None = None, limit: int | None = None) -> list[Node]:
@@ -153,6 +160,49 @@ class Graph:
 
     def validate_node(self, node: Node) -> ValidationResult:
         return self.types.validate_node(node)
+
+    # ---- storage-file ownership / cleanup ------------------------------
+
+    def _owned_files(self, node: Node) -> set[str]:
+        """Storage-relative paths a node owns.
+
+        Two sources, unioned: a generic scan for any
+        ``{"kind": "file_ref", "path": ...}`` dict in the node's properties,
+        plus whatever plugins declare via the `ansa_node_file_refs` hook
+        (covers non-standard refs like a bare scratchpad path).
+        """
+        paths: set[str] = set()
+        props = node.properties or {}
+        for value in props.values():
+            if (
+                isinstance(value, dict)
+                and value.get("kind") == "file_ref"
+                and isinstance(value.get("path"), str)
+            ):
+                paths.add(value["path"])
+        paths |= self.plugins.node_file_refs(node)
+        return paths
+
+    def _path_referenced_by_other(self, relpath: str, *, exclude_id: UUID) -> bool:
+        """True if any node other than `exclude_id` owns `relpath`.
+
+        Guards against deleting a shared/hash-deduped blob still in use. Brute
+        force over all nodes — fine at personal-KG scale.
+        """
+        for node in self.repo.list_nodes():
+            if node.id == exclude_id:
+                continue
+            if relpath in self._owned_files(node):
+                return True
+        return False
+
+    def _delete_storage_path(self, relpath: str) -> bool:
+        """Delete a storage file from a ``{plugin}/{root}/{rel}`` path string."""
+        parts = relpath.split("/", 2)
+        if len(parts) != 3:
+            return False
+        plugin, root, rel = parts
+        return self.storage.delete(plugin, root, rel, missing_ok=True)
 
     # ---- edges ---------------------------------------------------------
 

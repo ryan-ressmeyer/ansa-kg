@@ -60,3 +60,25 @@ def ansa_describe_commands():
 @hookimpl
 def ansa_storage_roots() -> list[str]:
     return ["pdfs", "ocr", "scratchpads", "attachments"]
+
+
+@hookimpl
+def ansa_node_file_refs(node) -> list[str]:
+    """Storage paths a papers node owns.
+
+    The host generically discovers the ``pdf`` / ``text`` / attachment
+    ``file`` refs (they're ``{"kind": "file_ref"}`` dicts), so this hook only
+    needs to surface the scratchpad, which is stored as a bare string path.
+    Listing the file_ref paths too is harmless (the host de-dupes) and keeps
+    the ownership contract explicit.
+    """
+    props = getattr(node, "properties", None) or {}
+    paths: list[str] = []
+    for key in ("pdf", "text"):
+        ref = props.get(key)
+        if isinstance(ref, dict) and ref.get("path"):
+            paths.append(ref["path"])
+    scratchpad = props.get("scratchpad_path")
+    if isinstance(scratchpad, str) and scratchpad:
+        paths.append(scratchpad)
+    return paths

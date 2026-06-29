@@ -53,6 +53,20 @@ class AnsaHookSpecs:
         """
 
     @hookspec
+    def ansa_node_file_refs(self, node) -> "list":
+        """Return storage-relative paths the given node *owns* in storage.
+
+        Used by the host to cascade file cleanup on `node rm` and to compute
+        the set of referenced files for orphaned-file garbage collection.
+        Paths are relative to the storage base and include the plugin + root
+        prefix (e.g. ``"papers/pdfs/smith2020.pdf"``).
+
+        The host already discovers any ``{"kind": "file_ref", "path": ...}``
+        dicts in node properties generically; implement this hook only for
+        refs that don't follow that shape (e.g. a bare string path).
+        """
+
+    @hookspec
     def ansa_register_routes(self, app) -> None:
         """Mount HTTP routes on the FastAPI app.
 

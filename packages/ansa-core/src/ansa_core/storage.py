@@ -117,6 +117,36 @@ class StorageRoots:
         os.replace(src, dst)
         return dst
 
+    def delete(
+        self, plugin: str, root: str, rel_path: str, *, missing_ok: bool = True,
+    ) -> bool:
+        """Remove a file within a declared root. Returns True if a file was
+        unlinked. Missing files are tolerated when `missing_ok` (the default)."""
+        full = self.resolve(plugin, root, rel_path)
+        if not full.is_file():
+            if missing_ok:
+                return False
+            raise StorageError(
+                f"no file at {plugin}/{root}/{rel_path}", code="missing",
+            )
+        full.unlink()
+        return True
+
+    def iter_files(self, plugin: str, root: str):
+        """Yield storage-relative paths of every file under a declared root.
+
+        Paths are returned with the ``{plugin}/{root}/`` prefix so they match
+        the form stored in node file_refs. A non-existent root yields nothing.
+        """
+        self._check_declared(plugin, root)
+        root_dir = (self.base_path / plugin / root).resolve()
+        if not root_dir.is_dir():
+            return
+        for path in root_dir.rglob("*"):
+            if path.is_file():
+                rel = path.relative_to(root_dir).as_posix()
+                yield f"{plugin}/{root}/{rel}"
+
     def head(self, plugin: str, root: str, rel_path: str) -> dict | None:
         try:
             full = self.resolve(plugin, root, rel_path)

@@ -88,6 +88,19 @@ class PluginHost:
                 out[rec.name] = list(specs)
         return out
 
+    def node_file_refs(self, node) -> set[str]:
+        """Union of storage-relative paths every plugin says `node` owns.
+
+        Aggregates across all registered plugins via the `ansa_node_file_refs`
+        hook. Plugins without the hook contribute nothing.
+        """
+        out: set[str] = set()
+        for result in self.pm.hook.ansa_node_file_refs(node=node):
+            if not result:
+                continue
+            out.update(str(p) for p in result if p)
+        return out
+
     def storage_roots(self) -> dict[str, list[str]]:
         """Map plugin name -> declared storage-root names."""
         out: dict[str, list[str]] = {}
