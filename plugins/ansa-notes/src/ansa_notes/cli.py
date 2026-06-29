@@ -21,6 +21,26 @@ def _emit(obj, pretty: bool) -> None:
     click.echo(json.dumps(obj, indent=2 if pretty else None, default=str))
 
 
+def _resolve_body(body: str | None, body_file: str | None) -> str:
+    """Resolve note body text from --body / --body-file.
+
+    Either flag accepts ``-`` to read from stdin. They're mutually
+    exclusive; absent both, the body is empty.
+    """
+    if body is not None and body_file is not None:
+        raise click.UsageError("provide at most one of --body / --body-file")
+    if body_file is not None:
+        if body_file == "-":
+            return sys.stdin.read()
+        try:
+            return Path(body_file).read_text(encoding="utf-8")
+        except OSError as e:
+            raise click.UsageError(f"cannot read --body-file {body_file!r}: {e}")
+    if body is not None:
+        return sys.stdin.read() if body == "-" else body
+    return ""
+
+
 @click.group()
 def note():
     """Free-form notes attachable to any node (notes plugin)."""
@@ -33,17 +53,16 @@ def note():
 @click.option("--title", required=True, help="Note title.")
 @click.option("--target", "attach_to", default=None,
               help="Attach the note to this node id via a note_of edge.")
-@click.option("--body-file", "body_file",
-              type=click.Path(exists=True, dir_okay=False),
-              default=None, help="Read note body from this file (defaults to empty).")
+@click.option("--body-file", "body_file", default=None,
+              help="Read note body from this file (use '-' for stdin).")
+@click.option("--body", "body", default=None,
+              help="Note body as a literal string (use '-' for stdin).")
 @click.option("--tag", "tags", multiple=True, help="Tag (repeatable).")
 @click.option("--provenance", default=None, help="Override default provenance string.")
 @click.pass_context
-def note_add(ctx, socket_path, db_url, pretty, title, attach_to, body_file, tags, provenance):
+def note_add(ctx, socket_path, db_url, pretty, title, attach_to, body_file, body, tags, provenance):
     """Create a note. With --target, attaches it to a node via note_of."""
-    body_text = ""
-    if body_file:
-        body_text = Path(body_file).read_text(encoding="utf-8")
+    body_text = _resolve_body(body, body_file)
     client = _client_ctx(ctx, socket_path, db_url)
     out = _handle(lambda: client.create_note(
         title=title, body=body_text, tags=list(tags) or None,
@@ -100,6 +119,26 @@ def note_edit(ctx, socket_path, db_url, note_id):
         click.echo("(unchanged)", err=True)
         return
     _handle(lambda: client.update_note(note_id, body=edited))
+
+
+@note.command("set-body")
+@socket_option
+@db_option
+@pretty_option
+@click.argument("note_id")
+@click.option("--body-file", "body_file", default=None,
+              help="Read replacement body from this file (use '-' for stdin).")
+@click.option("--body", "body", default=None,
+              help="Replacement body as a literal string (use '-' for stdin).")
+@click.pass_context
+def note_set_body(ctx, socket_path, db_url, pretty, note_id, body_file, body):
+    """Overwrite a note's body non-interactively (no $EDITOR)."""
+    if body is None and body_file is None:
+        raise click.UsageError("provide one of --body / --body-file")
+    body_text = _resolve_body(body, body_file)
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.update_note(note_id, body=body_text))
+    _emit(out, pretty)
 
 
 @note.command("rm")

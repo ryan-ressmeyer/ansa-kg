@@ -17,12 +17,13 @@ def note_command_specs() -> list[CommandSpec]:
                 Arg(name="attach_to", cli_name="--target",
                     help="Attach to this node id.",
                     bind=ArgBind(target="body", name="attach_to")),
-                # `--body-file`: spec layer reads bytes; server takes string.
-                # We declare it as a path arg bound to a body field; the
-                # dynamic CLI reads the file and sends its text via JSON.
-                # No such bind exists today, so this command is partially
-                # remote-only: --body-file is omitted in the dynamic build
-                # and bodies are added via `ansa note edit`. See README.
+                # Literal `--body` binds straight to the JSON body. The
+                # static CLI additionally offers `--body-file`/stdin (which
+                # need local file access the dynamic spec layer lacks), so
+                # those stay local-only; the remote CLI gets the literal form.
+                Arg(name="body", cli_name="--body",
+                    help="Note body as a literal string.",
+                    bind=ArgBind(target="body", name="body")),
                 Arg(name="tags", cli_name="--tag", multiple=True,
                     help="Tag (repeatable).",
                     bind=ArgBind(target="body", name="tags")),
@@ -54,6 +55,19 @@ def note_command_specs() -> list[CommandSpec]:
                     bind=ArgBind(target="path_param", name="note_id")),
             ],
             route=Route(method="GET", path="/notes/{note_id}"),
+        ),
+        CommandSpec(
+            name="set-body",
+            group_path=["note"],
+            help="Overwrite a note's body non-interactively.",
+            args=[
+                Arg(name="note_id", is_argument=True, required=True,
+                    bind=ArgBind(target="path_param", name="note_id")),
+                Arg(name="body", required=True, cli_name="--body",
+                    help="Replacement body as a literal string.",
+                    bind=ArgBind(target="body", name="body")),
+            ],
+            route=Route(method="PUT", path="/notes/{note_id}", body_style="json"),
         ),
         CommandSpec(
             name="rm",
