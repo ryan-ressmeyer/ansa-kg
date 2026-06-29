@@ -863,6 +863,10 @@ class Client:
             json={"src": src, "dst": dst, "overwrite": overwrite},
         )
 
+    def storage_gc(self, *, prune: bool = False) -> dict:
+        """List orphaned storage files (dry-run); pass ``prune=True`` to remove."""
+        return self._request("POST", "/storage/gc", json={"prune": prune})
+
     def delete_file(self, plugin: str, root: str, path: str) -> dict:
         """Remove a storage file. Idempotent: an absent file returns
         ``{"deleted": False}`` rather than raising."""

@@ -333,6 +333,44 @@ def orphans_prune(ctx, socket_path, db_url, ntype, edge_type, direction, yes):
         click.echo("Failures:\n  " + "\n  ".join(failed), err=True)
 
 
+# ---- storage group -----------------------------------------------------
+
+@cli.group()
+def storage():
+    """Manage plugin-owned storage files."""
+
+
+@storage.command("gc")
+@socket_option
+@db_option
+@pretty_option
+@click.option("--prune", is_flag=True, help="Remove orphaned files (default: dry-run).")
+@click.option("--yes", is_flag=True, help="Skip confirmation when pruning.")
+@click.pass_context
+def storage_gc(ctx, socket_path, db_url, pretty, prune, yes):
+    """List orphaned storage files; --prune to remove them.
+
+    Orphans are storage files no node references. Dry-run by default.
+    """
+    client = _client_ctx(ctx, socket_path, db_url)
+    if not prune:
+        out = _handle(lambda: client.storage_gc(prune=False))
+        emit(out, pretty)
+        return
+    preview = _handle(lambda: client.storage_gc(prune=False))
+    orphans = preview.get("orphans", [])
+    if not orphans:
+        click.echo("No orphaned files found.")
+        return
+    click.echo(f"Found {len(orphans)} orphaned file(s).")
+    if not yes:
+        click.confirm(
+            f"Delete {len(orphans)} file(s)? This cannot be undone.", abort=True,
+        )
+    out = _handle(lambda: client.storage_gc(prune=True))
+    emit(out, pretty)
+
+
 # ---- edge group --------------------------------------------------------
 
 @cli.group()

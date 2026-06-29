@@ -423,6 +423,22 @@ def register_routes(app: FastAPI) -> None:
             "size": full.stat().st_size,
         }
 
+    @router.post("/storage/gc")
+    def storage_gc(
+        body: dict[str, Any] | None = None,
+        graph: Graph = Depends(_graph),
+    ) -> dict:
+        """List orphaned storage files; prune them when ``{"prune": true}``.
+
+        Dry-run by default so a scheduled sweep can report before removing.
+        """
+        prune = bool((body or {}).get("prune", False))
+        if prune:
+            removed = graph.prune_orphan_files()
+            return {"orphans": removed, "pruned": len(removed), "dry_run": False}
+        orphans = graph.find_orphan_files()
+        return {"orphans": orphans, "pruned": 0, "dry_run": True}
+
     @router.delete("/storage/{plugin}/{root}/{path:path}")
     def storage_delete(
         plugin: str, root: str, path: str,

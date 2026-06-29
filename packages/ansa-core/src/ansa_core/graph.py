@@ -204,6 +204,33 @@ class Graph:
         plugin, root, rel = parts
         return self.storage.delete(plugin, root, rel, missing_ok=True)
 
+    def _referenced_files(self) -> set[str]:
+        """Every storage path referenced by any node."""
+        referenced: set[str] = set()
+        for node in self.repo.list_nodes():
+            referenced |= self._owned_files(node)
+        return referenced
+
+    def find_orphan_files(self) -> list[str]:
+        """Storage files under declared roots that no node references.
+
+        Returns sorted ``{plugin}/{root}/{rel}`` paths. This is the file-level
+        analogue of `find_orphans` (which only handles anchorless nodes).
+        """
+        referenced = self._referenced_files()
+        on_disk: set[str] = set()
+        for plugin, roots in self.plugins.storage_roots().items():
+            for root in roots:
+                on_disk.update(self.storage.iter_files(plugin, root))
+        return sorted(on_disk - referenced)
+
+    def prune_orphan_files(self) -> list[str]:
+        """Delete every orphaned storage file. Returns the paths removed."""
+        orphans = self.find_orphan_files()
+        for relpath in orphans:
+            self._delete_storage_path(relpath)
+        return orphans
+
     # ---- edges ---------------------------------------------------------
 
     def add_edge(

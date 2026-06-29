@@ -46,6 +46,14 @@ def test_node_lifecycle(runner, db_url):
     assert json.loads(r.output) == {"deleted": True}
 
 
+def test_storage_gc_dry_run_smoke(runner, db_url):
+    r = _run(runner, "storage", "gc", "--db", db_url)
+    out = json.loads(r.output)
+    assert out["dry_run"] is True
+    assert out["orphans"] == []
+    assert out["pruned"] == 0
+
+
 def test_edge_and_neighbors(runner, db_url):
     r = _run(runner, "node", "add", "--db", db_url, "--type", "widget")
     a = json.loads(r.output)["id"]
