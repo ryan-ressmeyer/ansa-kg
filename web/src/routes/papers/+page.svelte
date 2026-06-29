@@ -20,7 +20,7 @@
   let ActionsComponent = null;
   let filterState = {};
 
-  let sortBy = 'year';
+  let sortBy = 'added';
   let sortDir = 'desc';
 
   // Split on ';', trim, drop empties, lowercase.
@@ -84,6 +84,10 @@
   // Client-side sort: empty/missing values sort last in both directions.
   function sortKey(n) {
     const p = n.properties || {};
+    if (sortBy === 'added') {
+      const t = n.created_at;
+      return t ? Date.parse(t) : null;
+    }
     if (sortBy === 'year') {
       const y = p.year;
       return typeof y === 'number' ? y : (y ? parseInt(y, 10) : null);
@@ -203,6 +207,11 @@
 <div class="sortbar">
   <span class="sortbar-label">Sort by:</span>
   <div class="seg">
+    <button
+      type="button"
+      class:active={sortBy === 'added'}
+      on:click={() => (sortBy = 'added')}
+    >Added</button>
     <button
       type="button"
       class:active={sortBy === 'year'}
