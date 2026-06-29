@@ -36,6 +36,23 @@ def test_get_missing_returns_404(graph_with_papers):
         c.close()
 
 
+def test_delete_file_roundtrip(graph_with_papers):
+    c = make_client(graph_with_papers)
+    try:
+        c.put_file("papers", "pdfs", "gone.pdf", b"%PDF-fake")
+        assert c.head_file("papers", "pdfs", "gone.pdf") is not None
+
+        out = c.delete_file("papers", "pdfs", "gone.pdf")
+        assert out["deleted"] is True
+        assert c.head_file("papers", "pdfs", "gone.pdf") is None
+
+        # Idempotent: deleting an absent file reports deleted=False, not an error.
+        out2 = c.delete_file("papers", "pdfs", "gone.pdf")
+        assert out2["deleted"] is False
+    finally:
+        c.close()
+
+
 def test_content_type_sniff(graph_with_papers):
     c = make_client(graph_with_papers)
     try:

@@ -423,6 +423,17 @@ def register_routes(app: FastAPI) -> None:
             "size": full.stat().st_size,
         }
 
+    @router.delete("/storage/{plugin}/{root}/{path:path}")
+    def storage_delete(
+        plugin: str, root: str, path: str,
+        graph: Graph = Depends(_graph),
+    ) -> dict:
+        try:
+            deleted = graph.storage.delete(plugin, root, path, missing_ok=True)
+        except StorageError as e:
+            raise _storage_error(e)
+        return {"plugin": plugin, "root": root, "path": path, "deleted": deleted}
+
     @router.head("/storage/{plugin}/{root}/{path:path}")
     def storage_head(
         plugin: str, root: str, path: str,

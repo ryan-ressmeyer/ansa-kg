@@ -863,6 +863,11 @@ class Client:
             json={"src": src, "dst": dst, "overwrite": overwrite},
         )
 
+    def delete_file(self, plugin: str, root: str, path: str) -> dict:
+        """Remove a storage file. Idempotent: an absent file returns
+        ``{"deleted": False}`` rather than raising."""
+        return self._request("DELETE", f"/storage/{plugin}/{root}/{path}")
+
     def head_file(self, plugin: str, root: str, path: str) -> dict | None:
         r = self._backend.request("HEAD", f"/api/storage/{plugin}/{root}/{path}")
         if r.status_code == 404:
