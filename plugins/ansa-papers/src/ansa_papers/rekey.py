@@ -6,8 +6,9 @@ externally). After a bulk verify run, citekeys derived from the old
 (wrong) metadata can drift from the new title/year/first-author.
 
 `rekey` is the identity-update pass: derive a fresh citekey from the
-current metadata, rename the PDF + text sidecar in storage, and update
-the paper's `citekey` and `pdf.path`.
+current metadata, rename *every* managed file (pdf, ocr/text sidecar,
+scratchpad), and update *every* file_ref to match — atomically, rolling
+back any moves already made if a later one fails.
 """
 
 from __future__ import annotations
@@ -27,6 +28,17 @@ class RekeyResult:
     status: str  # unchanged | renamed | renamed-with-warning |
                  # collision-resolved | would-rename | failed:<reason>
     warnings: list[str]
+
+
+@dataclass
+class _Move:
+    """A planned rename of one managed file within a single storage root."""
+    root: str
+    src_rel: str
+    dst_rel: str
+    ref_field: str | None  # property to repoint at the new path, if any
+    new_path: str          # full storage path written into the ref
+    warn_if_missing: str | None  # warning token to emit if src is absent
 
 
 def _first_author_name(client: Client, paper_id: str) -> str | None:
@@ -60,15 +72,73 @@ def compute_proposed_citekey(client: Client, paper: dict) -> str | None:
     return make_citekey(first_author=first, year=year, title=title)
 
 
+def _suffix(rel: str, default: str) -> str:
+    return f".{rel.rsplit('.', 1)[-1]}" if "." in rel else default
+
+
+def _build_plan(props: dict, *, old_citekey: str | None, new_citekey: str) -> list[_Move]:
+    """Plan the rename of every managed file from old → new citekey.
+
+    Each file's source is taken from its file_ref path when present, falling
+    back to the ``<old_citekey>.<ext>`` convention so legacy papers and
+    sidecars without an explicit ref still move. The destination always keys
+    on the new citekey.
+    """
+    plan: list[_Move] = []
+
+    # PDF — ref under `pdf`, root `pdfs`.
+    pdf = props.get("pdf")
+    pdf_path = pdf.get("path") if isinstance(pdf, dict) else None
+    if pdf_path or old_citekey:
+        src_rel = pdf_path.split("/", 2)[-1] if pdf_path else f"{old_citekey}.pdf"
+        suffix = _suffix(src_rel, ".pdf")
+        plan.append(_Move(
+            root="pdfs", src_rel=src_rel, dst_rel=f"{new_citekey}{suffix}",
+            ref_field="pdf" if isinstance(pdf, dict) else None,
+            new_path=f"papers/pdfs/{new_citekey}{suffix}", warn_if_missing=None,
+        ))
+
+    # OCR sidecar — ref under `text`, root `ocr`. Falls back to the
+    # <old>.txt convention when no explicit `text` ref exists.
+    text = props.get("text")
+    text_path = text.get("path") if isinstance(text, dict) else None
+    if text_path or old_citekey:
+        src_rel = text_path.split("/", 2)[-1] if text_path else f"{old_citekey}.txt"
+        suffix = _suffix(src_rel, ".txt")
+        plan.append(_Move(
+            root="ocr", src_rel=src_rel, dst_rel=f"{new_citekey}{suffix}",
+            ref_field="text" if isinstance(text, dict) else None,
+            new_path=f"papers/ocr/{new_citekey}{suffix}", warn_if_missing=None,
+        ))
+
+    # Scratchpad — bare string `scratchpad_path`, root `scratchpads`. Warn
+    # when the ref is set but the file is gone (it may have been deleted
+    # out-of-band); skip silently when no scratchpad was ever stamped.
+    scratchpad_path = props.get("scratchpad_path")
+    if isinstance(scratchpad_path, str) and scratchpad_path:
+        src_rel = scratchpad_path.split("/", 2)[-1]
+        suffix = _suffix(src_rel, ".md")
+        plan.append(_Move(
+            root="scratchpads", src_rel=src_rel, dst_rel=f"{new_citekey}{suffix}",
+            ref_field="scratchpad_path",
+            new_path=f"papers/scratchpads/{new_citekey}{suffix}",
+            warn_if_missing="scratchpad-missing",
+        ))
+
+    return plan
+
+
 def rekey_paper(
     client: Client, paper_id: str, *, dry_run: bool = False,
 ) -> RekeyResult:
-    """Recompute citekey + rename storage files atomically.
+    """Recompute citekey + rename every managed file, atomically.
 
-    Order: move PDF → move sidecar → update DB. If the PDF move fails,
-    no DB change. If the sidecar move fails after the PDF moved, the DB
-    is still updated and a warning is emitted (sidecars are
-    regenerable via `enrich --refresh-text`).
+    All managed files (pdf, ocr/text, scratchpad) are renamed and every
+    corresponding file_ref is repointed in a single node update. If any
+    move fails, the moves already made are rolled back and the DB is left
+    untouched. A pre-existing destination is overwritten: the new citekey
+    is collision-free among papers (see `unique_citekey`), so any file
+    already sitting there is a confirmed orphan.
     """
     paper = client.get_node(paper_id)
     props = paper.get("properties") or {}
@@ -93,79 +163,60 @@ def rekey_paper(
     seed = (props.get("pdf") or {}).get("content_hash") or paper_id
     new_citekey = unique_citekey(client, base, content_seed=seed)
     collision = new_citekey != base
-    warnings: list[str] = []
 
     if dry_run:
         return RekeyResult(
             paper_id=paper_id, old_citekey=old_citekey,
-            new_citekey=new_citekey, status="would-rename", warnings=warnings,
+            new_citekey=new_citekey, status="would-rename", warnings=[],
         )
 
-    # Move PDF if present.
-    pdf = props.get("pdf") or {}
-    pdf_path = pdf.get("path")
-    moved_pdf = False
-    if pdf_path and old_citekey:
-        try:
-            client.move_file(
-                "papers", "pdfs",
-                f"{old_citekey}.pdf", f"{new_citekey}.pdf",
-            )
-            moved_pdf = True
-        except ClientError as e:
-            return RekeyResult(
-                paper_id=paper_id, old_citekey=old_citekey,
-                new_citekey=new_citekey,
-                status=f"failed:pdf-move:{e.status}", warnings=warnings,
-            )
+    plan = _build_plan(props, old_citekey=old_citekey, new_citekey=new_citekey)
+    warnings: list[str] = []
+    done: list[_Move] = []
 
-    # Move sidecar if present (HEAD first; absence is fine).
-    if old_citekey:
-        try:
-            sidecar = client.head_file("papers", "ocr", f"{old_citekey}.txt")
-        except ClientError:
-            sidecar = None
-        if sidecar is not None:
+    try:
+        for mv in plan:
+            try:
+                present = client.head_file("papers", mv.root, mv.src_rel) is not None
+            except ClientError:
+                present = False
+            if not present:
+                if mv.warn_if_missing:
+                    warnings.append(mv.warn_if_missing)
+                continue
+            if mv.src_rel != mv.dst_rel:
+                client.move_file(
+                    "papers", mv.root, mv.src_rel, mv.dst_rel, overwrite=True,
+                )
+            done.append(mv)
+    except ClientError as e:
+        # Roll back every move already made, restoring the original names.
+        for mv in reversed(done):
+            if mv.src_rel == mv.dst_rel:
+                continue
             try:
                 client.move_file(
-                    "papers", "ocr",
-                    f"{old_citekey}.txt", f"{new_citekey}.txt",
+                    "papers", mv.root, mv.dst_rel, mv.src_rel, overwrite=True,
                 )
-            except ClientError as e:
-                warnings.append(f"sidecar-move-failed:{e.status}")
+            except ClientError:
+                pass
+        return RekeyResult(
+            paper_id=paper_id, old_citekey=old_citekey, new_citekey=new_citekey,
+            status=f"failed:move:{e.status}", warnings=warnings,
+        )
 
-    # Move scratchpad if tracked (HEAD first; absence is fine — file may
-    # have been deleted out-of-band, in which case warn + continue).
-    scratchpad_path = props.get("scratchpad_path")
-    moved_scratchpad = False
-    if scratchpad_path and old_citekey:
-        try:
-            sp_head = client.head_file(
-                "papers", "scratchpads", f"{old_citekey}.md",
-            )
-        except ClientError:
-            sp_head = None
-        if sp_head is None:
-            warnings.append("scratchpad-missing")
-        else:
-            try:
-                client.move_file(
-                    "papers", "scratchpads",
-                    f"{old_citekey}.md", f"{new_citekey}.md",
-                )
-                moved_scratchpad = True
-            except ClientError as e:
-                warnings.append(f"scratchpad-move-failed:{e.status}")
-
-    # Update DB.
+    # Update DB: citekey + every ref whose file actually moved.
     new_props: dict[str, Any] = dict(props)
     new_props["citekey"] = new_citekey
-    if moved_pdf and pdf_path:
-        new_pdf = dict(pdf)
-        new_pdf["path"] = f"papers/pdfs/{new_citekey}.pdf"
-        new_props["pdf"] = new_pdf
-    if moved_scratchpad:
-        new_props["scratchpad_path"] = f"papers/scratchpads/{new_citekey}.md"
+    for mv in done:
+        if mv.ref_field is None:
+            continue
+        if mv.ref_field == "scratchpad_path":
+            new_props["scratchpad_path"] = mv.new_path
+        else:
+            ref = dict(props.get(mv.ref_field) or {})
+            ref["path"] = mv.new_path
+            new_props[mv.ref_field] = ref
     client.update_node(paper_id, properties=new_props)
 
     if warnings:
