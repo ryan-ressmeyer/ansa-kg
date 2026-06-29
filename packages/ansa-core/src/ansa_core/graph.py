@@ -362,6 +362,29 @@ class Graph:
             for s, n in scored[:limit]
         ]
 
+    # Node types the FTS index covers (must match `rebuild_fts`).
+    _FTS_INDEXED_TYPES = ("paper", "note", "collection")
+
+    def fts_status(self) -> dict:
+        """Report FTS index health: indexed rows vs indexable nodes.
+
+        ``stale`` is True when the counts disagree — i.e. some indexable node
+        is missing from the index (or an orphan row lingers), which a
+        `fts rebuild` resolves. Lets a scheduled job detect drift.
+        """
+        if not hasattr(self.repo, "fts_count"):
+            return {"enabled": False, "indexed": 0, "indexable": 0, "stale": False}
+        indexed = self.repo.fts_count()
+        indexable = sum(
+            len(self.repo.list_nodes(type=t)) for t in self._FTS_INDEXED_TYPES
+        )
+        return {
+            "enabled": True,
+            "indexed": indexed,
+            "indexable": indexable,
+            "stale": indexed != indexable,
+        }
+
     def rebuild_fts(self) -> int:
         """Rebuild the FTS index from current node state. Returns row count."""
         if not hasattr(self.repo, "fts_clear"):

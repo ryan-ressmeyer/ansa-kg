@@ -379,6 +379,9 @@ class Client:
     def rebuild_fts(self) -> dict:
         return self._request("POST", "/fts/rebuild")
 
+    def fts_status(self) -> dict:
+        return self._request("GET", "/fts/status")
+
     # ---- papers plugin -------------------------------------------------
 
     def set_paper_doi(

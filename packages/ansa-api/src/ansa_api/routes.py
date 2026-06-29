@@ -500,6 +500,10 @@ def register_routes(app: FastAPI) -> None:
     def fts_rebuild(graph: Graph = Depends(_graph)) -> FtsRebuildResult:
         return FtsRebuildResult(rebuilt=graph.rebuild_fts())
 
+    @router.get("/fts/status")
+    def fts_status(graph: Graph = Depends(_graph)) -> dict:
+        return graph.fts_status()
+
     # ---- saved views (stub) -------------------------------------------
     # Phase 1 ships an empty list. A future schema/table will back this.
 

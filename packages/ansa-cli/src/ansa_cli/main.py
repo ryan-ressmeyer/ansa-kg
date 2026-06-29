@@ -577,6 +577,18 @@ def fts_rebuild(ctx, socket_path, db_url, pretty):
     emit(out, pretty)
 
 
+@fts.command("status")
+@socket_option
+@db_option
+@pretty_option
+@click.pass_context
+def fts_status(ctx, socket_path, db_url, pretty):
+    """Report FTS index health (indexed rows vs indexable nodes, staleness)."""
+    client = _client_ctx(ctx, socket_path, db_url)
+    out = _handle(lambda: client.fts_status())
+    emit(out, pretty)
+
+
 # ---- db group ---------------------------------------------------------
 
 @cli.group()
