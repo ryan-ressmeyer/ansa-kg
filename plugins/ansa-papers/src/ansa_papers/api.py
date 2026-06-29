@@ -241,6 +241,7 @@ def _summary_to_dict(summary, paper_id: str | None) -> dict:
         "skipped": summary.skipped,
         "paper_ids": summary.paper_ids,
         "pdf_fetch": getattr(summary, "pdf_fetch", None),
+        "warnings": getattr(summary, "warnings", None) or [],
     }
 
 

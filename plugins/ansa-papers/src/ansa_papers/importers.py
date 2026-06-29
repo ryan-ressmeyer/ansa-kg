@@ -104,12 +104,15 @@ class ImportSummary:
     skipped: list[str] = None  # type: ignore[assignment]
     paper_ids: list[str] = None  # type: ignore[assignment]
     pdf_fetch: dict | None = None
+    warnings: list[str] = None  # type: ignore[assignment]
 
     def __post_init__(self):
         if self.skipped is None:
             self.skipped = []
         if self.paper_ids is None:
             self.paper_ids = []
+        if self.warnings is None:
+            self.warnings = []
 
 
 def _maybe_fetch_pdf(
@@ -645,7 +648,9 @@ def import_pdf(
         eff_abstract = extracted.abstract
         eff_journal = None
         metadata_source = "pdf-extracted"
-        metadata_score = None
+        # Title came from the PDF itself with no authoritative resolution —
+        # flag it low-confidence (score 0.0) unless the user supplied the title.
+        metadata_score = None if title else 0.0
 
     if not eff_title:
         summary.skipped.append(f"{pdf_path}: could not extract title")
@@ -704,6 +709,16 @@ def import_pdf(
     paper = client.add_node(type="paper", properties=props, provenance=provenance)
     summary.papers_added += 1
     summary.paper_ids.append(paper["id"])
+    if metadata_source == "pdf-extracted" and not title:
+        msg = (
+            f"{citekey}: low-confidence metadata (extracted from PDF, not "
+            f"authoritatively resolved) — verify title/authors"
+        )
+        msg += (
+            f"; set the DOI with `ansa paper set-doi {eff_doi}` to enrich"
+            if eff_doi else "; set a DOI with `ansa paper set-doi` to enrich"
+        )
+        summary.warnings.append(msg)
     _attach_authors(
         client, paper, eff_authors,
         summary=summary, provenance=provenance, cache={},

@@ -312,6 +312,43 @@ def test_import_pdf_skipped_when_title_unextractable(graph_with_papers, tmp_path
     c.close()
 
 
+def _junk_xmp_only_pdf() -> bytes:
+    """A PDF whose only title-ish metadata is garbage and has no on-page title."""
+    import pymupdf
+    doc = pymupdf.open()
+    doc.new_page(width=612, height=792)  # blank page, no text
+    doc.set_metadata({"title": "Untitled-3"})
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+def test_import_pdf_skips_junk_metadata_title(graph_with_papers, tmp_path):
+    """Garbage XMP title + no real title -> skipped, no junk citekey minted (#5)."""
+    c = make_client(graph_with_papers)
+    pdf = tmp_path / "junk-meta.pdf"
+    pdf.write_bytes(_junk_xmp_only_pdf())
+    summary = import_pdf(c, pdf, enrich_crossref=False)
+    assert summary.papers_added == 0
+    assert summary.skipped and "could not extract title" in summary.skipped[0]
+    assert graph_with_papers.list_nodes(type="paper") == []
+    c.close()
+
+
+def test_import_pdf_flags_low_confidence_when_extracted(graph_with_papers, tmp_path):
+    """A title pulled from the PDF (no resolver) is flagged low-confidence (#5)."""
+    c = make_client(graph_with_papers)
+    pdf = tmp_path / "extracted.pdf"
+    pdf.write_bytes(_born_digital_pdf("Receptive Fields in V1", "Hubel, David"))
+    summary = import_pdf(c, pdf, enrich_crossref=False)
+    assert summary.papers_added == 1
+    assert summary.warnings and "low-confidence" in summary.warnings[0]
+    assert "set-doi" in summary.warnings[0]
+    p = graph_with_papers.list_nodes(type="paper")[0]
+    assert p.properties.get("metadata_score") == 0.0
+    c.close()
+
+
 def test_import_pdf_doi_dedupe(graph_with_papers, tmp_path):
     """Second import with same DOI in PDF text is skipped."""
     c = make_client(graph_with_papers)

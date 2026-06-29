@@ -113,7 +113,7 @@ def extract(pdf_bytes: bytes) -> ExtractedMeta:
         heur = _first_page_heuristics(doc)
         out.raw["heuristic"] = heur
         heur_candidates: list[str] = heur.get("title_candidates") or []
-        if not out.title and heur.get("title"):
+        if not out.title and heur.get("title") and not is_junk_title(heur["title"]):
             out.title = heur["title"]
         if not out.authors and heur.get("authors"):
             out.authors = heur["authors"]
@@ -129,7 +129,9 @@ def extract(pdf_bytes: bytes) -> ExtractedMeta:
         for c in heur_candidates:
             if c and c not in title_cands:
                 title_cands.append(c)
-        out.title_candidates = [c for c in title_cands if 5 <= len(c) <= 400]
+        out.title_candidates = [
+            c for c in title_cands if 5 <= len(c) <= 400 and not is_junk_title(c)
+        ]
 
         # DOI candidates: scan the whole document. Preserve order of first
         # occurrence; dedupe lowercased.
@@ -188,15 +190,57 @@ def extract(pdf_bytes: bytes) -> ExtractedMeta:
     return out
 
 
-def _looks_like_placeholder_title(s: str) -> bool:
-    sl = s.strip().lower()
+# Typesetting / distiller producer strings that leak into the XMP title on
+# old PDFs. Substring match against the lowercased title.
+_PRODUCER_TOKENS = (
+    "dvips", "ghostscript", "acrobat distiller", "pscript", "quarkxpress",
+    "pagemaker", "framemaker", "pdflatex",
+)
+_UNTITLED_RE = re.compile(r"^untitled\b|^untitled[\d\-_]", re.IGNORECASE)
+
+
+def _looks_like_path(sl: str) -> bool:
+    if sl.startswith("/") or sl.startswith("\\"):
+        return True
+    if re.match(r"[a-z]:\\", sl):  # Windows drive (C:\...)
+        return True
+    # No spaces but several path separators — a leaked file path, not a title.
+    if " " not in sl and (sl.count("/") >= 2 or sl.count("\\") >= 2):
+        return True
+    return False
+
+
+def is_junk_title(s: str) -> bool:
+    """True when an extracted title is filesystem/producer/placeholder garbage.
+
+    Catches the values old PDFs leak from XMP/Producer/embedded-path metadata
+    (e.g. "Untitled-3", "/users/joe/src/tops/dvips", "dvips") so the importer
+    never mints a citekey from them.
+    """
+    sl = (s or "").strip().lower()
+    if not sl:
+        return True
     if sl.endswith((".pdf", ".doc", ".docx")):
         return True
     if sl.startswith("microsoft word"):
         return True
     if _PII_TITLE_RE.match(s):
         return True
+    if _UNTITLED_RE.match(sl):
+        return True
+    if _looks_like_path(sl):
+        return True
+    if any(tok in sl for tok in _PRODUCER_TOKENS):
+        return True
+    # A single all-lowercase alphabetic token is never a real article title.
+    orig_words = (s or "").strip().split()
+    if len(orig_words) == 1 and orig_words[0].isalpha() and orig_words[0].islower():
+        return True
     return False
+
+
+def _looks_like_placeholder_title(s: str) -> bool:
+    return is_junk_title(s)
 
 
 def _split_author_string(raw: str) -> list[str]:

@@ -57,6 +57,49 @@ def test_extract_xmp_title_and_author():
     assert meta.authors == ["Smith, Jane", "Doe, John"]
 
 
+@pytest.mark.parametrize("junk", [
+    "Untitled-3",
+    "Untitled",
+    "untitled1",
+    "/users/joe/src/tops/dvips",
+    "C:\\Documents\\paper",
+    "dvips",
+    "ghostscript",
+    "Microsoft Word - paper.doc",
+    "paper.pdf",
+])
+def test_is_junk_title_flags_garbage(junk):
+    assert pdf_meta.is_junk_title(junk) is True
+
+
+@pytest.mark.parametrize("good", [
+    "The site of saccadic suppression",
+    "Receptive Fields in V1",
+    "A Cortical Column Hypothesis",
+])
+def test_is_junk_title_accepts_real_titles(good):
+    assert pdf_meta.is_junk_title(good) is False
+
+
+def test_extract_rejects_untitled_xmp_title():
+    # Junk XMP title + no extractable page title -> no title at all.
+    pdf = _build_pdf(info_title="Untitled-3")
+    meta = pdf_meta.extract(pdf)
+    assert meta.title is None
+    assert "Untitled-3" not in meta.title_candidates
+
+
+def test_extract_prefers_real_title_over_junk_xmp():
+    # Junk XMP title must never win over a real on-page title.
+    pdf = _build_pdf(
+        title="The Site of Saccadic Suppression",
+        info_title="/users/joe/src/tops/dvips",
+    )
+    meta = pdf_meta.extract(pdf)
+    assert meta.title and "Saccadic Suppression" in meta.title
+    assert "/users/joe/src/tops/dvips" not in meta.title_candidates
+
+
 def test_extract_first_page_heuristic_when_xmp_missing():
     pdf = _build_pdf(
         title="A Cortical Column Hypothesis",
