@@ -40,6 +40,7 @@ class ArgBind(BaseModel):
         "body",
         "body_yaml_inline",  # arg value is YAML; parsed result becomes the body
         "body_yaml_file",    # arg value is a path to YAML; parsed result becomes the body
+        "body_text_file",    # arg value is a path ('-' = stdin); file text -> named body field
         "multipart_field",
         "multipart_file_bytes",  # arg value is a filesystem path; read bytes
         "client_only",

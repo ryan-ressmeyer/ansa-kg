@@ -122,6 +122,36 @@ def test_pack_request_body_yaml_file(tmp_path):
     assert req["json"] == {"type": "paper", "limit": 3}
 
 
+def test_pack_request_body_text_file(tmp_path):
+    p = tmp_path / "body.md"
+    p.write_text("# hello\nbody text\n")
+    spec = CommandSpec(
+        name="set-body",
+        args=[
+            Arg(name="body_file", cli_name="--body-file",
+                bind=ArgBind(target="body_text_file", name="body")),
+        ],
+        route=Route(method="PUT", path="/notes/{note_id}", body_style="json"),
+    )
+    req = dynamic._pack_request(spec, {"body_file": str(p)})
+    assert req["json"] == {"body": "# hello\nbody text\n"}
+
+
+def test_pack_request_body_text_file_stdin(monkeypatch):
+    import io
+    monkeypatch.setattr("sys.stdin", io.StringIO("from stdin"))
+    spec = CommandSpec(
+        name="set-body",
+        args=[
+            Arg(name="body_file", cli_name="--body-file",
+                bind=ArgBind(target="body_text_file", name="body")),
+        ],
+        route=Route(method="PUT", path="/notes/{note_id}", body_style="json"),
+    )
+    req = dynamic._pack_request(spec, {"body_file": "-"})
+    assert req["json"] == {"body": "from stdin"}
+
+
 def test_pack_request_body_yaml_mutually_exclusive(tmp_path):
     p = tmp_path / "q.yaml"
     p.write_text("type: paper\n")
@@ -163,6 +193,39 @@ def _build_cli(spec: CommandSpec, client: Client):
     cli.callback = root
     dynamic.install_dynamic_commands(cli, [spec])
     return cli
+
+
+def test_note_set_body_file_dispatch_over_remote(monkeypatch, tmp_path):
+    """The dynamic (remote) `note set-body` reads --body-file into the PUT body."""
+    from ansa_notes.command_specs import note_command_specs
+
+    set_body = next(s for s in note_command_specs() if s.name == "set-body")
+
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["method"] = request.method
+        captured["path"] = request.url.path
+        captured["body"] = json.loads(request.content) if request.content else None
+        return httpx.Response(200, json={"ok": True})
+
+    client = _mock_app(handler)
+    from ansa_cli import main as ansa_main
+    monkeypatch.setattr(ansa_main, "_client_ctx", lambda ctx, sock, db: client)
+
+    f = tmp_path / "body.md"
+    f.write_text("rendered synthesis\n")
+    cli = _build_cli(set_body, client)
+
+    runner = CliRunner()
+    result = runner.invoke(
+        cli, ["note", "set-body", "abc-123", "--body-file", str(f)],
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 0, result.output
+    assert captured["method"] == "PUT"
+    assert captured["path"] == "/api/notes/abc-123"
+    assert captured["body"] == {"body": "rendered synthesis\n"}
 
 
 def test_json_dispatch_hits_route_and_renders(monkeypatch):

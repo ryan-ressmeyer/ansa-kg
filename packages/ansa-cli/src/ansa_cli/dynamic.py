@@ -240,6 +240,9 @@ def _pack_request(spec: CommandSpec, values: dict[str, Any]) -> dict[str, Any]:
                 yaml_root_body = yaml.safe_load(raw)
             except yaml.YAMLError as e:
                 raise click.UsageError(f"invalid YAML in {label}: {e}") from e
+        elif arg.bind.target == "body_text_file":
+            text = sys.stdin.read() if val == "-" else Path(val).read_text(encoding="utf-8")
+            body[wire_name] = text
         elif arg.bind.target == "multipart_field":
             multipart_data[wire_name] = str(_transform(arg, val))
         elif arg.bind.target == "multipart_file_bytes":
