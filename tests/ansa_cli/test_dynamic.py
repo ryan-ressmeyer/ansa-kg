@@ -122,6 +122,19 @@ def test_pack_request_body_yaml_file(tmp_path):
     assert req["json"] == {"type": "paper", "limit": 3}
 
 
+def test_pack_request_node_list_lean_by_default():
+    """Over a remote, `node list` defaults to summary=true; --full disables it."""
+    from ansa_api.command_specs import core_command_specs
+    spec = next(
+        s for s in core_command_specs()
+        if s.group_path == ["node"] and s.name == "list"
+    )
+    lean = dynamic._pack_request(spec, {"ntype": "paper", "limit": None, "full": False})
+    assert lean["params"]["summary"] is True
+    full = dynamic._pack_request(spec, {"ntype": "paper", "limit": None, "full": True})
+    assert full["params"]["summary"] is False
+
+
 def test_pack_request_body_text_file(tmp_path):
     p = tmp_path / "body.md"
     p.write_text("# hello\nbody text\n")

@@ -62,6 +62,10 @@ def core_command_specs() -> list[CommandSpec]:
                     bind=ArgBind(target="query", name="type")),
                 Arg(name="limit", type="int",
                     bind=ArgBind(target="query", name="limit")),
+                # Lean by default (strip _raw/embedding/text); --full keeps them.
+                Arg(name="full", flag_pair=True, default=False,
+                    help="Include heavy fields (_raw, embedding, text).",
+                    bind=ArgBind(target="query", name="summary", transform="negate")),
             ],
             route=Route(method="GET", path="/nodes"),
         ),

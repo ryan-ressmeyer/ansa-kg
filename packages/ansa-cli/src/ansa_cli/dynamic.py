@@ -209,6 +209,8 @@ def _pack_request(spec: CommandSpec, values: dict[str, Any]) -> dict[str, Any]:
     def _transform(arg, val):
         if arg.bind.transform == "singleton_list":
             return [val]
+        if arg.bind.transform == "negate":
+            return not val
         return val
 
     for arg in spec.args:

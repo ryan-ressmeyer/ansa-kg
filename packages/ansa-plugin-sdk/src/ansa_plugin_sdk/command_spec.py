@@ -46,10 +46,11 @@ class ArgBind(BaseModel):
         "client_only",
     ]
     name: str | None = None  # wire name (defaults to arg name)
-    # Wrap the value before sending. Currently supports just
-    # "singleton_list" — `--id X` becomes `[X]` so a bulk endpoint can
-    # accept a single target via its `ids` field. Default: identity.
-    transform: Literal["singleton_list"] | None = None
+    # Wrap the value before sending. "singleton_list" — `--id X` becomes
+    # `[X]` so a bulk endpoint can accept a single target via its `ids`
+    # field. "negate" — invert a boolean (e.g. a `--full` flag mapping to a
+    # `summary` query that defaults true). Default: identity.
+    transform: Literal["singleton_list", "negate"] | None = None
 
 
 class Arg(BaseModel):
