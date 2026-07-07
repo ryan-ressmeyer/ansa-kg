@@ -1,12 +1,10 @@
 <script>
-  import { marked } from 'marked';
-  import DOMPurify from 'dompurify';
+  import 'katex/dist/katex.min.css';
+  import { renderMarkdown } from './markdown.js';
 
   export let source = '';
 
-  marked.setOptions({ gfm: true, breaks: true });
-
-  $: html = source ? DOMPurify.sanitize(marked.parse(source)) : '';
+  $: html = renderMarkdown(source);
 </script>
 
 {#if source}
@@ -80,4 +78,11 @@
     margin: 1em 0;
   }
   .prose :global(img) { max-width: 100%; }
+  /* Wide display equations scroll inside their own box rather than
+     overflowing the page. */
+  .prose :global(.katex-display) {
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0.2em 0;
+  }
 </style>
