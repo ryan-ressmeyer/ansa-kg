@@ -53,4 +53,23 @@ def ansa_describe_commands():
 
 @hookimpl
 def ansa_storage_roots() -> list[str]:
-    return ["notes"]
+    # `notes` holds the markdown bodies; `attachments` holds embedded media.
+    return ["notes", "attachments"]
+
+
+@hookimpl
+def ansa_node_file_refs(node) -> list[str]:
+    """Storage paths a note owns beyond the generically-discovered body ref.
+
+    Embedded media are recorded as a *list* of file_ref dicts under
+    `properties.media`; the host's generic scan only walks top-level file_ref
+    dicts, so without this hook storage GC would reap every attached image.
+    """
+    if getattr(node, "type", None) != "note":
+        return []
+    props = getattr(node, "properties", None) or {}
+    paths: list[str] = []
+    for ref in props.get("media") or []:
+        if isinstance(ref, dict) and isinstance(ref.get("path"), str):
+            paths.append(ref["path"])
+    return paths

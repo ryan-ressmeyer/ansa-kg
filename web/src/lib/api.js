@@ -59,6 +59,19 @@ export const api = {
     return request('PUT', `/notes/${id}`, payload);
   },
   deleteNote: (id) => request('DELETE', `/notes/${id}`),
+  uploadNoteAttachment: async (noteId, file) => {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    const r = await fetch(`/api/notes/${noteId}/attachments`, {
+      method: 'POST',
+      body: form,
+    });
+    if (!r.ok) {
+      const txt = await r.text();
+      throw new Error(`${r.status}: ${txt}`);
+    }
+    return r.json(); // { filename, path, url, mime_type, size_bytes }
+  },
   listNotesFor: async (nodeId) => {
     try {
       return await request('GET', `/nodes/${nodeId}/notes`);

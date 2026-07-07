@@ -69,7 +69,12 @@
 {#if loading}
   <p>Loading...</p>
 {:else}
-  <MarkdownEditor bind:value={body} onSave={saveBody} placeholder="# Markdown supported…" />
+  <MarkdownEditor
+    bind:value={body}
+    onSave={saveBody}
+    onUploadImage={(file) => api.uploadNoteAttachment(node.id, file)}
+    placeholder="# Markdown supported — paste or drop an image to embed…"
+  />
   <div class="actions">
     <button class="danger" on:click={remove}>Delete</button>
     <a class="back" href="/notes">← All notes</a>

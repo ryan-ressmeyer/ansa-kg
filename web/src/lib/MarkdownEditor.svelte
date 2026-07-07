@@ -8,6 +8,57 @@
   export let placeholder = '';
   export let disabled = false;
   export let minHeight = '24rem';
+  export let onUploadImage = null;    // async (File) => { url, filename }; enables paste/drop upload
+
+  let textareaEl;
+  let uploadStatus = null;            // string | null
+
+  function insertAtCursor(snippet) {
+    const el = textareaEl;
+    const start = el ? el.selectionStart : value.length;
+    const end = el ? el.selectionEnd : value.length;
+    value = value.slice(0, start) + snippet + value.slice(end);
+    scheduleSave();
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      const pos = start + snippet.length;
+      el.setSelectionRange(pos, pos);
+    });
+  }
+
+  async function uploadFiles(files) {
+    const images = [...files].filter((f) => f.type.startsWith('image/'));
+    if (!images.length) return;
+    uploadStatus = `uploading ${images.length} image${images.length === 1 ? '' : 's'}…`;
+    try {
+      for (const file of images) {
+        const { url, filename } = await onUploadImage(file);
+        insertAtCursor(`\n![${filename}](${url})\n`);
+      }
+      uploadStatus = null;
+    } catch (e) {
+      uploadStatus = `upload failed: ${String(e.message || e)}`;
+    }
+  }
+
+  function onPaste(e) {
+    if (!onUploadImage || !e.clipboardData?.files?.length) return;
+    const hasImage = [...e.clipboardData.files].some((f) => f.type.startsWith('image/'));
+    if (!hasImage) return;
+    e.preventDefault();
+    uploadFiles(e.clipboardData.files);
+  }
+
+  function onDrop(e) {
+    if (!onUploadImage || !e.dataTransfer?.files?.length) return;
+    e.preventDefault();
+    uploadFiles(e.dataTransfer.files);
+  }
+
+  function onDragOver(e) {
+    if (onUploadImage) e.preventDefault();
+  }
 
   // status: 'idle' | 'typing' | 'saving' | 'saved' | 'error'
   let status = 'idle';
@@ -126,15 +177,22 @@
       {editing ? 'View' : 'Edit'}
     </button>
     <span class="status" class:err={status === 'error'}>{statusLabel}</span>
+    {#if uploadStatus}
+      <span class="status" class:err={uploadStatus.startsWith('upload failed')}>{uploadStatus}</span>
+    {/if}
   </div>
 
   {#if editing}
     <textarea
       class="src"
       style:min-height={minHeight}
+      bind:this={textareaEl}
       value={value}
       on:input={onInput}
       on:blur={onBlur}
+      on:paste={onPaste}
+      on:drop={onDrop}
+      on:dragover={onDragOver}
       {disabled}
       {placeholder}
       spellcheck="false"

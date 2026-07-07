@@ -11,9 +11,11 @@ scratchpad pattern: bodies are read/overwritten as a whole string.
 
 from __future__ import annotations
 
+import mimetypes
+import re
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 
@@ -34,6 +36,18 @@ class NoteUpdate(BaseModel):
 def _note_rel(note_id: str) -> str:
     """Path within the notes/notes/ storage root."""
     return f"{note_id}.md"
+
+
+def _sanitize_filename(name: str) -> str:
+    """Basename only, restricted to a safe charset. Guards path traversal."""
+    base = name.replace("\\", "/").rsplit("/", 1)[-1]
+    base = re.sub(r"[^A-Za-z0-9._-]", "_", base).lstrip(".")
+    return base or "upload.bin"
+
+
+def _media_rel(note_id: str, filename: str) -> str:
+    """Path within the notes/attachments/ storage root."""
+    return f"{note_id}/{filename}"
 
 
 def _file_ref(note_id: str) -> dict:
@@ -180,6 +194,64 @@ def register(app: FastAPI) -> None:
             node.properties = props
             node = graph.update_node(node)
         return _serialize(graph, node)
+
+    @app.post("/api/notes/{note_id}/attachments", status_code=201)
+    def notes_upload_attachment(
+        note_id: str, request: Request, file: UploadFile = File(...),
+    ):
+        """Upload an image/media file embedded by a note.
+
+        Bytes land under the `notes/attachments/<note-id>/` storage root and are
+        served inline via `/api/storage/...`. The ref is recorded in
+        `properties.media` so the file is owned (GC-safe) and cleaned up when the
+        note is deleted.
+        """
+        graph = request.app.state.graph
+        node = _require_note(graph, note_id)
+
+        data = file.file.read()
+        if not data:
+            raise HTTPException(status_code=400, detail="empty file upload")
+        filename = _sanitize_filename(file.filename or "upload.bin")
+        mime = file.content_type or (
+            mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        )
+        rel = _media_rel(note_id, filename)
+
+        existing = graph.storage.resolve("notes", "attachments", rel)
+        if existing.exists():
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"attachment {filename!r} already exists for note {note_id}; "
+                    "delete it or rename your upload"
+                ),
+            )
+
+        graph.storage.put("notes", "attachments", rel, data)
+
+        storage_path = f"notes/attachments/{rel}"
+        props = dict(node.properties or {})
+        media = list(props.get("media") or [])
+        media.append({
+            "kind": "file_ref",
+            "path": storage_path,
+            "managed_by_plugin": "notes",
+            "filename": filename,
+            "mime_type": mime,
+            "size_bytes": len(data),
+        })
+        props["media"] = media
+        node.properties = props
+        graph.update_node(node)
+
+        return {
+            "filename": filename,
+            "path": storage_path,
+            "url": f"/api/storage/{storage_path}",
+            "mime_type": mime,
+            "size_bytes": len(data),
+        }
 
     @app.delete("/api/notes/{note_id}")
     def notes_delete(note_id: str, request: Request):
