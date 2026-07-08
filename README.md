@@ -39,7 +39,7 @@ call it from anywhere instead of `uv run` inside the repo:
 ```bash
 scripts/install-cli.sh
 # then, from any directory:
-ansa --remote kamaji search "visual cortex"
+ansa --remote myserver search "visual cortex"
 ```
 
 The script uses `uv tool install`, so the CLI lives in its own environment and
@@ -66,9 +66,37 @@ ANSA_PDF_FETCH=1                  # set to 0 to disable auto-fetch on import
 ANSA_PDF_FETCH_TIERS="A,B,C"      # A=published, B=accepted, C=preprint
 ANSA_PDF_FETCH_MAX_BYTES=80000000 # per-download cap
 ANSA_UNPAYWALL_EMAIL=             # required for Unpaywall; resolver is skipped if unset
+ANSA_CONTACT_EMAIL=               # embedded as mailto: in the User-Agent for polite Crossref/S2 access; falls back to the project URL if unset
 ```
 
 Provenance is recorded on `properties.pdf.fetched_from = {source, tier, version, url, license}` and in `_raw.pdf_fetch.candidates_tried`.
+
+## Remote paper database & agents
+
+In practice I run the daemon on an always-on host and treat it as a personal
+paper database that follows me across machines. The daemon binds a TCP port —
+tailnet-only is a supported mode, see the NixOS module's `tailnetOnly` — and
+every client talks the same wire shape whether it's in-process, over a Unix
+socket, or across the network.
+
+Point the CLI at the remote once, then work against it from anywhere:
+
+```bash
+ansa connect add myserver http://myserver:7327 --use
+ansa paper import --doi 10.1234/abcd    # lands on the remote
+ansa search "visual cortex"             # queried against the remote
+```
+
+Because the CLI rebuilds its command tree from the daemon's `/api/commands`, a
+remote-only install exposes exactly the commands the server's plugins provide —
+no local plugin install needed.
+
+**Driving it from an agent.** The CLI emits machine-readable output and the
+daemon exposes the same operations over HTTP, so an LLM agent (or any script)
+can import papers, search, read summaries, and write notes without scraping a
+UI. This is how I mostly use ANSA: as the backing store for a
+literature-review workflow where agents add papers by DOI/PDF, summarize them,
+and synthesize themes across the graph — all against the one shared remote.
 
 ## Layout
 
@@ -90,3 +118,14 @@ nix/                    # flake + uv2nix package + NixOS module
 
 - **Project / repo:** `ansa-kg`
 - **Binary / CLI:** `ansa`
+
+## Status
+
+ANSA is a personal project I build for my own research workflow. It's shared in
+case it's useful to someone, but it is not a supported product: there's no
+roadmap, no stability guarantees, and I may change or break things to suit my
+own needs. Issues and PRs are welcome, but I can't promise timely responses.
+
+If it saves you some time, you can buy me a coffee:
+
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-donate-yellow.svg?style=flat-square&logo=buy-me-a-coffee)](https://buymeacoffee.com/ryanress)

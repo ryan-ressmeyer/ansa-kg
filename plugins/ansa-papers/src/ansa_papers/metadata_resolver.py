@@ -46,7 +46,12 @@ logger = logging.getLogger(__name__)
 
 CROSSREF_BASE = "https://api.crossref.org/works"
 S2_BASE = "https://api.semanticscholar.org/graph/v1"
-DEFAULT_UA = "ansa-kg/0.x (mailto:ryan.ressmeyer@gmail.com)"
+def _default_ua() -> str:
+    """Contact User-Agent for polite API access. Set ANSA_CONTACT_EMAIL to
+    embed a `mailto:`; otherwise fall back to the project URL."""
+    email = os.environ.get("ANSA_CONTACT_EMAIL", "").strip()
+    contact = f"mailto:{email}" if email else "+https://github.com/ryan-ressmeyer/ansa-kg"
+    return f"ansa-kg/0.x ({contact})"
 
 # Title-similarity threshold (rapidfuzz ratio after case/whitespace normalization).
 # 90 is strict enough to reject subset false positives but tolerates case and
@@ -118,7 +123,7 @@ _s2_limiter = _S2RateLimiter()
 
 
 def _s2_headers() -> dict:
-    h = {"User-Agent": DEFAULT_UA, "Accept": "application/json"}
+    h = {"User-Agent": _default_ua(), "Accept": "application/json"}
     key = os.environ.get("S2_API_KEY")
     if key:
         h["x-api-key"] = key
@@ -127,7 +132,7 @@ def _s2_headers() -> dict:
 
 def _crossref_headers() -> dict:
     return {
-        "User-Agent": os.environ.get("ANSA_CROSSREF_UA", DEFAULT_UA),
+        "User-Agent": os.environ.get("ANSA_CROSSREF_UA", _default_ua()),
         "Accept": "application/json",
     }
 

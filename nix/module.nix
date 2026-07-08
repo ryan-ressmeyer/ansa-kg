@@ -36,8 +36,8 @@ in
         systemd manages it via `StateDirectory=ansa` under DynamicUser;
         overriding to a path outside /var/lib/ansa (e.g. /tank/ansa)
         requires the operator to set `User`/`Group` themselves and
-        ensure the chosen path is writable by that user — see the
-        kamaji-side wiring for an example.
+        ensure the chosen path is writable by that user — see your
+        host's service wiring for an example.
       '';
     };
 

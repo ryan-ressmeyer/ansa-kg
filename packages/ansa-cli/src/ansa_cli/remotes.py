@@ -4,9 +4,9 @@ State file: `${XDG_CONFIG_HOME:-~/.config}/ansa/remotes.yaml`.
 
 Shape:
 
-    default: kamaji
+    default: myserver
     remotes:
-      kamaji: { url: http://kamaji:7327 }
+      myserver: { url: http://myserver:7327 }
 
 The file is optional — a missing file behaves like an empty config.
 """

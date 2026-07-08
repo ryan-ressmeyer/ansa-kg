@@ -32,7 +32,12 @@ from ansa_cli.client import Client
 
 CROSSREF_BASE = "https://api.crossref.org/works"
 ARXIV_BASE = "https://export.arxiv.org/api/query"
-DEFAULT_UA = "ansa-kg/0.x (mailto:ryan.ressmeyer@gmail.com)"
+def _default_ua() -> str:
+    """Contact User-Agent for polite API access. Set ANSA_CONTACT_EMAIL to
+    embed a `mailto:`; otherwise fall back to the project URL."""
+    email = os.environ.get("ANSA_CONTACT_EMAIL", "").strip()
+    contact = f"mailto:{email}" if email else "+https://github.com/ryan-ressmeyer/ansa-kg"
+    return f"ansa-kg/0.x ({contact})"
 
 
 def _env_flag(name: str, default: bool) -> bool:
@@ -89,8 +94,7 @@ def _maybe_auto_cites(client: Client, paper_id: str) -> None:
 
 
 def _crossref_ua() -> str:
-    import os
-    return os.environ.get("ANSA_CROSSREF_UA", DEFAULT_UA)
+    return os.environ.get("ANSA_CROSSREF_UA", _default_ua())
 
 
 # ---------- summary -----------------------------------------------------

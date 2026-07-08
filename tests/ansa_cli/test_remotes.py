@@ -33,11 +33,11 @@ def _ok(r):
 
 
 def test_add_lists_remotes(runner, _xdg):
-    _ok(runner.invoke(cli, ["connect", "add", "kamaji", "http://kamaji:7327"]))
+    _ok(runner.invoke(cli, ["connect", "add", "myserver", "http://myserver:7327"]))
     r = _ok(runner.invoke(cli, ["connect", "--list"]))
     data = json.loads(r.output)
-    assert data["default"] == "kamaji"  # first add auto-defaults
-    assert data["remotes"]["kamaji"] == {"url": "http://kamaji:7327"}
+    assert data["default"] == "myserver"  # first add auto-defaults
+    assert data["remotes"]["myserver"] == {"url": "http://myserver:7327"}
 
 
 def test_add_use_sets_default(runner, _xdg):
@@ -76,11 +76,11 @@ def test_clear(runner, _xdg):
 
 
 def test_remotes_file_shape(runner, _xdg, tmp_path):
-    _ok(runner.invoke(cli, ["connect", "add", "kamaji", "http://kamaji:7327", "--use"]))
+    _ok(runner.invoke(cli, ["connect", "add", "myserver", "http://myserver:7327", "--use"]))
     path = tmp_path / "ansa" / "remotes.yaml"
     assert path.exists()
     data = yaml.safe_load(path.read_text())
-    assert data == {"default": "kamaji", "remotes": {"kamaji": {"url": "http://kamaji:7327"}}}
+    assert data == {"default": "myserver", "remotes": {"myserver": {"url": "http://myserver:7327"}}}
 
 
 def test_unknown_remote_is_friendly_error(runner, _xdg):

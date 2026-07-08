@@ -13,7 +13,7 @@ the cached payload.
 Fallback policy: if the daemon doesn't expose `/api/commands` (404), or
 the request fails for any other reason, the dynamic CLI silently falls
 through to whatever commands the local install registered. This keeps
-post-A3b totoro working against pre-A3b kamaji as long as the plugin is
+a post-A3b client working against a pre-A3b server as long as the plugin is
 locally installed; a remote-only install hits an empty tree with a
 clear "no commands" message.
 """

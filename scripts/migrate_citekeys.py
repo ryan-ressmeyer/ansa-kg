@@ -17,7 +17,7 @@ paper are rewritten — anything else (ordinary inline code, typos, non-paper
 backticks) is left untouched. Already-linked citekeys are never doubled.
 
 Usage:
-    uv run scripts/migrate_citekeys.py --base http://kamaji:7327 [--apply]
+    uv run scripts/migrate_citekeys.py --base http://myserver:7327 [--apply]
 
 Without --apply it is a dry run: prints per-note diffs and unresolved keys.
 """
@@ -90,7 +90,7 @@ def main() -> None:
     import httpx
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("--base", default="http://kamaji:7327")
+    ap.add_argument("--base", default="http://myserver:7327")
     ap.add_argument("--apply", action="store_true", help="write changes (else dry run)")
     args = ap.parse_args()
 

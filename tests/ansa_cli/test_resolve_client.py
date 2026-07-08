@@ -48,10 +48,10 @@ def test_remote_arg_wins(monkeypatch, tmp_path, db_url):
 
 
 def test_ansa_remote_env(monkeypatch, tmp_path, db_url):
-    monkeypatch.setenv("ANSA_REMOTE", "kamaji")
+    monkeypatch.setenv("ANSA_REMOTE", "myserver")
     _write_remotes(tmp_path, {
         "default": None,
-        "remotes": {"kamaji": {"url": "http://kamaji:7327"}},
+        "remotes": {"myserver": {"url": "http://myserver:7327"}},
     })
     with resolve_client(db_url=db_url) as c:
         assert isinstance(c._backend, _HttpBackend)
@@ -59,8 +59,8 @@ def test_ansa_remote_env(monkeypatch, tmp_path, db_url):
 
 def test_config_default_remote(tmp_path, db_url):
     _write_remotes(tmp_path, {
-        "default": "kamaji",
-        "remotes": {"kamaji": {"url": "http://kamaji:7327"}},
+        "default": "myserver",
+        "remotes": {"myserver": {"url": "http://myserver:7327"}},
     })
     with resolve_client(db_url=db_url) as c:
         assert isinstance(c._backend, _HttpBackend)
