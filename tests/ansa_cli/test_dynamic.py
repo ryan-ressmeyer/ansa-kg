@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
 
@@ -165,6 +166,92 @@ def test_pack_request_body_text_file_stdin(monkeypatch):
     assert req["json"] == {"body": "from stdin"}
 
 
+# ---- body_structured (--props) -----------------------------------------
+
+
+def _props_spec() -> CommandSpec:
+    """`node update` shape: a structured properties field on a JSON body."""
+    return CommandSpec(
+        name="update",
+        group_path=["node"],
+        args=[
+            Arg(name="node_id", is_argument=True, required=True,
+                bind=ArgBind(target="path_param", name="node_id")),
+            Arg(name="props", required=True,
+                bind=ArgBind(target="body_structured", name="properties")),
+        ],
+        route=Route(method="PATCH", path="/nodes/{node_id}", body_style="json"),
+    )
+
+
+def test_pack_request_parses_json_props():
+    """--props must reach the server as an object, not the string of one."""
+    req = dynamic._pack_request(
+        _props_spec(), {"node_id": "n1", "props": '{"title": "Some Paper", "year": 2024}'},
+    )
+    assert req["json"] == {"properties": {"title": "Some Paper", "year": 2024}}
+
+
+def test_pack_request_parses_yaml_props():
+    req = dynamic._pack_request(
+        _props_spec(), {"node_id": "n1", "props": "title: Some Paper\nyear: 2024"},
+    )
+    assert req["json"] == {"properties": {"title": "Some Paper", "year": 2024}}
+
+
+def test_pack_request_props_from_file(tmp_path):
+    """Real property blobs are big enough to hit argv limits — support @file."""
+    blob = tmp_path / "props.json"
+    blob.write_text('{"title": "From File", "abstract": "long..."}')
+    req = dynamic._pack_request(
+        _props_spec(), {"node_id": "n1", "props": f"@{blob}"},
+    )
+    assert req["json"]["properties"]["title"] == "From File"
+
+
+def test_pack_request_props_from_stdin(monkeypatch):
+    monkeypatch.setattr(
+        "sys.stdin", io.StringIO('{"title": "From Stdin"}'),
+    )
+    req = dynamic._pack_request(_props_spec(), {"node_id": "n1", "props": "-"})
+    assert req["json"]["properties"] == {"title": "From Stdin"}
+
+
+def test_pack_request_props_rejects_invalid_yaml():
+    with pytest.raises(click.UsageError) as exc:
+        dynamic._pack_request(
+            _props_spec(), {"node_id": "n1", "props": "{unclosed: ["},
+        )
+    assert "--props" in str(exc.value)
+
+
+def test_pack_request_props_rejects_non_mapping():
+    with pytest.raises(click.UsageError) as exc:
+        dynamic._pack_request(
+            _props_spec(), {"node_id": "n1", "props": "just a string"},
+        )
+    assert "mapping" in str(exc.value)
+
+
+def test_pack_request_empty_props_becomes_empty_dict():
+    """`node add` defaults --props to '{}'; an empty value must not send null."""
+    req = dynamic._pack_request(_props_spec(), {"node_id": "n1", "props": ""})
+    assert req["json"] == {"properties": {}}
+
+
+def test_core_specs_bind_props_structurally():
+    """Regression: node add/update and edge add all forwarded --props raw."""
+    from ansa_api.command_specs import core_command_specs
+
+    targets = {
+        (".".join(s.group_path + [s.name]), a.name): a.bind.target
+        for s in core_command_specs() for a in s.args
+    }
+    assert targets[("node.add", "props")] == "body_structured"
+    assert targets[("node.update", "props")] == "body_structured"
+    assert targets[("edge.add", "props")] == "body_structured"
+
+
 def test_pack_request_body_yaml_mutually_exclusive(tmp_path):
     p = tmp_path / "q.yaml"
     p.write_text("type: paper\n")
@@ -239,6 +326,39 @@ def test_note_set_body_file_dispatch_over_remote(monkeypatch, tmp_path):
     assert captured["method"] == "PUT"
     assert captured["path"] == "/api/notes/abc-123"
     assert captured["body"] == {"body": "rendered synthesis\n"}
+
+
+def test_node_update_props_round_trip_over_remote(monkeypatch, graph):
+    """get node → mutate properties → update → get again, over the remote CLI.
+
+    The regression this pins: `node update --props` forwarded its argument as
+    a raw string, so the API rejected every call with a `dict_type` error.
+    """
+    from ansa_api.command_specs import core_command_specs
+    from ansa_plugin_sdk.testing import make_client
+
+    update = next(
+        s for s in core_command_specs()
+        if s.name == "update" and s.group_path == ["node"]
+    )
+    client = make_client(graph)
+    node = client.add_node(type="note_ish", properties={"title": "Before"})
+
+    from ansa_cli import main as ansa_main
+    monkeypatch.setattr(ansa_main, "_client_ctx", lambda ctx, sock, db: client)
+
+    fetched = client.get_node(node["id"])
+    props = dict(fetched["properties"])
+    props["title"] = "After"
+
+    cli = _build_cli(update, client)
+    result = CliRunner().invoke(
+        cli, ["node", "update", node["id"], "--props", json.dumps(props)],
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 0, result.output
+    assert client.get_node(node["id"])["properties"]["title"] == "After"
+    client.close()
 
 
 def test_json_dispatch_hits_route_and_renders(monkeypatch):

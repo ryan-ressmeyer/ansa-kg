@@ -659,6 +659,7 @@ def verify_paper(
         new_props["year"] = resolved.year
     if resolved.doi:
         new_props["doi"] = resolved.doi
+        new_props["doi_source"] = resolved.source
     if resolved.abstract:
         new_props["abstract"] = resolved.abstract
     if resolved.journal:

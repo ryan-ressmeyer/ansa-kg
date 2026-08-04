@@ -9,7 +9,8 @@ Endpoints:
   GET    /api/nodes                  list nodes (type, limit)
   POST   /api/nodes                  create
   GET    /api/nodes/{id}             fetch
-  PATCH  /api/nodes/{id}             replace properties / provenance
+  PUT    /api/nodes/{id}             replace properties / provenance
+  PATCH  /api/nodes/{id}             alias for PUT (also replaces, not merges)
   DELETE /api/nodes/{id}
   GET    /api/nodes/{id}/neighbors   one-hop traversal (edge, direction)
   GET    /api/edges                  list (source, target, type, limit)
@@ -107,10 +108,17 @@ def register_routes(app: FastAPI) -> None:
             raise HTTPException(status_code=404, detail=f"node {node_id} not found")
         return n
 
+    @router.put("/nodes/{node_id}", response_model=Node)
     @router.patch("/nodes/{node_id}", response_model=Node)
     def update_node(
         node_id: UUID, body: NodeUpdate, graph: Graph = Depends(_graph),
     ) -> Node:
+        """Replace a node's properties. PUT and PATCH are equivalent.
+
+        Both *replace* the properties dict rather than merging into it —
+        callers unset a field by omitting it from the payload. PATCH is kept
+        as an alias because clients already depend on it.
+        """
         n = graph.get_node(node_id)
         if n is None:
             raise HTTPException(status_code=404, detail=f"node {node_id} not found")

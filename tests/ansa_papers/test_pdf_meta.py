@@ -154,6 +154,79 @@ def test_extract_doi_from_first_pages():
     assert meta.doi == "10.1038/nrn.2023.42"
 
 
+def _build_paper_with_references(
+    *, front_doi: str | None, reference_doi: str, heading: str = "References",
+) -> bytes:
+    """Two-page PDF: front matter on page 1, a reference list on page 2.
+
+    Models the OmniMouse case — a conference paper with no DOI of its own
+    whose bibliography cites a DOI-bearing journal article.
+    """
+    doc = pymupdf.open()
+    page1 = doc.new_page(width=612, height=792)
+    page1.insert_text((72, 100), "OmniMouse: A Foundation Model", fontsize=20)
+    page1.insert_text((72, 140), "Willeke, Konstantin, Smith, Jane", fontsize=11)
+    y = 180
+    if front_doi:
+        page1.insert_text((72, y), f"https://doi.org/{front_doi}", fontsize=10)
+        y += 20
+    page1.insert_text(
+        (72, y), "Abstract  We present a model of mouse visual cortex.", fontsize=10,
+    )
+    page2 = doc.new_page(width=612, height=792)
+    page2.insert_text((72, 100), heading, fontsize=14)
+    page2.insert_text(
+        (72, 130),
+        f"Smith et al. A prior study. PLoS Comput Biol. doi:{reference_doi}",
+        fontsize=10,
+    )
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+def test_extract_ignores_doi_in_reference_list():
+    """A DOI that appears only in the bibliography is not the paper's own."""
+    pdf = _build_paper_with_references(
+        front_doi=None, reference_doi="10.1371/journal.pcbi.1006897",
+    )
+    meta = pdf_meta.extract(pdf)
+    assert meta.doi is None
+    assert "10.1371/journal.pcbi.1006897" not in meta.doi_candidates
+
+
+def test_extract_keeps_front_matter_doi_alongside_reference_list():
+    pdf = _build_paper_with_references(
+        front_doi="10.1234/real.paper.5678",
+        reference_doi="10.1371/journal.pcbi.1006897",
+    )
+    meta = pdf_meta.extract(pdf)
+    assert meta.doi == "10.1234/real.paper.5678"
+    assert "10.1371/journal.pcbi.1006897" not in meta.doi_candidates
+
+
+def test_extract_records_reference_dois_for_audit():
+    """Discarded reference DOIs stay in `raw` so a bad import is auditable."""
+    pdf = _build_paper_with_references(
+        front_doi=None, reference_doi="10.1371/journal.pcbi.1006897",
+    )
+    meta = pdf_meta.extract(pdf)
+    assert "10.1371/journal.pcbi.1006897" in meta.raw.get("reference_dois", [])
+
+
+@pytest.mark.parametrize(
+    "heading", ["References", "REFERENCES", "Bibliography", "Literature Cited"],
+)
+def test_extract_recognizes_reference_headings(heading):
+    pdf = _build_paper_with_references(
+        front_doi=None,
+        reference_doi="10.1371/journal.pcbi.1006897",
+        heading=heading,
+    )
+    meta = pdf_meta.extract(pdf)
+    assert meta.doi is None
+
+
 def test_extract_year_prefers_copyright():
     pdf = _build_pdf(
         title="Old paper from 2008 cited recently",

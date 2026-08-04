@@ -242,6 +242,26 @@ def _pack_request(spec: CommandSpec, values: dict[str, Any]) -> dict[str, Any]:
                 yaml_root_body = yaml.safe_load(raw)
             except yaml.YAMLError as e:
                 raise click.UsageError(f"invalid YAML in {label}: {e}") from e
+        elif arg.bind.target == "body_structured":
+            label = arg.cli_name or ("--" + arg.name.replace("_", "-"))
+            if val == "-":
+                raw = sys.stdin.read()
+            elif isinstance(val, str) and val.startswith("@"):
+                raw = Path(val[1:]).read_text(encoding="utf-8")
+            else:
+                raw = val
+            try:
+                parsed = yaml.safe_load(raw) if raw else None
+            except yaml.YAMLError as e:
+                raise click.UsageError(f"invalid {label}: {e}") from e
+            if parsed is None:
+                parsed = {}
+            if not isinstance(parsed, dict):
+                raise click.UsageError(
+                    f"{label} must be a mapping (JSON object / YAML mapping), "
+                    f"got {type(parsed).__name__}",
+                )
+            body[wire_name] = parsed
         elif arg.bind.target == "body_text_file":
             text = sys.stdin.read() if val == "-" else Path(val).read_text(encoding="utf-8")
             body[wire_name] = text

@@ -7,7 +7,10 @@ and by `ansa paper extract` for dry-run inspection:
   2. First-page heuristics on the rendered text — largest font in the
      top half is the title; the next-largest text below it is the author
      line; "Abstract" / "©" / "Published" are anchored regex hits.
-  3. DOI regex over the first two pages.
+  3. DOI / arXiv regex over the front matter only — the text preceding the
+     reference-list heading, or the first two pages when no heading is
+     found. Identifiers in the bibliography belong to cited works; they are
+     kept under `raw["reference_dois"]` for auditing but never adopted.
 
 The caller is expected to merge results back into a paper's properties.
 The raw extractor output (the PyMuPDF Info dict) is preserved so a
@@ -43,6 +46,16 @@ _PII_RE = re.compile(
 _PII_TITLE_RE = re.compile(
     r"^\s*(?:PII\s*:?\s*)?S\d{4}-\d{3,4}\(\d{2}\)\d{5}-\d\s*$",
     re.IGNORECASE,
+)
+# A line that is nothing but a reference-list heading, optionally numbered
+# ("6. References"). Anchored to a whole line so the word "references" inside
+# running prose can't trip it.
+_REFERENCES_HEADING_RE = re.compile(
+    r"^[ \t]*(?:\d+[\.\)]?[ \t]*)?"
+    r"(?:references?(?:\s+and\s+notes)?|bibliography"
+    r"|literature\s+cited|works\s+cited)"
+    r"[ \t]*:?[ \t]*$",
+    re.IGNORECASE | re.MULTILINE,
 )
 _YEAR_RE = re.compile(r"\b(19[5-9]\d|20[0-4]\d)\b")
 _COPYRIGHT_YEAR_RE = re.compile(
@@ -133,16 +146,35 @@ def extract(pdf_bytes: bytes) -> ExtractedMeta:
             c for c in title_cands if 5 <= len(c) <= 400 and not is_junk_title(c)
         ]
 
-        # DOI candidates: scan the whole document. Preserve order of first
-        # occurrence; dedupe lowercased.
+        # DOI candidates: front matter only. A DOI printed in the reference
+        # list belongs to a cited work, so adopting it silently attaches a
+        # confidently-wrong identifier (which then poisons enrichment,
+        # citekeys, and dedup). Preserve order of first occurrence; dedupe
+        # lowercased.
+        front_matter, references = _split_at_references(
+            full_text, first_pages_text,
+        )
         seen_dois: set[str] = set()
-        for m in _DOI_RE.finditer(full_text):
+        for m in _DOI_RE.finditer(front_matter):
             d = m.group(0).rstrip(".,;)")
             key = d.lower()
             if key in seen_dois:
                 continue
             seen_dois.add(key)
             out.doi_candidates.append(d)
+
+        # Keep the discarded ones for auditability — when a paper ends up
+        # with a wrong DOI we want to be able to see what was on offer.
+        reference_dois: list[str] = []
+        seen_ref: set[str] = set()
+        for m in _DOI_RE.finditer(references):
+            d = m.group(0).rstrip(".,;)")
+            if d.lower() in seen_ref:
+                continue
+            seen_ref.add(d.lower())
+            reference_dois.append(d)
+        if reference_dois:
+            out.raw["reference_dois"] = reference_dois
         # Elsevier/Pergamon PII reconstruction. Scan XMP title and the
         # first few KB of body text; reconstruct the DOI as
         # `10.1016/<pii.lower()>` and append to candidates if not already
@@ -162,9 +194,9 @@ def extract(pdf_bytes: bytes) -> ExtractedMeta:
         if out.doi_candidates and not out.doi:
             out.doi = out.doi_candidates[0]
 
-        # arXiv ids — same dedupe pattern.
+        # arXiv ids — same front-matter restriction and dedupe pattern.
         seen_arxiv: set[str] = set()
-        for m in _ARXIV_RE.finditer(full_text):
+        for m in _ARXIV_RE.finditer(front_matter):
             a = m.group(1).strip()
             if a.lower() in seen_arxiv:
                 continue
@@ -197,6 +229,20 @@ _PRODUCER_TOKENS = (
     "pagemaker", "framemaker", "pdflatex",
 )
 _UNTITLED_RE = re.compile(r"^untitled\b|^untitled[\d\-_]", re.IGNORECASE)
+
+
+def _split_at_references(full_text: str, first_pages_text: str) -> tuple[str, str]:
+    """Split the document into (front matter, reference list).
+
+    Identifiers scraped from the reference list belong to cited works, not to
+    this paper. When no heading is found we can't tell where the bibliography
+    starts, so we fall back to the first two pages — the conservative choice,
+    since a missing DOI is recoverable and a wrong one is not.
+    """
+    m = _REFERENCES_HEADING_RE.search(full_text)
+    if m:
+        return full_text[:m.start()], full_text[m.start():]
+    return first_pages_text, full_text[len(first_pages_text):]
 
 
 def _looks_like_path(sl: str) -> bool:

@@ -65,6 +65,39 @@ async def test_node_crud_roundtrip(client):
     assert r.status_code == 404
 
 
+async def test_put_node_is_an_alias_for_patch(client):
+    """PUT used to 405 while PATCH worked. Both now hit the same handler."""
+    r = await client.post(
+        "/api/nodes", json={"type": "note", "properties": {"title": "hi"}},
+    )
+    nid = r.json()["id"]
+
+    r = await client.put(
+        f"/api/nodes/{nid}",
+        json={"properties": {"title": "via put"}, "provenance": "edited"},
+    )
+    assert r.status_code == 200
+    assert r.json()["properties"]["title"] == "via put"
+    assert r.json()["provenance"] == "edited"
+
+
+async def test_node_update_replaces_properties_wholesale(client):
+    """Both verbs replace rather than merge — omitted keys are dropped.
+
+    `clear_paper_doi` unsets fields by omitting them from a full property
+    dict, so replace semantics are load-bearing, not incidental.
+    """
+    r = await client.post(
+        "/api/nodes",
+        json={"type": "note", "properties": {"title": "hi", "tags": ["a"]}},
+    )
+    nid = r.json()["id"]
+
+    r = await client.patch(f"/api/nodes/{nid}", json={"properties": {"title": "only"}})
+    assert r.status_code == 200
+    assert r.json()["properties"] == {"title": "only"}
+
+
 async def test_list_nodes_summary_strips_heavy_props(client):
     heavy = {
         "title": "Lean Me",

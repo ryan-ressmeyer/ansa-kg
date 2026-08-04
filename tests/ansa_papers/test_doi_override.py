@@ -180,3 +180,41 @@ def test_set_paper_doi_dry_run_does_not_write(graph_with_papers):
     unchanged = graph_with_papers.get_node(paper["id"])
     assert unchanged.properties["doi"] == "10.2307/j.ctvwh8dr6.50"
     assert unchanged.properties["title"] == "Saccadic Suppression"
+
+
+def test_set_paper_doi_records_user_provenance(graph_with_papers):
+    """A hand-set DOI is authoritative — record that it came from the user."""
+    from ansa_papers.doi_override import set_paper_doi
+
+    client = make_client(graph_with_papers)
+    paper = client.add_node(
+        type="paper",
+        properties={
+            "title": "Saccadic Suppression",
+            "citekey": "anon2020saccadic",
+            "doi_source": "pdf-front-matter",
+        },
+    )
+    with _crossref_http() as http:
+        set_paper_doi(client, paper["id"], "10.1037/h0037368", http=http)
+    props = graph_with_papers.get_node(paper["id"]).properties
+    assert props["doi_source"] == "user"
+
+
+def test_clear_paper_doi_drops_doi_source(graph_with_papers):
+    from ansa_papers.doi_override import clear_paper_doi
+
+    client = make_client(graph_with_papers)
+    paper = client.add_node(
+        type="paper",
+        properties={
+            "title": "Some Paper",
+            "citekey": "anon2020some",
+            "doi": "10.1234/abcd",
+            "doi_source": "pdf-front-matter",
+        },
+    )
+    clear_paper_doi(client, paper["id"])
+    props = graph_with_papers.get_node(paper["id"]).properties
+    assert "doi" not in props
+    assert "doi_source" not in props

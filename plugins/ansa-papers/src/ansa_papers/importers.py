@@ -635,26 +635,36 @@ def import_pdf(
 
     # Apply precedence:
     #   user flags > authoritative resolution > local extraction
+    dropped_dois: list[str] = []
     if resolved:
         eff_title = title or resolved.title
         eff_authors = authors if authors else list(resolved.authors) or list(extracted.authors)
         eff_year = year if year is not None else (resolved.year if resolved.year is not None else extracted.year)
-        eff_doi = resolved.doi or extracted.doi
+        eff_doi = resolved.doi
         eff_abstract = resolved.abstract or extracted.abstract
         eff_journal = resolved.journal
         metadata_source = resolved.source
         metadata_score = resolved.score
+        doi_source = resolved.source if eff_doi else None
     else:
         eff_title = title or extracted.title or (extracted.title_candidates[0] if extracted.title_candidates else None)
         eff_authors = authors if authors else list(extracted.authors)
         eff_year = year if year is not None else extracted.year
-        eff_doi = extracted.doi
+        # A scraped DOI is only trustworthy when nothing has contradicted it.
+        # If the resolver ran, it already fetched every DOI candidate from
+        # Crossref and rejected each one for not matching this paper's title —
+        # adopting one here would contradict the check that just ran, which is
+        # how a bibliography DOI ends up attached to the wrong paper.
+        eff_doi = None if enrich_crossref else extracted.doi
+        if enrich_crossref and extracted.doi_candidates:
+            dropped_dois = list(extracted.doi_candidates)
         eff_abstract = extracted.abstract
         eff_journal = None
         metadata_source = "pdf-extracted"
         # Title came from the PDF itself with no authoritative resolution —
         # flag it low-confidence (score 0.0) unless the user supplied the title.
         metadata_score = None if title else 0.0
+        doi_source = "pdf-front-matter" if eff_doi else None
 
     if not eff_title:
         summary.skipped.append(f"{pdf_path}: could not extract title")
@@ -701,6 +711,8 @@ def import_pdf(
         props["year"] = eff_year
     if eff_doi:
         props["doi"] = eff_doi
+    if doi_source:
+        props["doi_source"] = doi_source
     if eff_abstract:
         props["abstract"] = eff_abstract
     if eff_journal:
@@ -713,6 +725,13 @@ def import_pdf(
     paper = client.add_node(type="paper", properties=props, provenance=provenance)
     summary.papers_added += 1
     summary.paper_ids.append(paper["id"])
+    if dropped_dois:
+        shown = ", ".join(dropped_dois[:3])
+        summary.warnings.append(
+            f"{citekey}: ignored {len(dropped_dois)} DOI(s) found in the PDF "
+            f"that Crossref could not match to this title ({shown}); if one is "
+            f"correct, set it with `ansa paper set-doi {paper['id']} <doi>`"
+        )
     if metadata_source == "pdf-extracted" and not title:
         msg = (
             f"{citekey}: low-confidence metadata (extracted from PDF, not "

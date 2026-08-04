@@ -349,6 +349,96 @@ def test_import_pdf_flags_low_confidence_when_extracted(graph_with_papers, tmp_p
     c.close()
 
 
+def _pdf_with_foreign_doi(tmp_path):
+    """A paper whose front matter carries a DOI belonging to a different work.
+
+    Models the OmniMouse failure: a conference paper with no DOI of its own,
+    where a scraped DOI resolves to an unrelated article.
+    """
+    pdf = tmp_path / "foreign-doi.pdf"
+    pdf.write_bytes(_born_digital_pdf(
+        "OmniMouse: A Foundation Model of Mouse Visual Cortex",
+        "Willeke, Konstantin",
+        body="Comment on doi:10.1371/journal.pcbi.1006897 — see prior work.",
+    ))
+    return pdf
+
+
+def _crossref_transport(*, doi_title: str):
+    """Crossref mock: the DOI resolves, but to `doi_title`; no title match."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "/works/" in request.url.path:
+            return httpx.Response(200, json={"message": {
+                "title": [doi_title],
+                "type": "journal-article",
+                "DOI": "10.1371/journal.pcbi.1006897",
+                "author": [{"family": "Otherperson", "given": "Alice"}],
+            }})
+        # Title search / bibliographic fallback find nothing.
+        return httpx.Response(200, json={"message": {"items": []}})
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def test_import_pdf_drops_scraped_doi_the_resolver_rejected(
+    graph_with_papers, tmp_path, monkeypatch,
+):
+    """A DOI Crossref says belongs to another paper must not be adopted.
+
+    The resolver already checks each scraped DOI's Crossref title against the
+    extracted title; adopting it anyway in the fallback branch contradicts the
+    check that just ran.
+    """
+    monkeypatch.setenv("ANSA_AUTO_CITES", "0")
+    c = make_client(graph_with_papers)
+    pdf = _pdf_with_foreign_doi(tmp_path)
+    with _crossref_transport(
+        doi_title="A Completely Unrelated Study Of Something Else",
+    ) as http:
+        summary = import_pdf(c, pdf, enrich_crossref=True, http=http)
+    assert summary.papers_added == 1, summary.skipped
+    p = graph_with_papers.list_nodes(type="paper")[0]
+    assert "doi" not in p.properties
+    assert any("10.1371/journal.pcbi.1006897" in w for w in summary.warnings)
+    c.close()
+
+
+def test_import_pdf_records_doi_source_for_unvalidated_scrape(
+    graph_with_papers, tmp_path, monkeypatch,
+):
+    """Without Crossref validation a scraped DOI is adopted but marked as such."""
+    monkeypatch.setenv("ANSA_AUTO_CITES", "0")
+    c = make_client(graph_with_papers)
+    pdf = tmp_path / "scraped.pdf"
+    pdf.write_bytes(_born_digital_pdf(
+        "Receptive Fields in V1", "Hubel, David",
+        body="doi: 10.1113/jphysiol.1962.sp006837",
+    ))
+    summary = import_pdf(c, pdf, enrich_crossref=False)
+    assert summary.papers_added == 1
+    p = graph_with_papers.list_nodes(type="paper")[0]
+    assert p.properties["doi"].startswith("10.1113/")
+    assert p.properties["doi_source"] == "pdf-front-matter"
+    c.close()
+
+
+def test_import_pdf_records_doi_source_when_resolved(
+    graph_with_papers, tmp_path, monkeypatch,
+):
+    monkeypatch.setenv("ANSA_AUTO_CITES", "0")
+    c = make_client(graph_with_papers)
+    pdf = tmp_path / "resolved.pdf"
+    pdf.write_bytes(_born_digital_pdf(
+        "Receptive Fields in V1", "Hubel, David",
+        body="doi: 10.1113/jphysiol.1962.sp006837",
+    ))
+    with _crossref_transport(doi_title="Receptive Fields in V1") as http:
+        summary = import_pdf(c, pdf, enrich_crossref=True, http=http)
+    assert summary.papers_added == 1, summary.skipped
+    p = graph_with_papers.list_nodes(type="paper")[0]
+    assert p.properties["doi_source"] == "crossref-doi"
+    c.close()
+
+
 def test_import_pdf_doi_dedupe(graph_with_papers, tmp_path):
     """Second import with same DOI in PDF text is skipped."""
     c = make_client(graph_with_papers)
