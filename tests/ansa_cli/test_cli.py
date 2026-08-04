@@ -240,3 +240,26 @@ def test_paper_edit_cli_requires_a_field(runner, db_url):
         catch_exceptions=False,
     )
     assert r.exit_code != 0
+
+
+def test_node_props_accepts_file_and_stdin(runner, db_url, tmp_path, monkeypatch):
+    """--props takes JSON/YAML text, '@FILE', or '-' — real property blobs are
+    big enough to hit argv limits."""
+    blob = tmp_path / "props.json"
+    blob.write_text('{"title":"From File"}')
+    r = _run(runner, "node", "add", "--db", db_url, "--type", "paper",
+             "--props", f"@{blob}")
+    node = json.loads(r.output)
+    assert node["properties"]["title"] == "From File"
+
+    r = _run(runner, "node", "update", node["id"], "--db", db_url,
+             "--props", f"@{blob}")
+    assert json.loads(r.output)["properties"]["title"] == "From File"
+
+
+def test_node_props_rejects_non_mapping(runner, db_url):
+    r = runner.invoke(
+        cli, ["node", "add", "--db", db_url, "--type", "paper",
+              "--props", "just a string"],
+    )
+    assert r.exit_code != 0

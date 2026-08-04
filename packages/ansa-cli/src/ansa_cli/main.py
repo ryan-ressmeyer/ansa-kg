@@ -38,6 +38,35 @@ def fail(msg: str, code: int = 1) -> None:
     sys.exit(code)
 
 
+def parse_props(raw: str | None, *, label: str = "--props") -> dict:
+    """Parse an object-valued CLI option into a mapping.
+
+    Accepts JSON/YAML text, `@PATH` to read a file, or `-` to read stdin —
+    real property blobs are large enough to hit argv limits. Raises
+    `click.UsageError` on bad syntax or a non-mapping result, so the failure
+    surfaces client-side instead of as a server validation error.
+
+    Shared with the dynamic remote CLI's `body_structured` bind so both
+    surfaces accept exactly the same input.
+    """
+    if raw == "-":
+        raw = sys.stdin.read()
+    elif isinstance(raw, str) and raw.startswith("@"):
+        raw = Path(raw[1:]).read_text(encoding="utf-8")
+    try:
+        parsed = yaml.safe_load(raw) if raw else None
+    except yaml.YAMLError as e:
+        raise click.UsageError(f"invalid {label}: {e}") from e
+    if parsed is None:
+        return {}
+    if not isinstance(parsed, dict):
+        raise click.UsageError(
+            f"{label} must be a mapping (JSON object / YAML mapping), "
+            f"got {type(parsed).__name__}",
+        )
+    return parsed
+
+
 def _project_fields(rows, fields: str | None, *, key: str | None = None) -> None:
     """Narrow each row's `properties` to the comma-separated `fields`, in place.
 
@@ -209,10 +238,7 @@ def node():
 @click.pass_context
 def node_add(ctx, socket_path, db_url, pretty, ntype, props, provenance):
     """Create a node."""
-    try:
-        properties = yaml.safe_load(props) or {}
-    except yaml.YAMLError as e:
-        fail(f"invalid --props: {e}")
+    properties = parse_props(props)
     client = _client_ctx(ctx, socket_path, db_url)
     n = _handle(lambda: client.add_node(type=ntype, properties=properties, provenance=provenance))
     emit(n, pretty)
@@ -268,10 +294,7 @@ def node_list(ctx, socket_path, db_url, pretty, ntype, limit, full, fields):
 @click.pass_context
 def node_update(ctx, socket_path, db_url, pretty, node_id, props, provenance):
     """Replace a node's properties."""
-    try:
-        properties = yaml.safe_load(props) or {}
-    except yaml.YAMLError as e:
-        fail(f"invalid --props: {e}")
+    properties = parse_props(props)
     client = _client_ctx(ctx, socket_path, db_url)
     n = _handle(lambda: client.update_node(node_id, properties=properties, provenance=provenance))
     emit(n, pretty)
@@ -420,10 +443,7 @@ def edge():
 @click.pass_context
 def edge_add(ctx, socket_path, db_url, pretty, source, target, etype, props, provenance):
     """Create an edge."""
-    try:
-        properties = yaml.safe_load(props) or {}
-    except yaml.YAMLError as e:
-        fail(f"invalid --props: {e}")
+    properties = parse_props(props)
     client = _client_ctx(ctx, socket_path, db_url)
     e = _handle(lambda: client.add_edge(
         source=source, target=target, type=etype, properties=properties, provenance=provenance,
