@@ -359,6 +359,120 @@ def test_fetch_pdf_falls_through_on_html_masquerade(graph_with_papers, monkeypat
     assert len(failed) == 1
 
 
+ARXIV_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>http://arxiv.org/abs/2108.01210v1</id>
+    <title>Representation learning for neural population activity</title>
+    <summary>A preprint.</summary>
+  </entry>
+</feed>
+"""
+
+ARXIV_ATOM_WRONG_PAPER = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>http://arxiv.org/abs/1234.56789v1</id>
+    <title>An entirely different paper about compilers</title>
+    <summary>Nope.</summary>
+  </entry>
+</feed>
+"""
+
+
+def test_zero_byte_pdf_recorded_distinctly_from_parse_failure(graph_with_papers):
+    """A 200 + `application/pdf` + empty body is a publisher bug, not a bad parse.
+
+    Modeled on nbdt.scholasticahq.com, which serves exactly this.
+    """
+    from ansa_papers import pdf_fetch as pf
+
+    http = httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(
+            200, content=b"", headers={"content-type": "application/pdf"},
+        )))
+    blob, record = pf._download_pdf(
+        http, "https://nbdt.example/paper.pdf", max_bytes=1000, timeout=5,
+    )
+    http.close()
+    assert blob is None
+    assert record["error"] == "empty-body"
+    assert record["size_bytes"] == 0
+
+
+def test_fetch_pdf_falls_back_to_arxiv_when_all_candidates_fail(
+    graph_with_papers, monkeypatch,
+):
+    """The NDT case: every tier-A link 200s with an empty body; arXiv has it."""
+    from ansa_papers import pdf_fetch as pf
+
+    monkeypatch.delenv("ANSA_UNPAYWALL_EMAIL", raising=False)
+    c = make_client(graph_with_papers)
+    p = c.add_node(type="paper", properties={
+        "title": "Representation learning for neural population activity",
+        "citekey": "ye2021representation",
+        "doi": "10.51628/001c.27358",
+        "_raw": {"crossref": {"link": [
+            {"URL": "https://nbdt.example/paper.pdf",
+             "content-type": "application/pdf",
+             "intended-application": "text-mining"},
+        ]}},
+    }, provenance="test")
+    pdf_bytes = _make_pdf("the arxiv copy")
+
+    def handler(request):
+        url = str(request.url)
+        if "nbdt.example" in url:
+            return httpx.Response(
+                200, content=b"", headers={"content-type": "application/pdf"},
+            )
+        if "export.arxiv.org" in url:
+            return httpx.Response(200, text=ARXIV_ATOM)
+        if "arxiv.org/pdf" in url:
+            return httpx.Response(200, content=pdf_bytes,
+                                  headers={"content-type": "application/pdf"})
+        if "api.openalex.org" in url or "europepmc" in url:
+            return httpx.Response(200, json={"resultList": {"result": []},
+                                             "open_access": {"is_oa": False}})
+        return httpx.Response(404)
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    res = pf.fetch_pdf(c, p["id"], http=http)
+    http.close()
+
+    assert res.status == "fetched", res.candidates_tried
+    assert res.candidate.source == "arxiv-search"
+    assert "2108.01210" in res.candidate.url
+    assert any(a.get("error") == "empty-body" for a in res.candidates_tried)
+
+
+def test_arxiv_fallback_rejects_title_mismatch(graph_with_papers, monkeypatch):
+    """A wrong-paper hit must not be attached — same guard as DOI adoption."""
+    from ansa_papers import pdf_fetch as pf
+
+    monkeypatch.delenv("ANSA_UNPAYWALL_EMAIL", raising=False)
+    c = make_client(graph_with_papers)
+    p = c.add_node(type="paper", properties={
+        "title": "Representation learning for neural population activity",
+        "citekey": "ye2021representation",
+        "doi": "10.51628/001c.27358",
+    }, provenance="test")
+
+    def handler(request):
+        url = str(request.url)
+        if "export.arxiv.org" in url:
+            return httpx.Response(200, text=ARXIV_ATOM_WRONG_PAPER)
+        if "api.openalex.org" in url or "europepmc" in url:
+            return httpx.Response(200, json={"resultList": {"result": []},
+                                             "open_access": {"is_oa": False}})
+        return httpx.Response(404)
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    res = pf.fetch_pdf(c, p["id"], http=http)
+    http.close()
+    assert res.status != "fetched"
+
+
 def test_fetch_pdf_no_candidates_when_doi_absent(graph_with_papers):
     from ansa_papers import pdf_fetch as pf
 

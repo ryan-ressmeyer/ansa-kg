@@ -381,3 +381,48 @@ def test_set_metadata_404_on_bogus_id(client):
             "00000000-0000-0000-0000-000000000000", title="x",
         )
     assert exc.value.status == 404
+
+
+def test_set_metadata_clears_named_optional_fields(client, graph_with_papers):
+    """`--clear journal --clear abstract` unsets those fields entirely."""
+    pid = _seed_rich_paper(graph_with_papers)
+
+    out = client.set_paper_metadata(pid, clear=["journal", "abstract"])
+
+    assert "journal" not in out["properties"]
+    assert "abstract" not in out["properties"]
+    # Everything else survives.
+    assert out["properties"]["title"] == "Original Title"
+    assert out["properties"]["year"] == 2020
+    assert out["properties"]["citekey"] == "anon2020original"
+
+
+def test_set_metadata_clear_year(client, graph_with_papers):
+    pid = _seed_rich_paper(graph_with_papers)
+    out = client.set_paper_metadata(pid, clear=["year"])
+    assert "year" not in out["properties"]
+
+
+def test_set_metadata_refuses_to_clear_required_title(client, graph_with_papers):
+    from ansa_cli.client import ClientError
+
+    pid = _seed_rich_paper(graph_with_papers)
+    with pytest.raises(ClientError) as exc:
+        client.set_paper_metadata(pid, clear=["title"])
+    assert exc.value.status == 400
+
+
+def test_set_metadata_rejects_unknown_clear_field(client, graph_with_papers):
+    from ansa_cli.client import ClientError
+
+    pid = _seed_rich_paper(graph_with_papers)
+    with pytest.raises(ClientError) as exc:
+        client.set_paper_metadata(pid, clear=["citekey"])
+    assert exc.value.status == 400
+
+
+def test_set_metadata_clear_is_idempotent(client, graph_with_papers):
+    pid = _seed_rich_paper(graph_with_papers)
+    client.set_paper_metadata(pid, clear=["journal"])
+    out = client.set_paper_metadata(pid, clear=["journal"])
+    assert "journal" not in out["properties"]

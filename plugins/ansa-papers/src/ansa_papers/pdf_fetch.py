@@ -15,6 +15,11 @@ Tiered resolver:
     - arXiv (direct, when `properties.arxiv_id` is known)
     - bioRxiv / medRxiv
 
+  Last resort — only when every discovered candidate failed
+    - arXiv search by DOI and title, title-guarded. Recovers
+      journal-plus-preprint papers whose publisher link is broken, which
+      Tier C's direct resolver misses because it needs a known `arxiv_id`.
+
 Resolvers never raise on network failure; they return [] and record an
 entry in `candidates_tried`. The fetcher iterates the merged candidate
 list, downloads the first one that yields a PDF, and stops.
@@ -37,8 +42,10 @@ from typing import Iterable
 from uuid import UUID
 
 import httpx
+from rapidfuzz import fuzz
 
 from ansa_cli.client import Client, ClientError
+from ansa_papers.metadata_resolver import TITLE_MATCH_THRESHOLD
 
 
 DEFAULT_TIERS = ("A", "B", "C")
@@ -455,6 +462,103 @@ def find_candidates(
     return deduped, errors
 
 
+# ---------- last-resort arXiv lookup ------------------------------------
+
+ARXIV_API = "https://export.arxiv.org/api/query"
+_ARXIV_ABS_RE = re.compile(r"/abs/([^/\s]+)/?$")
+_ATOM_NS = {"a": "http://www.w3.org/2005/Atom"}
+
+
+def _norm_title(s: str) -> str:
+    return " ".join((s or "").casefold().split()).strip()
+
+
+def _parse_arxiv_feed(xml_text: str) -> list[tuple[str, str]]:
+    """Return [(arxiv_id, title)] from an arXiv Atom response."""
+    import xml.etree.ElementTree as ET
+
+    root = ET.fromstring(xml_text)
+    out: list[tuple[str, str]] = []
+    for entry in root.findall("a:entry", _ATOM_NS):
+        raw_id = (entry.findtext("a:id", default="", namespaces=_ATOM_NS) or "").strip()
+        title = " ".join(
+            (entry.findtext("a:title", default="", namespaces=_ATOM_NS) or "").split()
+        )
+        m = _ARXIV_ABS_RE.search(raw_id)
+        if m and title:
+            out.append((m.group(1), title))
+    return out
+
+
+def _arxiv_query(http: httpx.Client, query: str, attempts: list[dict]) -> list[tuple[str, str]]:
+    import xml.etree.ElementTree as ET
+
+    try:
+        r = http.get(
+            ARXIV_API,
+            params={"search_query": query, "max_results": 5},
+            timeout=DEFAULT_TIMEOUT,
+        )
+    except httpx.HTTPError as e:
+        attempts.append({"source": "arxiv-search", "error": f"http:{type(e).__name__}"})
+        return []
+    if r.status_code != 200:
+        attempts.append({"source": "arxiv-search", "http_status": r.status_code})
+        return []
+    try:
+        return _parse_arxiv_feed(r.text)
+    except ET.ParseError:
+        attempts.append({"source": "arxiv-search", "error": "bad-xml"})
+        return []
+
+
+def _resolve_arxiv_by_search(
+    props: dict, http: httpx.Client, attempts: list[dict],
+) -> list[PdfCandidate]:
+    """Find the paper's arXiv preprint when every other candidate has failed.
+
+    Many journal-plus-preprint papers are freely readable on arXiv even when
+    the publisher's own link is broken, but `_resolve_arxiv` only fires when
+    `properties.arxiv_id` is already known — which a DOI import never sets.
+
+    Hits are title-guarded at the same threshold the metadata resolver uses,
+    so a near-miss can't attach a different paper's PDF. This costs an extra
+    round trip, so it runs only after the discovered candidates are exhausted.
+    """
+    title = (props.get("title") or "").strip()
+    doi = (props.get("doi") or "").strip()
+
+    hits: list[tuple[str, str]] = []
+    if doi:
+        hits.extend(_arxiv_query(http, f'doi:"{doi}"', attempts))
+    if title:
+        hits.extend(_arxiv_query(http, f'ti:"{title}"', attempts))
+
+    out: list[PdfCandidate] = []
+    seen: set[str] = set()
+    for arxiv_id, arxiv_title in hits:
+        if arxiv_id in seen:
+            continue
+        seen.add(arxiv_id)
+        if title:
+            score = int(fuzz.ratio(_norm_title(title), _norm_title(arxiv_title)))
+            if score < TITLE_MATCH_THRESHOLD:
+                attempts.append({
+                    "source": "arxiv-search",
+                    "error": "title-mismatch",
+                    "score": score,
+                    "arxiv_id": arxiv_id,
+                    "arxiv_title": arxiv_title,
+                })
+                continue
+        out.append(PdfCandidate(
+            url=f"https://arxiv.org/pdf/{arxiv_id}.pdf",
+            tier="C", version="preprint", source="arxiv-search",
+            license=None, raw={"arxiv_id": arxiv_id, "matched_title": arxiv_title},
+        ))
+    return out
+
+
 # ---------- fetch loop --------------------------------------------------
 
 
@@ -499,6 +603,12 @@ def _download_pdf(
         return None, record
 
     record["size_bytes"] = len(blob)
+    if not blob:
+        # A 200 with `content-type: application/pdf` and no body is a broken
+        # publisher endpoint, not a document we failed to parse. The two want
+        # different fixes, so they get different labels.
+        record["error"] = "empty-body"
+        return None, record
     if not _looks_like_pdf(blob, ctype):
         record["error"] = "not-a-pdf"
         return None, record
@@ -558,31 +668,41 @@ def fetch_pdf(
         )
         attempts: list[dict] = list(errors)
 
-        if not candidates:
-            return PdfFetchResult(
-                status="no_candidates",
-                paper_id=paper_id, citekey=citekey,
-                candidates_tried=attempts,
-            )
-
         winner: PdfCandidate | None = None
         winner_bytes: bytes | None = None
-        for cand in candidates:
-            blob, record = _download_pdf(
-                http, cand.url, max_bytes=effective_max, timeout=timeout,
-            )
-            record["source"] = cand.source
-            record["tier"] = cand.tier
-            record["version"] = cand.version
-            attempts.append(record)
-            if blob is not None:
-                winner = cand
-                winner_bytes = blob
-                break
+        tried_urls: set[str] = set()
+
+        def _try(cands: list[PdfCandidate]) -> tuple[PdfCandidate | None, bytes | None]:
+            for cand in cands:
+                key = cand.url.strip().lower()
+                if key in tried_urls:
+                    continue
+                tried_urls.add(key)
+                blob, record = _download_pdf(
+                    http, cand.url, max_bytes=effective_max, timeout=timeout,
+                )
+                record["source"] = cand.source
+                record["tier"] = cand.tier
+                record["version"] = cand.version
+                attempts.append(record)
+                if blob is not None:
+                    return cand, blob
+            return None, None
+
+        winner, winner_bytes = _try(candidates)
+
+        # Everything we could discover failed (or there was nothing to try).
+        # Before giving up, check whether the paper exists on arXiv — for
+        # journal-plus-preprint papers a broken publisher link is common and
+        # the preprint is right there.
+        fallback: list[PdfCandidate] = []
+        if winner is None and "C" in {t.upper() for t in effective_tiers}:
+            fallback = _resolve_arxiv_by_search(props, http, attempts)
+            winner, winner_bytes = _try(fallback)
 
         if winner is None or winner_bytes is None:
             return PdfFetchResult(
-                status="all_failed",
+                status="all_failed" if (candidates or fallback) else "no_candidates",
                 paper_id=paper_id, citekey=citekey,
                 candidates_tried=attempts,
             )

@@ -349,10 +349,13 @@ def paper_set_doi(
 @click.option("--author", "authors", multiple=True,
               help="Author name; repeatable. Replaces the full author list "
                    "(in the order given). Omit to leave authors unchanged.")
+@click.option("--clear", "clear_fields", multiple=True,
+              type=click.Choice(["year", "journal", "abstract"]),
+              help="Unset an optional field; repeatable.")
 @click.pass_context
 def paper_edit(
     ctx, socket_path, db_url, pretty,
-    paper_id, title, year, journal, abstract, authors,
+    paper_id, title, year, journal, abstract, authors, clear_fields,
 ):
     """Edit PAPER_ID's descriptive metadata (title/year/journal/abstract/authors).
 
@@ -360,14 +363,16 @@ def paper_edit(
     (citekey, doi, pdf, embeddings, _raw) are preserved. Run `paper rekey`
     separately if the citekey should follow the new metadata.
     """
-    if not any((title, year, journal, abstract, authors)):
+    if not any((title, year, journal, abstract, authors, clear_fields)):
         raise click.UsageError(
-            "specify at least one of --title/--year/--journal/--abstract/--author",
+            "specify at least one of "
+            "--title/--year/--journal/--abstract/--author/--clear",
         )
     client = _client_ctx(ctx, socket_path, db_url)
     out = _handle(lambda: client.set_paper_metadata(
         paper_id,
         title=title, year=year, journal=journal, abstract=abstract,
+        clear=list(clear_fields) or None,
         authors=list(authors) or None,
     ))
     _emit(out, pretty)

@@ -420,12 +420,15 @@ class Client:
         journal: str | None = None,
         abstract: str | None = None,
         authors: list[str] | None = None,
+        clear: list[str] | None = None,
     ) -> dict:
         """Edit a paper's descriptive metadata; merges into existing properties.
 
         Only the provided fields are sent (and changed server-side). A
         non-empty `authors` list replaces the `authored_by` edges with
-        `provenance="manual"`. Returns the updated paper node.
+        `provenance="manual"`. `clear` names optional fields to unset —
+        setting a field and clearing it in the same call is an error.
+        Returns the updated paper node.
         """
         body: dict = {}
         if title is not None:
@@ -438,6 +441,8 @@ class Client:
             body["abstract"] = abstract
         if authors is not None:
             body["authors"] = authors
+        if clear:
+            body["clear"] = clear
         return self._request("POST", f"/papers/{paper_id}/metadata", json=body)
 
     def replace_paper_pdf(

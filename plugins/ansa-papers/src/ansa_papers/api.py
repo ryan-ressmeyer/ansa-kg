@@ -45,6 +45,13 @@ class MetadataUpdateBody(BaseModel):
     journal: str | None = None
     abstract: str | None = None
     authors: list[str] | None = None
+    clear: list[str] | None = None
+
+
+# Descriptive fields `paper edit` may unset. `title` is required by the schema
+# and identity/storage fields (citekey, doi, pdf, embedding) have their own
+# dedicated commands, so neither is clearable here.
+CLEARABLE_METADATA_FIELDS = ("year", "journal", "abstract")
 
 
 class ScratchpadBody(BaseModel):
@@ -506,7 +513,9 @@ def register(app: FastAPI) -> None:
         `doi`, `_raw`, `pdf`, `embedding`, …) are preserved. Only fields present in
         the body are touched. A non-empty `authors` list rebuilds the `authored_by`
         edges with `provenance="manual"`; an absent or empty list leaves authors
-        alone (this endpoint never clears all authors).
+        alone (this endpoint never clears all authors). `clear` names optional
+        fields to unset — the only way to remove a value rather than overwrite
+        it, since an absent field means "leave alone".
         """
         graph = request.app.state.graph
         try:
@@ -517,11 +526,29 @@ def register(app: FastAPI) -> None:
         if node is None or node.type != "paper":
             raise HTTPException(status_code=404, detail=f"paper {paper_id} not found")
 
+        to_clear = list(body.clear or [])
+        for field in to_clear:
+            if field not in CLEARABLE_METADATA_FIELDS:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"cannot clear {field!r}; clearable fields are "
+                        f"{', '.join(CLEARABLE_METADATA_FIELDS)}"
+                    ),
+                )
+            if getattr(body, field, None) is not None:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"cannot set and clear {field!r} in the same call",
+                )
+
         props = dict(node.properties or {})
         for field in ("title", "year", "journal", "abstract"):
             val = getattr(body, field)
             if val is not None:
                 props[field] = val
+        for field in to_clear:
+            props.pop(field, None)
 
         client = Client.in_process(graph)
         try:
