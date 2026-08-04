@@ -138,11 +138,8 @@ def collection_members(ctx, socket_path, db_url, pretty, coll_id, type_, full, f
     a 768-float embedding and their full extracted text, so a modest collection
     is otherwise tens of KB per member.
     """
-    from ansa_cli.main import _project_fields
-
     client = _client_ctx(ctx, socket_path, db_url)
     out = _handle(lambda: client.list_collection_members(
-        coll_id, type=type_, summary=not (full or fields),
+        coll_id, type=type_, summary=not (full or fields), fields=fields,
     ))
-    _project_fields(out, fields)
     _emit(out, pretty)

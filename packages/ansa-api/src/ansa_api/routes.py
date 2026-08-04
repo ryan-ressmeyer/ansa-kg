@@ -77,6 +77,30 @@ def strip_heavy_props(props: dict | None) -> dict:
     }
 
 
+def parse_fields(fields: str | None) -> set[str] | None:
+    """Parse a comma-separated `fields` query param into a key set."""
+    if not fields:
+        return None
+    keep = {f.strip() for f in fields.split(",") if f.strip()}
+    return keep or None
+
+
+def shape_props(
+    props: dict | None, *, summary: bool, keep: set[str] | None,
+) -> dict:
+    """Apply `fields` projection, else the `summary` strip, else pass through.
+
+    `fields` wins: naming keys explicitly is a stronger statement than asking
+    for a summary, and it lets a caller pull back one heavy key (say
+    `embedding`) without the rest.
+    """
+    if keep is not None:
+        return {k: v for k, v in (props or {}).items() if k in keep}
+    if summary:
+        return strip_heavy_props(props)
+    return dict(props or {})
+
+
 def register_routes(app: FastAPI) -> None:
     router = APIRouter(prefix="/api")
 
@@ -91,13 +115,14 @@ def register_routes(app: FastAPI) -> None:
         type: str | None = None,
         limit: int | None = None,
         summary: bool = False,
+        fields: str | None = None,
         graph: Graph = Depends(_graph),
     ) -> list[Node]:
         result = graph.list_nodes(type=type, limit=limit)
-        if summary:
+        keep = parse_fields(fields)
+        if summary or keep is not None:
             for n in result:
-                if n.properties:
-                    n.properties = strip_heavy_props(n.properties)
+                n.properties = shape_props(n.properties, summary=summary, keep=keep)
         return result
 
     @router.post("/nodes", response_model=Node, status_code=201)
@@ -146,6 +171,7 @@ def register_routes(app: FastAPI) -> None:
         edge: str | None = Query(default=None),
         direction: str = Query(default="both"),
         summary: bool = False,
+        fields: str | None = None,
         graph: Graph = Depends(_graph),
     ) -> list[NeighborItem]:
         if direction not in ("out", "in", "both"):
@@ -153,11 +179,14 @@ def register_routes(app: FastAPI) -> None:
         if graph.get_node(node_id) is None:
             raise HTTPException(status_code=404, detail=f"node {node_id} not found")
         pairs = graph.neighbors(node_id, edge_type=edge, direction=direction)
+        keep = parse_fields(fields)
         out: list[NeighborItem] = []
         for e, n in pairs:
             node = n.model_dump(mode="json")
-            if summary:
-                node["properties"] = strip_heavy_props(node.get("properties"))
+            if summary or keep is not None:
+                node["properties"] = shape_props(
+                    node.get("properties"), summary=summary, keep=keep,
+                )
             out.append(NeighborItem(edge=e.model_dump(mode="json"), node=node))
         return out
 
@@ -219,16 +248,17 @@ def register_routes(app: FastAPI) -> None:
     def run_query(
         spec: dict[str, Any],
         summary: bool = False,
+        fields: str | None = None,
         graph: Graph = Depends(_graph),
     ) -> list[Node]:
         try:
             result = graph.query(spec)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
-        if summary:
+        keep = parse_fields(fields)
+        if summary or keep is not None:
             for n in result:
-                if n.properties:
-                    n.properties = strip_heavy_props(n.properties)
+                n.properties = shape_props(n.properties, summary=summary, keep=keep)
         return result
 
     # ---- types ---------------------------------------------------------

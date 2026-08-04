@@ -113,6 +113,9 @@ def collection_command_specs() -> list[CommandSpec]:
                     help="Include heavy fields (_raw, embedding, text).",
                     bind=ArgBind(target="query", name="summary",
                                  transform="negate")),
+                Arg(name="fields", cli_name="--fields",
+                    help="Comma-separated property keys to keep.",
+                    bind=ArgBind(target="query", name="fields")),
             ],
             route=Route(
                 method="GET", path="/collections/{coll_id}/members",

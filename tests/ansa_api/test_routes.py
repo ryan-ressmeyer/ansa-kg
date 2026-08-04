@@ -298,3 +298,43 @@ async def test_query_full_by_default(client):
     await client.post("/api/nodes", json={"type": "note", "properties": HEAVY_PROPS})
     r = await client.post("/api/query", json={"type": "note"})
     assert "embedding" in r.json()[0]["properties"]
+
+
+async def test_list_nodes_fields_projects_properties(client):
+    await client.post("/api/nodes", json={"type": "note", "properties": HEAVY_PROPS})
+    r = await client.get(
+        "/api/nodes", params={"type": "note", "fields": "title,embedding"},
+    )
+    assert r.status_code == 200
+    assert set(r.json()[0]["properties"]) == {"title", "embedding"}
+
+
+async def test_query_fields_projects_properties(client):
+    await client.post("/api/nodes", json={"type": "note", "properties": HEAVY_PROPS})
+    r = await client.post(
+        "/api/query", json={"type": "note"}, params={"fields": "title"},
+    )
+    assert r.status_code == 200
+    assert set(r.json()[0]["properties"]) == {"title"}
+
+
+async def test_neighbors_fields_projects_properties(client):
+    a = (await client.post("/api/nodes", json={
+        "type": "note", "properties": {"title": "anchor"}})).json()
+    b = (await client.post("/api/nodes", json={
+        "type": "note", "properties": HEAVY_PROPS})).json()
+    await client.post("/api/edges", json={
+        "source": a["id"], "target": b["id"], "type": "rel"})
+    r = await client.get(
+        f"/api/nodes/{a['id']}/neighbors", params={"fields": "title"},
+    )
+    assert r.status_code == 200
+    assert set(r.json()[0]["node"]["properties"]) == {"title"}
+
+
+async def test_fields_ignores_keys_the_node_lacks(client):
+    await client.post("/api/nodes", json={"type": "note", "properties": HEAVY_PROPS})
+    r = await client.get(
+        "/api/nodes", params={"type": "note", "fields": "title,nonexistent"},
+    )
+    assert set(r.json()[0]["properties"]) == {"title"}

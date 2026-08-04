@@ -235,7 +235,7 @@ class Client:
 
     def list_nodes(
         self, *, type: str | None = None, limit: int | None = None,
-        summary: bool = False,
+        summary: bool = False, fields: str | None = None,
     ) -> list[dict]:
         params: dict = {}
         if type is not None:
@@ -244,6 +244,8 @@ class Client:
             params["limit"] = limit
         if summary:
             params["summary"] = True
+        if fields:
+            params["fields"] = fields
         return self._request("GET", "/nodes", params=params)
 
     def add_node(self, *, type: str, properties: dict, provenance: str = "manual") -> dict:
@@ -273,12 +275,15 @@ class Client:
         edge_type: str | None = None,
         direction: str = "both",
         summary: bool = False,
+        fields: str | None = None,
     ) -> list[dict]:
         params: dict = {"direction": direction}
         if edge_type is not None:
             params["edge"] = edge_type
         if summary:
             params["summary"] = True
+        if fields:
+            params["fields"] = fields
         return self._request("GET", f"/nodes/{node_id}/neighbors", params=params)
 
     def find_orphans(
@@ -340,9 +345,15 @@ class Client:
 
     # ---- query / types / plugins --------------------------------------
 
-    def query(self, spec: dict, *, summary: bool = False) -> list[dict]:
-        params = {"summary": True} if summary else None
-        return self._request("POST", "/query", json=spec, params=params)
+    def query(
+        self, spec: dict, *, summary: bool = False, fields: str | None = None,
+    ) -> list[dict]:
+        params: dict = {}
+        if summary:
+            params["summary"] = True
+        if fields:
+            params["fields"] = fields
+        return self._request("POST", "/query", json=spec, params=params or None)
 
     def list_types(self) -> dict:
         return self._request("GET", "/types")
@@ -838,13 +849,15 @@ class Client:
 
     def list_collection_members(
         self, coll_id: UUID | str, *, type: str | None = None,
-        summary: bool = False,
+        summary: bool = False, fields: str | None = None,
     ) -> list[dict]:
         params: dict = {}
         if type is not None:
             params["type"] = type
         if summary:
             params["summary"] = True
+        if fields:
+            params["fields"] = fields
         return self._request(
             "GET", f"/collections/{coll_id}/members", params=params or None,
         )

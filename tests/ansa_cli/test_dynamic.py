@@ -619,3 +619,36 @@ def test_paper_scratchpad_is_exposed_to_remote_installs():
     names = {".".join(s.group_path + [s.name]) for s in paper_command_specs()}
     assert "paper.scratchpad" in names
     assert "paper.set-scratchpad" in names
+
+
+def test_lean_listings_offer_fields_over_a_remote():
+    """`--fields` was static-CLI-only, so it silently vanished over a remote.
+
+    Any command offering `--full` must also offer `--fields`; they're the two
+    halves of the same "shrink this payload" control.
+    """
+    from ansa_api.command_specs import core_command_specs
+    from ansa_collections.command_specs import collection_command_specs
+
+    specs = core_command_specs() + collection_command_specs()
+    offenders = []
+    for spec in specs:
+        names = {a.name for a in spec.args}
+        if "full" in names and "fields" not in names:
+            offenders.append(".".join(spec.group_path + [spec.name]))
+    assert not offenders, f"offer --full but not --fields: {offenders}"
+
+
+def test_fields_binds_to_a_server_side_query_param():
+    """Projection happens server-side so it shrinks the wire payload too."""
+    from ansa_api.command_specs import core_command_specs
+
+    spec = next(
+        s for s in core_command_specs()
+        if s.group_path == ["node"] and s.name == "list"
+    )
+    req = dynamic._pack_request(
+        spec, {"ntype": "paper", "limit": None, "full": False,
+               "fields": "citekey,title"},
+    )
+    assert req["params"]["fields"] == "citekey,title"

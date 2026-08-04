@@ -345,3 +345,14 @@ def test_list_members_full_by_default_over_http(graph_with_collections_and_paper
 
     rows = c.list_collection_members(coll["id"])
     assert "embedding" in rows[0]["properties"]
+
+
+def test_list_members_fields_projects_properties(graph_with_collections_and_papers):
+    c = make_client(graph_with_collections_and_papers)
+    coll = c.create_collection(name="theme")
+    paper = _seed_heavy_paper(c)
+    c.add_collection_member(coll["id"], node_id=paper["id"])
+
+    rows = c.list_collection_members(coll["id"], fields="citekey,title")
+    assert set(rows[0]["properties"]) == {"citekey", "title"}
+    assert rows[0]["edge_id"]

@@ -67,23 +67,6 @@ def parse_props(raw: str | None, *, label: str = "--props") -> dict:
     return parsed
 
 
-def _project_fields(rows, fields: str | None, *, key: str | None = None) -> None:
-    """Narrow each row's `properties` to the comma-separated `fields`, in place.
-
-    `key` names a nested wrapper (e.g. neighbors rows are `{edge, node}`).
-    """
-    if not fields:
-        return
-    keep = {f.strip() for f in fields.split(",") if f.strip()}
-    for row in rows:
-        target = row.get(key) if key else row
-        if not isinstance(target, dict):
-            continue
-        props = target.get("properties")
-        if isinstance(props, dict):
-            target["properties"] = {k: v for k, v in props.items() if k in keep}
-
-
 def _handle(call):
     """Run `call` (a thunk) and surface ClientError as `fail`."""
     try:
@@ -278,9 +261,8 @@ def node_list(ctx, socket_path, db_url, pretty, ntype, limit, full, fields):
     client = _client_ctx(ctx, socket_path, db_url)
     want_summary = not (full or fields)
     out = _handle(lambda: client.list_nodes(
-        type=ntype, limit=limit, summary=want_summary,
+        type=ntype, limit=limit, summary=want_summary, fields=fields,
     ))
-    _project_fields(out, fields)
     emit(out, pretty)
 
 
@@ -515,8 +497,9 @@ def query_run(ctx, socket_path, db_url, pretty, inline_yaml, file_path, full, fi
     if not isinstance(spec, dict):
         fail("query spec must be a YAML mapping")
     client = _client_ctx(ctx, socket_path, db_url)
-    out = _handle(lambda: client.query(spec, summary=not (full or fields)))
-    _project_fields(out, fields)
+    out = _handle(lambda: client.query(
+        spec, summary=not (full or fields), fields=fields,
+    ))
     emit(out, pretty)
 
 
@@ -543,9 +526,8 @@ def neighbors(ctx, socket_path, db_url, pretty, node_id, edge_type, direction,
     client = _client_ctx(ctx, socket_path, db_url)
     out = _handle(lambda: client.neighbors(
         node_id, edge_type=edge_type, direction=direction,
-        summary=not (full or fields),
+        summary=not (full or fields), fields=fields,
     ))
-    _project_fields(out, fields, key="node")
     emit(out, pretty)
 
 
