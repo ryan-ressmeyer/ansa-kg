@@ -576,3 +576,46 @@ def test_fetch_commands_404_raises_unavailable(monkeypatch):
         dynamic.fetch_commands(
             "http://test", remote_name=None, transport=transport,
         )
+
+
+# ---- CLI argument conventions -------------------------------------------
+
+
+def test_fetch_pdf_accepts_a_positional_id():
+    """Every other per-paper command takes a positional id; fetch-pdf was the
+    odd one out, requiring --id."""
+    from ansa_papers.command_specs import paper_command_specs
+
+    spec = next(s for s in paper_command_specs() if s.name == "fetch-pdf")
+    arg = next(a for a in spec.args if a.name == "paper_id")
+    assert arg.is_argument, "paper_id should be positional"
+    assert not arg.required, "--all-missing must still work with no id"
+
+    # The built Click command takes it positionally, not as --id.
+    cmd = dynamic.build_command(spec)
+    positional = [
+        p.name for p in cmd.params if isinstance(p, click.Argument)
+    ]
+    assert "paper_id" in positional
+
+    req = dynamic._pack_request(spec, {"paper_id": "abc-123"})
+    assert req["json"]["ids"] == ["abc-123"]
+
+
+def test_fetch_pdf_still_supports_all_missing():
+    from ansa_papers.command_specs import paper_command_specs
+
+    spec = next(s for s in paper_command_specs() if s.name == "fetch-pdf")
+    req = dynamic._pack_request(spec, {"paper_id": None, "all_missing": True})
+    assert req["json"]["all_missing"] is True
+    assert "ids" not in req["json"]
+
+
+def test_paper_scratchpad_is_exposed_to_remote_installs():
+    """`paper scratchpad` had no CommandSpec, so a remote-only install — one
+    without the papers plugin installed locally — could not reach it."""
+    from ansa_papers.command_specs import paper_command_specs
+
+    names = {".".join(s.group_path + [s.name]) for s in paper_command_specs()}
+    assert "paper.scratchpad" in names
+    assert "paper.set-scratchpad" in names

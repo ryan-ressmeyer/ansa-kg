@@ -246,14 +246,17 @@ def paper_command_specs() -> list[CommandSpec]:
                         body_style="multipart"),
         ),
         # ---- paper fetch-pdf --------------------------------------------
-        # Always routed through the bulk streaming endpoint; --id sends
+        # Always routed through the bulk streaming endpoint; a single id sends
         # ids=[X] via singleton_list, mirroring `paper verify` / `rekey`.
+        # The id is positional so this matches every other per-paper command
+        # (`scratchpad`, `set-pdf`, `edit`, `set-doi`); --all-missing is the
+        # batch form and takes no id.
         CommandSpec(
             name="fetch-pdf",
             group_path=["paper"],
             help="Best-effort download a public PDF for one or many papers.",
             args=[
-                Arg(name="paper_id", cli_name="--id",
+                Arg(name="paper_id", is_argument=True, required=False,
                     help="A single paper id.",
                     bind=ArgBind(target="body", name="ids",
                                  transform="singleton_list")),
@@ -272,6 +275,36 @@ def paper_command_specs() -> list[CommandSpec]:
             render=Render(
                 info_template="  [{index}/{total}] {citekey}: {status} ({source})",
             ),
+        ),
+        # ---- paper scratchpad --------------------------------------------
+        # The static CLI's `--edit` form needs a local $EDITOR, so the remote
+        # tree exposes read and non-interactive write as two plain commands.
+        CommandSpec(
+            name="scratchpad",
+            group_path=["paper"],
+            help="Print PAPER_ID's scratchpad markdown.",
+            args=[
+                Arg(name="paper_id", is_argument=True, required=True,
+                    bind=ArgBind(target="path_param", name="paper_id")),
+            ],
+            route=Route(method="GET", path="/papers/{paper_id}/scratchpad"),
+        ),
+        CommandSpec(
+            name="set-scratchpad",
+            group_path=["paper"],
+            help="Overwrite PAPER_ID's scratchpad body non-interactively.",
+            args=[
+                Arg(name="paper_id", is_argument=True, required=True,
+                    bind=ArgBind(target="path_param", name="paper_id")),
+                Arg(name="body", cli_name="--body",
+                    help="Replacement body as a literal string.",
+                    bind=ArgBind(target="body", name="body")),
+                Arg(name="body_file", cli_name="--body-file",
+                    help="Read replacement body from a file ('-' = stdin).",
+                    bind=ArgBind(target="body_text_file", name="body")),
+            ],
+            route=Route(method="PUT", path="/papers/{paper_id}/scratchpad",
+                        body_style="json"),
         ),
         # ---- paper similar -----------------------------------------------
         CommandSpec(

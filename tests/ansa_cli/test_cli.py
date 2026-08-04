@@ -67,6 +67,52 @@ def test_node_list_is_lean_by_default(runner, db_url):
     assert set(proj) == {"title", "embedding"}
 
 
+HEAVY_PROPS_JSON = (
+    '{"title":"P","_raw":{"crossref":{"big":"x"}},'
+    '"embedding":[1,2,3],"text":{"kind":"file_ref"}}'
+)
+
+
+def test_query_run_is_lean_by_default(runner, db_url):
+    _run(runner, "node", "add", "--db", db_url, "--type", "paper",
+         "--props", HEAVY_PROPS_JSON)
+
+    r = _run(runner, "query", "run", "--db", db_url, "--inline", "type: paper")
+    lean = json.loads(r.output)[0]["properties"]
+    assert lean["title"] == "P"
+    assert "_raw" not in lean and "embedding" not in lean and "text" not in lean
+
+    r = _run(runner, "query", "run", "--db", db_url, "--inline", "type: paper",
+             "--full")
+    full = json.loads(r.output)[0]["properties"]
+    assert "_raw" in full and "embedding" in full and "text" in full
+
+    r = _run(runner, "query", "run", "--db", db_url, "--inline", "type: paper",
+             "--fields", "title,embedding")
+    assert set(json.loads(r.output)[0]["properties"]) == {"title", "embedding"}
+
+
+def test_neighbors_is_lean_by_default(runner, db_url):
+    a = json.loads(_run(
+        runner, "node", "add", "--db", db_url, "--type", "note",
+        "--props", '{"title":"anchor"}',
+    ).output)
+    b = json.loads(_run(
+        runner, "node", "add", "--db", db_url, "--type", "paper",
+        "--props", HEAVY_PROPS_JSON,
+    ).output)
+    _run(runner, "edge", "add", "--db", db_url,
+         "--source", a["id"], "--target", b["id"], "--type", "rel")
+
+    r = _run(runner, "neighbors", a["id"], "--db", db_url)
+    lean = json.loads(r.output)[0]["node"]["properties"]
+    assert lean["title"] == "P"
+    assert "_raw" not in lean and "embedding" not in lean and "text" not in lean
+
+    r = _run(runner, "neighbors", a["id"], "--db", db_url, "--full")
+    assert "embedding" in json.loads(r.output)[0]["node"]["properties"]
+
+
 def test_storage_gc_dry_run_smoke(runner, db_url):
     r = _run(runner, "storage", "gc", "--db", db_url)
     out = json.loads(r.output)

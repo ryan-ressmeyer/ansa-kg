@@ -78,3 +78,29 @@ def test_similar_404(http):
     client, _ = http
     r = client.post("/api/similar", json={"node_id": "00000000-0000-0000-0000-000000000000"})
     assert r.status_code == 404
+
+
+def test_search_hits_carry_both_id_and_node_id(http):
+    """`search` returns `node_id` while every other endpoint returns `id`.
+
+    Emitting both keeps existing callers working while letting a script use
+    one identifier key across all three shapes.
+    """
+    client, g = http
+    g.add_node("paper", {"title": "Binocular rivalry in V1"})
+    r = client.post("/api/search", json={"q": "binocular"})
+    assert r.status_code == 200
+    hits = r.json()
+    assert hits, "expected a hit"
+    assert hits[0]["id"] == hits[0]["node_id"]
+
+
+def test_similar_hits_carry_both_id_and_node_id(http):
+    client, g = http
+    anchor = g.add_node("paper", {"title": "A", "embedding": [1.0, 0.0]})
+    g.add_node("paper", {"title": "B", "embedding": [0.9, 0.1]})
+    r = client.post("/api/similar", json={"node_id": str(anchor.id), "limit": 5})
+    assert r.status_code == 200
+    hits = r.json()
+    assert hits, "expected a hit"
+    assert hits[0]["id"] == hits[0]["node_id"]

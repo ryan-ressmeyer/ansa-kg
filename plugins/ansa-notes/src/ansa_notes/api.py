@@ -293,10 +293,15 @@ def register(app: FastAPI) -> None:
                 continue
             body = _read_body(graph, str(neighbor.id))
             preview = body[:500]
+            props = dict(neighbor.properties or {})
             out.append({
                 "id": str(neighbor.id),
-                "title": (neighbor.properties or {}).get("title"),
-                "tags": (neighbor.properties or {}).get("tags") or [],
+                "type": neighbor.type,
+                # Nested under `properties` to match every other node response;
+                # the flat `title`/`tags` keys stay for existing callers.
+                "properties": props,
+                "title": props.get("title"),
+                "tags": props.get("tags") or [],
                 "body_preview": preview,
                 "updated_at": neighbor.updated_at.isoformat() if neighbor.updated_at else None,
                 "edge_id": str(edge.id),

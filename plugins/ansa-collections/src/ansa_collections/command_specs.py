@@ -109,6 +109,10 @@ def collection_command_specs() -> list[CommandSpec]:
                 Arg(name="type_", cli_name="--type",
                     help="Filter by node type.",
                     bind=ArgBind(target="query", name="type")),
+                Arg(name="full", flag_pair=True, default=False,
+                    help="Include heavy fields (_raw, embedding, text).",
+                    bind=ArgBind(target="query", name="summary",
+                                 transform="negate")),
             ],
             route=Route(
                 method="GET", path="/collections/{coll_id}/members",

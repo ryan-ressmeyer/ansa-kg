@@ -272,10 +272,13 @@ class Client:
         *,
         edge_type: str | None = None,
         direction: str = "both",
+        summary: bool = False,
     ) -> list[dict]:
         params: dict = {"direction": direction}
         if edge_type is not None:
             params["edge"] = edge_type
+        if summary:
+            params["summary"] = True
         return self._request("GET", f"/nodes/{node_id}/neighbors", params=params)
 
     def find_orphans(
@@ -337,8 +340,9 @@ class Client:
 
     # ---- query / types / plugins --------------------------------------
 
-    def query(self, spec: dict) -> list[dict]:
-        return self._request("POST", "/query", json=spec)
+    def query(self, spec: dict, *, summary: bool = False) -> list[dict]:
+        params = {"summary": True} if summary else None
+        return self._request("POST", "/query", json=spec, params=params)
 
     def list_types(self) -> dict:
         return self._request("GET", "/types")
@@ -834,9 +838,16 @@ class Client:
 
     def list_collection_members(
         self, coll_id: UUID | str, *, type: str | None = None,
+        summary: bool = False,
     ) -> list[dict]:
-        params = {"type": type} if type is not None else None
-        return self._request("GET", f"/collections/{coll_id}/members", params=params)
+        params: dict = {}
+        if type is not None:
+            params["type"] = type
+        if summary:
+            params["summary"] = True
+        return self._request(
+            "GET", f"/collections/{coll_id}/members", params=params or None,
+        )
 
     def list_collections_for(self, node_id: UUID | str) -> list[dict]:
         return self._request("GET", f"/nodes/{node_id}/collections")

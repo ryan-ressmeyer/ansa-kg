@@ -401,7 +401,9 @@ def paper_set_pdf(ctx, socket_path, db_url, pretty, paper_id, pdf_path):
 @socket_option
 @db_option
 @pretty_option
-@click.option("--id", "paper_id", default=None, help="A single paper id.")
+@click.argument("paper_id_pos", metavar="[PAPER_ID]", required=False)
+@click.option("--id", "paper_id_opt", default=None,
+              help="A single paper id (alias for the positional form).")
 @click.option("--all-missing", "all_missing", is_flag=True,
               help="Run on every paper without a PDF.")
 @click.option("--limit", type=int, default=None,
@@ -413,17 +415,23 @@ def paper_set_pdf(ctx, socket_path, db_url, pretty, paper_id, pdf_path):
 @click.pass_context
 def paper_fetch_pdf(
     ctx, socket_path, db_url, pretty,
-    paper_id, all_missing, limit, tiers, force,
+    paper_id_pos, paper_id_opt, all_missing, limit, tiers, force,
 ):
-    """Best-effort download a public PDF for a paper.
+    """Best-effort download a public PDF for PAPER_ID (or --all-missing).
 
     Tiered resolvers: Unpaywall / Crossref-link / OpenAlex (Tier A),
     Europe PMC + acceptedVersion repos (Tier B), arXiv / bioRxiv (Tier C).
+    When every candidate fails, falls back to a title-guarded arXiv search.
     Stops at the first successful download.
     """
+    if paper_id_pos and paper_id_opt:
+        click.echo(json.dumps(
+            {"error": "give PAPER_ID positionally or via --id, not both"}), err=True)
+        sys.exit(1)
+    paper_id = paper_id_pos or paper_id_opt
     if bool(paper_id) == bool(all_missing):
         click.echo(json.dumps(
-            {"error": "specify exactly one of --id, --all-missing"}), err=True)
+            {"error": "specify exactly one of PAPER_ID, --all-missing"}), err=True)
         sys.exit(1)
 
     tier_list = (

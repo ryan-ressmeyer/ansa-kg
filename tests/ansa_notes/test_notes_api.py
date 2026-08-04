@@ -187,3 +187,23 @@ def test_fts_rebuild_includes_notes(graph_with_notes):
     n = c.create_note(title="t", body="rebuild_token")
     c.rebuild_fts()
     assert any(h["node_id"] == n["id"] for h in c.search("rebuild_token"))
+
+
+def test_notes_for_node_rows_nest_under_properties(graph_with_notes):
+    """Every other node response nests under `properties`; this listing was
+    flat, which broke scripts written against the other shapes."""
+    from ansa_plugin_sdk.testing import make_client
+
+    c = make_client(graph_with_notes)
+    target = c.add_node(type="note", properties={"title": "target"})
+    c.create_note(title="Attached", body="b", tags=["t"], attach_to=target["id"])
+
+    rows = c.list_notes_for(target["id"])
+    assert rows
+    row = rows[0]
+    assert row["properties"]["title"] == "Attached"
+    assert row["properties"]["tags"] == ["t"]
+    # Existing flat keys stay for back-compat.
+    assert row["title"] == "Attached"
+    assert row["id"]
+    c.close()

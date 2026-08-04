@@ -241,3 +241,60 @@ async def test_plugins_listing(papers_client):
     assert r.status_code == 200
     names = [p["name"] for p in r.json()]
     assert "papers" in names
+
+
+HEAVY_PROPS = {
+    "title": "Heavy",
+    "embedding": [0.1] * 768,
+    "text": {"kind": "file_ref", "path": "papers/ocr/x.txt"},
+    "_raw": {"crossref": {"reference": [{"key": "r"} for _ in range(200)]}},
+}
+
+
+async def test_neighbors_summary_strips_heavy_props(client):
+    a = (await client.post("/api/nodes", json={
+        "type": "note", "properties": {"title": "anchor"}})).json()
+    b = (await client.post("/api/nodes", json={
+        "type": "note", "properties": HEAVY_PROPS})).json()
+    await client.post("/api/edges", json={
+        "source": a["id"], "target": b["id"], "type": "rel"})
+
+    r = await client.get(
+        f"/api/nodes/{a['id']}/neighbors", params={"summary": "true"},
+    )
+    assert r.status_code == 200
+    props = r.json()[0]["node"]["properties"]
+    assert props["title"] == "Heavy"
+    for dropped in ("embedding", "text", "_raw"):
+        assert dropped not in props
+
+
+async def test_neighbors_full_by_default(client):
+    a = (await client.post("/api/nodes", json={
+        "type": "note", "properties": {"title": "anchor"}})).json()
+    b = (await client.post("/api/nodes", json={
+        "type": "note", "properties": HEAVY_PROPS})).json()
+    await client.post("/api/edges", json={
+        "source": a["id"], "target": b["id"], "type": "rel"})
+
+    r = await client.get(f"/api/nodes/{a['id']}/neighbors")
+    assert "embedding" in r.json()[0]["node"]["properties"]
+
+
+async def test_query_summary_strips_heavy_props(client):
+    await client.post("/api/nodes", json={"type": "note", "properties": HEAVY_PROPS})
+
+    r = await client.post(
+        "/api/query", json={"type": "note"}, params={"summary": "true"},
+    )
+    assert r.status_code == 200
+    props = r.json()[0]["properties"]
+    assert props["title"] == "Heavy"
+    for dropped in ("embedding", "text", "_raw"):
+        assert dropped not in props
+
+
+async def test_query_full_by_default(client):
+    await client.post("/api/nodes", json={"type": "note", "properties": HEAVY_PROPS})
+    r = await client.post("/api/query", json={"type": "note"})
+    assert "embedding" in r.json()[0]["properties"]

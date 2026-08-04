@@ -266,3 +266,16 @@ def test_cli_scratchpad_set_file_and_edit_mutually_exclusive(graph_with_papers, 
     )
     assert result.exit_code != 0
     assert c.get_scratchpad(p["id"])["body"] == "original\n"
+
+
+def test_set_scratchpad_route_accepts_put(graph_with_papers):
+    """The remote `paper set-scratchpad` spec dispatches PUT to this route."""
+    from ansa_plugin_sdk.testing import make_client
+
+    c = make_client(graph_with_papers)
+    p = c.add_node(type="paper", properties={
+        "title": "X", "citekey": "x2024set",
+    }, provenance="test")
+    c.put_scratchpad(p["id"], "# QLMRI\n\nbody\n")
+    assert c.get_scratchpad(p["id"])["body"] == "# QLMRI\n\nbody\n"
+    c.close()
