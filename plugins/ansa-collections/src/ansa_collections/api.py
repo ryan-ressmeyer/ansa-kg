@@ -58,11 +58,16 @@ def _serialize(node) -> dict:
     }
 
 
-def _member_row(edge, node) -> dict:
+def _member_row(edge, node, *, summary: bool = False) -> dict:
+    from ansa_api.routes import strip_heavy_props
+
+    props = dict(node.properties or {})
+    if summary:
+        props = strip_heavy_props(props)
     return {
         "id": str(node.id),
         "type": node.type,
-        "properties": dict(node.properties or {}),
+        "properties": props,
         "created_at": node.created_at.isoformat() if node.created_at else None,
         "updated_at": node.updated_at.isoformat() if node.updated_at else None,
         "edge_id": str(edge.id),
@@ -226,7 +231,14 @@ def register(app: FastAPI) -> None:
         coll_id: str,
         request: Request,
         type: str | None = None,
+        summary: bool = False,
     ):
+        """List a collection's members.
+
+        `summary=true` drops `_raw`/`embedding`/`text` from each member. Papers
+        carry a 768-float embedding and their extracted full text, so a
+        modest collection is otherwise tens of KB per member.
+        """
         graph = request.app.state.graph
         coll = _require_collection(graph, coll_id)
         out: list[dict] = []
@@ -235,7 +247,7 @@ def register(app: FastAPI) -> None:
         ):
             if type is not None and member.type != type:
                 continue
-            out.append(_member_row(edge, member))
+            out.append(_member_row(edge, member, summary=summary))
         return out
 
     @app.get("/api/nodes/{node_id}/collections")

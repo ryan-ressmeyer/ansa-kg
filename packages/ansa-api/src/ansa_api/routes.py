@@ -9,7 +9,8 @@ Endpoints:
   GET    /api/nodes                  list nodes (type, limit)
   POST   /api/nodes                  create
   GET    /api/nodes/{id}             fetch
-  PATCH  /api/nodes/{id}             replace properties / provenance
+  PUT    /api/nodes/{id}             replace properties / provenance
+  PATCH  /api/nodes/{id}             alias for PUT (also replaces, not merges)
   DELETE /api/nodes/{id}
   GET    /api/nodes/{id}/neighbors   one-hop traversal (edge, direction)
   GET    /api/edges                  list (source, target, type, limit)
@@ -63,8 +64,17 @@ def _graph(request: Request) -> Graph:
 
 # Properties that bloat list/graph payloads but are never shown in those views:
 # Crossref reference dumps (`_raw`), embedding vectors, and extracted full text.
-# `summary=true` on the node list strips these (measured ~100x payload drop).
-_SUMMARY_DROP_PROPS = ("_raw", "embedding", "text")
+# `summary=true` strips these (measured ~100x payload drop). Public so plugins
+# serving their own list endpoints can offer the same option.
+SUMMARY_DROP_PROPS = ("_raw", "embedding", "text")
+_SUMMARY_DROP_PROPS = SUMMARY_DROP_PROPS  # back-compat alias
+
+
+def strip_heavy_props(props: dict | None) -> dict:
+    """Drop the bulky properties from a single property dict."""
+    return {
+        k: v for k, v in (props or {}).items() if k not in SUMMARY_DROP_PROPS
+    }
 
 
 def register_routes(app: FastAPI) -> None:
@@ -87,10 +97,7 @@ def register_routes(app: FastAPI) -> None:
         if summary:
             for n in result:
                 if n.properties:
-                    n.properties = {
-                        k: v for k, v in n.properties.items()
-                        if k not in _SUMMARY_DROP_PROPS
-                    }
+                    n.properties = strip_heavy_props(n.properties)
         return result
 
     @router.post("/nodes", response_model=Node, status_code=201)
@@ -107,10 +114,17 @@ def register_routes(app: FastAPI) -> None:
             raise HTTPException(status_code=404, detail=f"node {node_id} not found")
         return n
 
+    @router.put("/nodes/{node_id}", response_model=Node)
     @router.patch("/nodes/{node_id}", response_model=Node)
     def update_node(
         node_id: UUID, body: NodeUpdate, graph: Graph = Depends(_graph),
     ) -> Node:
+        """Replace a node's properties. PUT and PATCH are equivalent.
+
+        Both *replace* the properties dict rather than merging into it —
+        callers unset a field by omitting it from the payload. PATCH is kept
+        as an alias because clients already depend on it.
+        """
         n = graph.get_node(node_id)
         if n is None:
             raise HTTPException(status_code=404, detail=f"node {node_id} not found")
@@ -131,6 +145,7 @@ def register_routes(app: FastAPI) -> None:
         node_id: UUID,
         edge: str | None = Query(default=None),
         direction: str = Query(default="both"),
+        summary: bool = False,
         graph: Graph = Depends(_graph),
     ) -> list[NeighborItem]:
         if direction not in ("out", "in", "both"):
@@ -138,10 +153,13 @@ def register_routes(app: FastAPI) -> None:
         if graph.get_node(node_id) is None:
             raise HTTPException(status_code=404, detail=f"node {node_id} not found")
         pairs = graph.neighbors(node_id, edge_type=edge, direction=direction)
-        return [
-            NeighborItem(edge=e.model_dump(mode="json"), node=n.model_dump(mode="json"))
-            for e, n in pairs
-        ]
+        out: list[NeighborItem] = []
+        for e, n in pairs:
+            node = n.model_dump(mode="json")
+            if summary:
+                node["properties"] = strip_heavy_props(node.get("properties"))
+            out.append(NeighborItem(edge=e.model_dump(mode="json"), node=node))
+        return out
 
     @router.get("/orphans", response_model=list[Node])
     def list_orphans(
@@ -198,11 +216,20 @@ def register_routes(app: FastAPI) -> None:
     # ---- query ---------------------------------------------------------
 
     @router.post("/query", response_model=list[Node])
-    def run_query(spec: dict[str, Any], graph: Graph = Depends(_graph)) -> list[Node]:
+    def run_query(
+        spec: dict[str, Any],
+        summary: bool = False,
+        graph: Graph = Depends(_graph),
+    ) -> list[Node]:
         try:
-            return graph.query(spec)
+            result = graph.query(spec)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
+        if summary:
+            for n in result:
+                if n.properties:
+                    n.properties = strip_heavy_props(n.properties)
+        return result
 
     # ---- types ---------------------------------------------------------
 

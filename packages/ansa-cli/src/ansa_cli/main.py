@@ -38,6 +38,52 @@ def fail(msg: str, code: int = 1) -> None:
     sys.exit(code)
 
 
+def parse_props(raw: str | None, *, label: str = "--props") -> dict:
+    """Parse an object-valued CLI option into a mapping.
+
+    Accepts JSON/YAML text, `@PATH` to read a file, or `-` to read stdin —
+    real property blobs are large enough to hit argv limits. Raises
+    `click.UsageError` on bad syntax or a non-mapping result, so the failure
+    surfaces client-side instead of as a server validation error.
+
+    Shared with the dynamic remote CLI's `body_structured` bind so both
+    surfaces accept exactly the same input.
+    """
+    if raw == "-":
+        raw = sys.stdin.read()
+    elif isinstance(raw, str) and raw.startswith("@"):
+        raw = Path(raw[1:]).read_text(encoding="utf-8")
+    try:
+        parsed = yaml.safe_load(raw) if raw else None
+    except yaml.YAMLError as e:
+        raise click.UsageError(f"invalid {label}: {e}") from e
+    if parsed is None:
+        return {}
+    if not isinstance(parsed, dict):
+        raise click.UsageError(
+            f"{label} must be a mapping (JSON object / YAML mapping), "
+            f"got {type(parsed).__name__}",
+        )
+    return parsed
+
+
+def _project_fields(rows, fields: str | None, *, key: str | None = None) -> None:
+    """Narrow each row's `properties` to the comma-separated `fields`, in place.
+
+    `key` names a nested wrapper (e.g. neighbors rows are `{edge, node}`).
+    """
+    if not fields:
+        return
+    keep = {f.strip() for f in fields.split(",") if f.strip()}
+    for row in rows:
+        target = row.get(key) if key else row
+        if not isinstance(target, dict):
+            continue
+        props = target.get("properties")
+        if isinstance(props, dict):
+            target["properties"] = {k: v for k, v in props.items() if k in keep}
+
+
 def _handle(call):
     """Run `call` (a thunk) and surface ClientError as `fail`."""
     try:
@@ -192,10 +238,7 @@ def node():
 @click.pass_context
 def node_add(ctx, socket_path, db_url, pretty, ntype, props, provenance):
     """Create a node."""
-    try:
-        properties = yaml.safe_load(props) or {}
-    except yaml.YAMLError as e:
-        fail(f"invalid --props: {e}")
+    properties = parse_props(props)
     client = _client_ctx(ctx, socket_path, db_url)
     n = _handle(lambda: client.add_node(type=ntype, properties=properties, provenance=provenance))
     emit(n, pretty)
@@ -237,12 +280,7 @@ def node_list(ctx, socket_path, db_url, pretty, ntype, limit, full, fields):
     out = _handle(lambda: client.list_nodes(
         type=ntype, limit=limit, summary=want_summary,
     ))
-    if fields:
-        keep = {f.strip() for f in fields.split(",") if f.strip()}
-        for n in out:
-            props = n.get("properties")
-            if isinstance(props, dict):
-                n["properties"] = {k: v for k, v in props.items() if k in keep}
+    _project_fields(out, fields)
     emit(out, pretty)
 
 
@@ -256,10 +294,7 @@ def node_list(ctx, socket_path, db_url, pretty, ntype, limit, full, fields):
 @click.pass_context
 def node_update(ctx, socket_path, db_url, pretty, node_id, props, provenance):
     """Replace a node's properties."""
-    try:
-        properties = yaml.safe_load(props) or {}
-    except yaml.YAMLError as e:
-        fail(f"invalid --props: {e}")
+    properties = parse_props(props)
     client = _client_ctx(ctx, socket_path, db_url)
     n = _handle(lambda: client.update_node(node_id, properties=properties, provenance=provenance))
     emit(n, pretty)
@@ -408,10 +443,7 @@ def edge():
 @click.pass_context
 def edge_add(ctx, socket_path, db_url, pretty, source, target, etype, props, provenance):
     """Create an edge."""
-    try:
-        properties = yaml.safe_load(props) or {}
-    except yaml.YAMLError as e:
-        fail(f"invalid --props: {e}")
+    properties = parse_props(props)
     client = _client_ctx(ctx, socket_path, db_url)
     e = _handle(lambda: client.add_edge(
         source=source, target=target, type=etype, properties=properties, provenance=provenance,
@@ -462,9 +494,16 @@ def query():
 @pretty_option
 @click.option("--inline", "inline_yaml", default=None, help="Inline YAML query spec.")
 @click.option("--file", "file_path", default=None, help="Path to YAML query file.")
+@click.option("--full", is_flag=True,
+              help="Include heavy fields (_raw, embedding, text). Default strips them.")
+@click.option("--fields", default=None,
+              help="Comma-separated property keys to keep (implies a full fetch).")
 @click.pass_context
-def query_run(ctx, socket_path, db_url, pretty, inline_yaml, file_path):
-    """Execute a query spec."""
+def query_run(ctx, socket_path, db_url, pretty, inline_yaml, file_path, full, fields):
+    """Execute a query spec.
+
+    Lean by default: `_raw`, `embedding`, and `text` are stripped.
+    """
     if not inline_yaml and not file_path:
         fail("--inline or --file required")
     if inline_yaml and file_path:
@@ -476,7 +515,8 @@ def query_run(ctx, socket_path, db_url, pretty, inline_yaml, file_path):
     if not isinstance(spec, dict):
         fail("query spec must be a YAML mapping")
     client = _client_ctx(ctx, socket_path, db_url)
-    out = _handle(lambda: client.query(spec))
+    out = _handle(lambda: client.query(spec, summary=not (full or fields)))
+    _project_fields(out, fields)
     emit(out, pretty)
 
 
@@ -489,11 +529,23 @@ def query_run(ctx, socket_path, db_url, pretty, inline_yaml, file_path):
 @click.argument("node_id")
 @click.option("--edge", "edge_type", default=None)
 @click.option("--direction", default="both", type=click.Choice(["out", "in", "both"]))
+@click.option("--full", is_flag=True,
+              help="Include heavy fields (_raw, embedding, text). Default strips them.")
+@click.option("--fields", default=None,
+              help="Comma-separated property keys to keep (implies a full fetch).")
 @click.pass_context
-def neighbors(ctx, socket_path, db_url, pretty, node_id, edge_type, direction):
-    """List neighbors of a node (one hop)."""
+def neighbors(ctx, socket_path, db_url, pretty, node_id, edge_type, direction,
+              full, fields):
+    """List neighbors of a node (one hop).
+
+    Lean by default: `_raw`, `embedding`, and `text` are stripped.
+    """
     client = _client_ctx(ctx, socket_path, db_url)
-    out = _handle(lambda: client.neighbors(node_id, edge_type=edge_type, direction=direction))
+    out = _handle(lambda: client.neighbors(
+        node_id, edge_type=edge_type, direction=direction,
+        summary=not (full or fields),
+    ))
+    _project_fields(out, fields, key="node")
     emit(out, pretty)
 
 

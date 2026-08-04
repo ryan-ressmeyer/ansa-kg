@@ -297,3 +297,51 @@ def test_note_can_attach_to_collection(graph_with_collections_and_notes):
     )
     rows = c.list_notes_for(coll["id"])
     assert any(r["id"] == note["id"] for r in rows)
+
+
+# ---- lean payloads -----------------------------------------------------
+
+
+def _seed_heavy_paper(c, *, citekey="heavy2024big") -> dict:
+    """A paper carrying the bulky properties that blow up an agent's context."""
+    return c.add_node(
+        type="paper",
+        properties={
+            "title": "Heavy Paper",
+            "citekey": citekey,
+            "year": 2024,
+            "embedding": [0.1] * 768,
+            "text": {"kind": "file_ref", "path": "papers/ocr/heavy2024big.txt"},
+            "_raw": {"crossref": {"reference": [{"key": f"r{i}"} for i in range(200)]}},
+        },
+        provenance="test",
+    )
+
+
+def test_list_members_summary_strips_heavy_props(graph_with_collections_and_papers):
+    """`summary=true` drops embedding/text/_raw — a 16-member collection is
+    otherwise far too large to read in an agent context."""
+    c = make_client(graph_with_collections_and_papers)
+    coll = c.create_collection(name="theme")
+    paper = _seed_heavy_paper(c)
+    c.add_collection_member(coll["id"], node_id=paper["id"])
+
+    rows = c.list_collection_members(coll["id"], summary=True)
+    props = rows[0]["properties"]
+    assert props["title"] == "Heavy Paper"
+    assert props["year"] == 2024
+    for dropped in ("embedding", "text", "_raw"):
+        assert dropped not in props
+    # Membership metadata still rides along.
+    assert rows[0]["edge_id"]
+
+
+def test_list_members_full_by_default_over_http(graph_with_collections_and_papers):
+    """The wire default is unchanged so the web UI keeps working."""
+    c = make_client(graph_with_collections_and_papers)
+    coll = c.create_collection(name="theme")
+    paper = _seed_heavy_paper(c)
+    c.add_collection_member(coll["id"], node_id=paper["id"])
+
+    rows = c.list_collection_members(coll["id"])
+    assert "embedding" in rows[0]["properties"]

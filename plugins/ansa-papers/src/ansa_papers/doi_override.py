@@ -115,6 +115,8 @@ def set_paper_doi(
 
     new_props = dict(props)
     new_props["doi"] = normalized
+    # The caller named this DOI explicitly, so it outranks anything scraped.
+    new_props["doi_source"] = "user"
     if resolved is not None:
         new_props["title"] = resolved.title
         new_props["metadata_source"] = "doi-override-crossref"
@@ -176,8 +178,9 @@ def set_paper_doi(
 def clear_paper_doi(client, paper_id: str) -> DOIOverrideResult:
     """Unset a paper's DOI and its metadata-verify provenance.
 
-    Drops `doi`, `metadata_source`, `metadata_score`. Leaves `_raw`, title,
-    year, authors, citekey, pdf, text, and embeddings untouched. Idempotent.
+    Drops `doi`, `doi_source`, `metadata_source`, `metadata_score`. Leaves
+    `_raw`, title, year, authors, citekey, pdf, text, and embeddings
+    untouched. Idempotent.
     """
     paper = client.get_node(paper_id)
     if paper.get("type") != "paper":
@@ -185,7 +188,10 @@ def clear_paper_doi(client, paper_id: str) -> DOIOverrideResult:
 
     props = dict(paper.get("properties") or {})
     old_doi = props.get("doi")
-    new_props = {k: v for k, v in props.items() if k not in ("doi", "metadata_source", "metadata_score")}
+    new_props = {
+        k: v for k, v in props.items()
+        if k not in ("doi", "doi_source", "metadata_source", "metadata_score")
+    }
 
     client.update_node(paper_id, properties=new_props)
 

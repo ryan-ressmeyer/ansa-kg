@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 
 class NodeCreate(BaseModel):
@@ -77,8 +77,24 @@ class SearchRequest(BaseModel):
     authors: list[str] | None = None
 
 
-class SearchHit(BaseModel):
+class _NodeIdentified(BaseModel):
+    """Carries the node's id under both `id` and `node_id`.
+
+    Every other node-ish response keys on `id`; these two historically used
+    `node_id` alone, so a script that walked from `node list` to `search` broke
+    on the rename. `id` is the one to prefer; `node_id` stays for callers
+    already written against it.
+    """
+
     node_id: UUID
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def id(self) -> UUID:
+        return self.node_id
+
+
+class SearchHit(_NodeIdentified):
     type: str
     score: float
     snippet: str
@@ -91,8 +107,7 @@ class SimilarRequest(BaseModel):
     type: str | None = None
 
 
-class SimilarHit(BaseModel):
-    node_id: UUID
+class SimilarHit(_NodeIdentified):
     type: str
     score: float
 

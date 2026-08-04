@@ -98,6 +98,28 @@ UI. This is how I mostly use ANSA: as the backing store for a
 literature-review workflow where agents add papers by DOI/PDF, summarize them,
 and synthesize themes across the graph — all against the one shared remote.
 
+### Response shapes
+
+Three families of response carry a node, and they are not identical. Every one
+of them keys the node's id on `id`:
+
+| Call | Shape |
+|---|---|
+| `node list` / `node get` / `query run` / `orphans list` | `{id, type, properties, provenance, created_at, updated_at}` |
+| `search` / `similar` | `{id, node_id, type, score, snippet}` — scores and snippets, no `properties`; fetch the node if you need them |
+| `neighbors` | `{edge, node}`, where `node` is the full shape above |
+| `collection members` / `GET /api/nodes/{id}/notes` | the full node shape plus per-membership extras (`edge_id`, `edge_properties`, `body_preview`) |
+
+`search` and `similar` also emit `node_id` alongside `id` for callers written
+before `id` existed; prefer `id`.
+
+**Lean by default.** `node list`, `query run`, `neighbors`, and `collection
+members` strip `_raw`, `embedding`, and `text` — a paper's embedding alone is
+768 floats, so a 16-member collection is otherwise far too large to read in an
+agent's context. Pass `--full` to keep them, or `--fields title,year,citekey`
+to project down to named keys. Over HTTP the wire default is unchanged;
+opt in with `?summary=true`.
+
 ## Layout
 
 ```

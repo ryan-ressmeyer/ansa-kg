@@ -349,10 +349,13 @@ def paper_set_doi(
 @click.option("--author", "authors", multiple=True,
               help="Author name; repeatable. Replaces the full author list "
                    "(in the order given). Omit to leave authors unchanged.")
+@click.option("--clear", "clear_fields", multiple=True,
+              type=click.Choice(["year", "journal", "abstract"]),
+              help="Unset an optional field; repeatable.")
 @click.pass_context
 def paper_edit(
     ctx, socket_path, db_url, pretty,
-    paper_id, title, year, journal, abstract, authors,
+    paper_id, title, year, journal, abstract, authors, clear_fields,
 ):
     """Edit PAPER_ID's descriptive metadata (title/year/journal/abstract/authors).
 
@@ -360,14 +363,16 @@ def paper_edit(
     (citekey, doi, pdf, embeddings, _raw) are preserved. Run `paper rekey`
     separately if the citekey should follow the new metadata.
     """
-    if not any((title, year, journal, abstract, authors)):
+    if not any((title, year, journal, abstract, authors, clear_fields)):
         raise click.UsageError(
-            "specify at least one of --title/--year/--journal/--abstract/--author",
+            "specify at least one of "
+            "--title/--year/--journal/--abstract/--author/--clear",
         )
     client = _client_ctx(ctx, socket_path, db_url)
     out = _handle(lambda: client.set_paper_metadata(
         paper_id,
         title=title, year=year, journal=journal, abstract=abstract,
+        clear=list(clear_fields) or None,
         authors=list(authors) or None,
     ))
     _emit(out, pretty)
@@ -396,7 +401,9 @@ def paper_set_pdf(ctx, socket_path, db_url, pretty, paper_id, pdf_path):
 @socket_option
 @db_option
 @pretty_option
-@click.option("--id", "paper_id", default=None, help="A single paper id.")
+@click.argument("paper_id_pos", metavar="[PAPER_ID]", required=False)
+@click.option("--id", "paper_id_opt", default=None,
+              help="A single paper id (alias for the positional form).")
 @click.option("--all-missing", "all_missing", is_flag=True,
               help="Run on every paper without a PDF.")
 @click.option("--limit", type=int, default=None,
@@ -408,17 +415,23 @@ def paper_set_pdf(ctx, socket_path, db_url, pretty, paper_id, pdf_path):
 @click.pass_context
 def paper_fetch_pdf(
     ctx, socket_path, db_url, pretty,
-    paper_id, all_missing, limit, tiers, force,
+    paper_id_pos, paper_id_opt, all_missing, limit, tiers, force,
 ):
-    """Best-effort download a public PDF for a paper.
+    """Best-effort download a public PDF for PAPER_ID (or --all-missing).
 
     Tiered resolvers: Unpaywall / Crossref-link / OpenAlex (Tier A),
     Europe PMC + acceptedVersion repos (Tier B), arXiv / bioRxiv (Tier C).
+    When every candidate fails, falls back to a title-guarded arXiv search.
     Stops at the first successful download.
     """
+    if paper_id_pos and paper_id_opt:
+        click.echo(json.dumps(
+            {"error": "give PAPER_ID positionally or via --id, not both"}), err=True)
+        sys.exit(1)
+    paper_id = paper_id_pos or paper_id_opt
     if bool(paper_id) == bool(all_missing):
         click.echo(json.dumps(
-            {"error": "specify exactly one of --id, --all-missing"}), err=True)
+            {"error": "specify exactly one of PAPER_ID, --all-missing"}), err=True)
         sys.exit(1)
 
     tier_list = (

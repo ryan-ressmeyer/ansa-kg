@@ -126,9 +126,23 @@ def collection_rm_member(ctx, socket_path, db_url, pretty, coll_id, node_id):
 @pretty_option
 @click.argument("coll_id")
 @click.option("--type", "type_", default=None, help="Filter members by node type.")
+@click.option("--full", is_flag=True,
+              help="Include heavy fields (_raw, embedding, text). Default strips them.")
+@click.option("--fields", default=None,
+              help="Comma-separated property keys to keep (implies a full fetch).")
 @click.pass_context
-def collection_members(ctx, socket_path, db_url, pretty, coll_id, type_):
-    """List a collection's members."""
+def collection_members(ctx, socket_path, db_url, pretty, coll_id, type_, full, fields):
+    """List a collection's members.
+
+    Lean by default: `_raw`, `embedding`, and `text` are stripped. Papers carry
+    a 768-float embedding and their full extracted text, so a modest collection
+    is otherwise tens of KB per member.
+    """
+    from ansa_cli.main import _project_fields
+
     client = _client_ctx(ctx, socket_path, db_url)
-    out = _handle(lambda: client.list_collection_members(coll_id, type=type_))
+    out = _handle(lambda: client.list_collection_members(
+        coll_id, type=type_, summary=not (full or fields),
+    ))
+    _project_fields(out, fields)
     _emit(out, pretty)

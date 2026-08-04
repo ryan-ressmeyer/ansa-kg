@@ -65,6 +65,39 @@ async def test_node_crud_roundtrip(client):
     assert r.status_code == 404
 
 
+async def test_put_node_is_an_alias_for_patch(client):
+    """PUT used to 405 while PATCH worked. Both now hit the same handler."""
+    r = await client.post(
+        "/api/nodes", json={"type": "note", "properties": {"title": "hi"}},
+    )
+    nid = r.json()["id"]
+
+    r = await client.put(
+        f"/api/nodes/{nid}",
+        json={"properties": {"title": "via put"}, "provenance": "edited"},
+    )
+    assert r.status_code == 200
+    assert r.json()["properties"]["title"] == "via put"
+    assert r.json()["provenance"] == "edited"
+
+
+async def test_node_update_replaces_properties_wholesale(client):
+    """Both verbs replace rather than merge — omitted keys are dropped.
+
+    `clear_paper_doi` unsets fields by omitting them from a full property
+    dict, so replace semantics are load-bearing, not incidental.
+    """
+    r = await client.post(
+        "/api/nodes",
+        json={"type": "note", "properties": {"title": "hi", "tags": ["a"]}},
+    )
+    nid = r.json()["id"]
+
+    r = await client.patch(f"/api/nodes/{nid}", json={"properties": {"title": "only"}})
+    assert r.status_code == 200
+    assert r.json()["properties"] == {"title": "only"}
+
+
 async def test_list_nodes_summary_strips_heavy_props(client):
     heavy = {
         "title": "Lean Me",
@@ -208,3 +241,60 @@ async def test_plugins_listing(papers_client):
     assert r.status_code == 200
     names = [p["name"] for p in r.json()]
     assert "papers" in names
+
+
+HEAVY_PROPS = {
+    "title": "Heavy",
+    "embedding": [0.1] * 768,
+    "text": {"kind": "file_ref", "path": "papers/ocr/x.txt"},
+    "_raw": {"crossref": {"reference": [{"key": "r"} for _ in range(200)]}},
+}
+
+
+async def test_neighbors_summary_strips_heavy_props(client):
+    a = (await client.post("/api/nodes", json={
+        "type": "note", "properties": {"title": "anchor"}})).json()
+    b = (await client.post("/api/nodes", json={
+        "type": "note", "properties": HEAVY_PROPS})).json()
+    await client.post("/api/edges", json={
+        "source": a["id"], "target": b["id"], "type": "rel"})
+
+    r = await client.get(
+        f"/api/nodes/{a['id']}/neighbors", params={"summary": "true"},
+    )
+    assert r.status_code == 200
+    props = r.json()[0]["node"]["properties"]
+    assert props["title"] == "Heavy"
+    for dropped in ("embedding", "text", "_raw"):
+        assert dropped not in props
+
+
+async def test_neighbors_full_by_default(client):
+    a = (await client.post("/api/nodes", json={
+        "type": "note", "properties": {"title": "anchor"}})).json()
+    b = (await client.post("/api/nodes", json={
+        "type": "note", "properties": HEAVY_PROPS})).json()
+    await client.post("/api/edges", json={
+        "source": a["id"], "target": b["id"], "type": "rel"})
+
+    r = await client.get(f"/api/nodes/{a['id']}/neighbors")
+    assert "embedding" in r.json()[0]["node"]["properties"]
+
+
+async def test_query_summary_strips_heavy_props(client):
+    await client.post("/api/nodes", json={"type": "note", "properties": HEAVY_PROPS})
+
+    r = await client.post(
+        "/api/query", json={"type": "note"}, params={"summary": "true"},
+    )
+    assert r.status_code == 200
+    props = r.json()[0]["properties"]
+    assert props["title"] == "Heavy"
+    for dropped in ("embedding", "text", "_raw"):
+        assert dropped not in props
+
+
+async def test_query_full_by_default(client):
+    await client.post("/api/nodes", json={"type": "note", "properties": HEAVY_PROPS})
+    r = await client.post("/api/query", json={"type": "note"})
+    assert "embedding" in r.json()[0]["properties"]

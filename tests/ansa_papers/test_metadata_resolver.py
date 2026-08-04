@@ -324,6 +324,8 @@ def test_verify_paper_rewrites_props_and_authors(graph_with_papers):
     assert refreshed["properties"]["title"] == CR_TITLE
     assert refreshed["properties"]["doi"] == CR_DOI
     assert refreshed["properties"]["metadata_source"] == "crossref-title"
+    # Where the DOI came from is recorded so a bad one stays auditable.
+    assert refreshed["properties"]["doi_source"] == "crossref-title"
 
     # Authored_by edges rebuilt to canonical authors.
     edges = c.list_edges(source=paper["id"], type="authored_by")
