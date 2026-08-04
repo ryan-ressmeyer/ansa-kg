@@ -60,7 +60,7 @@ def _default_ua() -> str:
 
 @dataclass
 class Verdict:
-    status: str  # ok | mismatch | unresolved
+    status: str  # ok | mismatch | unresolved | lookup-failed
     score: int
     crossref_title: str | None = None
 
@@ -76,32 +76,64 @@ def is_suspect(props: dict) -> bool:
     return props.get("doi_source") not in TRUSTED_DOI_SOURCES
 
 
-def classify(*, stored_title: str, crossref_title: str | None) -> Verdict:
-    """Compare a stored title against the one Crossref returns for its DOI."""
+def classify(
+    *,
+    stored_title: str,
+    crossref_title: str | None,
+    lookup: str = "missing",
+) -> Verdict:
+    """Compare a stored title against the one Crossref returns for its DOI.
+
+    `lookup` distinguishes "Crossref has no such record" (`missing`, a real
+    signal that the DOI may be wrong) from "the request failed" (`error` —
+    a 429 or a timeout, which says nothing about the DOI). Conflating them
+    makes a bulk run flag dozens of perfectly good DOIs.
+    """
     if not crossref_title:
+        if lookup == "error":
+            return Verdict(status="lookup-failed", score=0)
         return Verdict(status="unresolved", score=0)
     score = int(fuzz.ratio(_norm_title(stored_title), _norm_title(crossref_title)))
     status = "ok" if score >= TITLE_MATCH_THRESHOLD else "mismatch"
     return Verdict(status=status, score=score, crossref_title=crossref_title)
 
 
-def _crossref_title(http, doi: str) -> str | None:
-    try:
-        r = http.get(
-            f"{CROSSREF_BASE}/{doi}",
-            headers={"User-Agent": _default_ua(), "Accept": "application/json"},
-        )
+def _crossref_title(http, doi: str, *, retries: int = 3) -> tuple[str | None, str]:
+    """Return `(title, lookup_status)` where status is found|missing|error.
+
+    Crossref rate-limits a bulk sweep, so a non-404 failure is retried with
+    a widening backoff before being reported as an error.
+    """
+    import time
+
+    for attempt in range(retries):
+        try:
+            r = http.get(
+                f"{CROSSREF_BASE}/{doi}",
+                headers={"User-Agent": _default_ua(), "Accept": "application/json"},
+            )
+        except Exception:
+            time.sleep(1.0 * (attempt + 1))
+            continue
+        if r.status_code == 404:
+            return None, "missing"
         if r.status_code != 200:
-            return None
-        titles = (r.json().get("message") or {}).get("title") or []
-    except Exception:
-        return None
-    return (titles[0] or "").strip() if titles else None
+            time.sleep(1.0 * (attempt + 1))
+            continue
+        try:
+            titles = (r.json().get("message") or {}).get("title") or []
+        except Exception:
+            return None, "error"
+        if not titles:
+            return None, "missing"
+        return (titles[0] or "").strip(), "found"
+    return None, "error"
 
 
 def main() -> None:
     import argparse
     import json
+    import time
 
     import httpx
 
@@ -113,7 +145,10 @@ def main() -> None:
                     help="Emit findings as JSON instead of a report.")
     ap.add_argument("--limit", type=int, default=None,
                     help="Stop after N papers (for a quick sample).")
+    ap.add_argument("--pause", type=float, default=0.2,
+                    help="Seconds between Crossref calls (politeness).")
     args = ap.parse_args()
+    pause = args.pause
 
     base = args.base.rstrip("/")
     findings: list[dict] = []
@@ -132,10 +167,14 @@ def main() -> None:
             if args.limit is not None and audited >= args.limit:
                 break
             audited += 1
+            title, lookup = _crossref_title(http, props["doi"])
             verdict = classify(
                 stored_title=props.get("title") or "",
-                crossref_title=_crossref_title(http, props["doi"]),
+                crossref_title=title,
+                lookup=lookup,
             )
+            # Be a polite bulk client; Crossref throttles hard otherwise.
+            time.sleep(pause)
             findings.append({
                 "id": node.get("id"),
                 "citekey": props.get("citekey"),
@@ -154,10 +193,13 @@ def main() -> None:
     total = len(papers)
     mismatches = [f for f in findings if f["status"] == "mismatch"]
     unresolved = [f for f in findings if f["status"] == "unresolved"]
+    failed = [f for f in findings if f["status"] == "lookup-failed"]
+    ok = len(findings) - len(mismatches) - len(unresolved) - len(failed)
     print(f"{total} paper(s) in the graph; audited {len(findings)} with a DOI.")
-    print(f"  ok:         {len(findings) - len(mismatches) - len(unresolved)}")
-    print(f"  mismatch:   {len(mismatches)}")
-    print(f"  unresolved: {len(unresolved)}")
+    print(f"  ok:            {ok}")
+    print(f"  mismatch:      {len(mismatches)}")
+    print(f"  unresolved:    {len(unresolved)}")
+    print(f"  lookup-failed: {len(failed)}  (transient; re-run to re-check)")
 
     for f in mismatches:
         print(f"\nMISMATCH  {f['citekey']}  ({f['id']})")
@@ -171,6 +213,12 @@ def main() -> None:
         print("\nUnresolved (Crossref returned no record — may be a bad DOI):")
         for f in unresolved:
             print(f"  {f['citekey']}  {f['doi']}  ({f['id']})")
+
+    if failed:
+        print(
+            f"\n{len(failed)} lookup(s) failed transiently (rate limit / network) "
+            "and say nothing about the DOI. Re-run, optionally with --pause 0.5."
+        )
 
     if not mismatches and not unresolved:
         print("\nNo problems found.")

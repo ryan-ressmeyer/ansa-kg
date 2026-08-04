@@ -80,3 +80,19 @@ def test_legacy_paper_with_no_doi_source_is_suspect():
     """Papers imported before doi_source existed carry no provenance at all —
     those are exactly the ones the reference-list bug could have poisoned."""
     assert is_suspect({"title": "X", "doi": "10.1/a"})
+
+
+def test_rate_limited_lookup_is_an_error_not_a_missing_record():
+    """A 429 means "ask again later", not "this DOI is bad".
+
+    Conflating them makes a bulk run report dozens of good DOIs as suspect.
+    """
+    verdict = classify(stored_title="Some Paper", crossref_title=None,
+                       lookup="error")
+    assert verdict.status == "lookup-failed"
+
+
+def test_absent_crossref_record_is_unresolved():
+    verdict = classify(stored_title="Some Paper", crossref_title=None,
+                       lookup="missing")
+    assert verdict.status == "unresolved"
