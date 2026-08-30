@@ -29,6 +29,7 @@ members=(
   packages/ansa-api
   packages/ansa-plugin-sdk
   plugins/ansa-papers
+  plugins/ansa-books
   plugins/ansa-notes
   plugins/ansa-collections
 )
@@ -59,7 +60,7 @@ clean_cfg="$(mktemp -d)"
 trap 'rm -rf "$clean_cfg"' EXIT
 help_out="$(XDG_CONFIG_HOME="$clean_cfg" ansa --help 2>/dev/null || true)"
 missing=()
-for grp in note paper collection storage fts; do
+for grp in note paper book collection storage fts; do
   grep -qE "^[[:space:]]+${grp}\b" <<<"$help_out" || missing+=("$grp")
 done
 if (( ${#missing[@]} > 0 )); then
@@ -69,4 +70,4 @@ if (( ${#missing[@]} > 0 )); then
 fi
 
 echo "OK: $bin ($(ansa --version 2>/dev/null))"
-echo "All plugin command groups discovered (note, paper, collection, storage, fts)."
+echo "All plugin command groups discovered (note, paper, book, collection, storage, fts)."

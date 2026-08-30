@@ -1,5 +1,5 @@
 type: cites
 fields:
   context: { type: string, required: false }
-valid_source_types: [paper]
-valid_target_types: [paper]
+valid_source_types: [paper, book]
+valid_target_types: [paper, book]

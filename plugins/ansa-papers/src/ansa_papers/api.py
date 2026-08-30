@@ -1174,18 +1174,21 @@ def register(app: FastAPI) -> None:
         graph = request.app.state.graph
         node = _require_attachment(graph, attachment_id)
         props = dict(node.properties or {})
-        paper_id = _paper_for_attachment(graph, node)
         filename = props.get("filename")
-        if not paper_id or not filename:
-            raise HTTPException(
-                status_code=404,
-                detail=f"attachment {attachment_id} has no associated file",
-            )
+        file_ref = props.get("file") or {}
+        file_parts = str(file_ref.get("path") or "").split("/", 2)
         try:
-            full = graph.storage.get(
-                "papers", "attachments",
-                _attachment_rel(paper_id, filename),
-            )
+            if len(file_parts) == 3:
+                full = graph.storage.get(file_parts[0], file_parts[1], file_parts[2])
+            else:
+                # Compatibility for attachment nodes created before file refs
+                # were stored explicitly.
+                paper_id = _paper_for_attachment(graph, node)
+                if not paper_id or not filename:
+                    raise FileNotFoundError
+                full = graph.storage.get(
+                    "papers", "attachments", _attachment_rel(paper_id, filename)
+                )
         except Exception:
             raise HTTPException(
                 status_code=404,

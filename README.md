@@ -21,7 +21,7 @@ A general-purpose knowledge graph with a small core (typed nodes, edges, single-
 - **CLI:** `ansa` — talks to the daemon over UDS, TCP, or in-process; same wire shape everywhere.
 - **Web:** SvelteKit shell that the daemon serves at `/`. Plugins ship Svelte slot components alongside their Python.
 
-The reference plugin is **`ansa-papers`** — a literature-management workflow (PDF/DOI/arXiv/BibTeX import, Crossref/Semantic Scholar metadata resolution, OCR, embeddings, Crossref-derived citation graph). Two more ship in-tree: `ansa-notes` (markdown notes attached to any node) and `ansa-collections` (curated groupings of arbitrary nodes).
+The reference plugin is **`ansa-papers`**, a literature-management workflow for PDF, DOI, arXiv, and BibTeX imports. **`ansa-books`** represents edition-specific books, resolves ISBN metadata, preserves source scans, and provides explicit page-preserving OCR. Two other plugins ship in-tree: `ansa-notes` attaches markdown notes to any node, and `ansa-collections` groups arbitrary nodes.
 
 ## Quick start
 
@@ -30,6 +30,7 @@ uv sync
 uv run ansa serve --host 127.0.0.1 --port 7327 --db sqlite:///./scratch.db
 # in another shell
 ANSA_DB_URL=sqlite:///./scratch.db uv run ansa paper import --pdf path/to/paper.pdf
+ANSA_DB_URL=sqlite:///./scratch.db uv run ansa book import --isbn 9780070242548
 ANSA_DB_URL=sqlite:///./scratch.db uv run ansa search "visual cortex"
 ```
 
@@ -71,7 +72,27 @@ ANSA_CONTACT_EMAIL=               # embedded as mailto: in the User-Agent for po
 
 Provenance is recorded on `properties.pdf.fetched_from = {source, tier, version, url, license}` and in `_raw.pdf_fetch.candidates_tried`.
 
-## Remote paper database & agents
+### Books
+
+`ansa-books` creates one `book` node per edition. Import by ISBN, PDF, or a BibTeX `@book` entry:
+
+```bash
+ansa book import --isbn 9780070242548
+ansa book import --pdf "Introduction to Fourier Optics.pdf"
+ansa book import --bib books.bib
+```
+
+PDF imports preserve the uploaded bytes. Scanned books receive only bounded front-matter OCR during import; full OCR is explicit:
+
+```bash
+ansa book enrich BOOK_ID --ocr
+ansa book text BOOK_ID --pages 30-42
+ansa book search-text BOOK_ID "Fraunhofer approximation"
+```
+
+Open Library is the default ISBN and cover provider. Set `ANSA_GOOGLE_BOOKS_API_KEY` to let Google Books fill metadata missing from Open Library. Book citations reuse the `cites` edge and are manual in v1. Supplementary files reuse `attachment` nodes.
+
+## Remote knowledge graph & agents
 
 In practice I run the daemon on an always-on host and treat it as a personal
 paper database that follows me across machines. The daemon binds a TCP port —
@@ -130,6 +151,7 @@ packages/
 └── ansa-plugin-sdk/    # Pluggy hookspecs + pytest fixtures
 plugins/
 ├── ansa-papers/        # paper/author/attachment/cite_candidate + importers + web slots
+├── ansa-books/         # edition books + ISBN metadata + OCR + web slots
 ├── ansa-notes/         # note schema + note_of edge + CRUD
 └── ansa-collections/   # collection + in_collection edges
 web/                    # SvelteKit shell

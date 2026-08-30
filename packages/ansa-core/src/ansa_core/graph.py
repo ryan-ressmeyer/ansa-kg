@@ -95,9 +95,11 @@ class Graph:
         updated = self.repo.update_node(node)
         self._fts_resync_node(updated)
         if updated.type == "author":
-            # Author rename invalidates every paper that lists them.
+            # Contributor renames invalidate every indexed publication.
             for paper in self._papers_for_author(updated.id):
                 self._fts_resync_paper(paper)
+            for book in self._books_for_author(updated.id):
+                self._fts_resync_book(book)
         return updated
 
     def delete_node(self, node_id: UUID) -> bool:
@@ -260,10 +262,12 @@ class Graph:
                 f"edge type {type!r} validation failed: {result.errors}", result
             )
         added = self.repo.add_edge(edge)
-        if added.type == "authored_by":
+        if added.type in ("authored_by", "contributed_by"):
             src = self.repo.get_node(added.source)
             if src is not None and src.type == "paper":
                 self._fts_resync_paper(src)
+            elif src is not None and src.type == "book":
+                self._fts_resync_book(src)
         return added
 
     def get_edge(self, edge_id: UUID) -> Edge | None:
@@ -272,10 +276,12 @@ class Graph:
     def delete_edge(self, edge_id: UUID) -> bool:
         existing = self.repo.get_edge(edge_id)
         ok = self.repo.delete_edge(edge_id)
-        if ok and existing is not None and existing.type == "authored_by":
+        if ok and existing is not None and existing.type in ("authored_by", "contributed_by"):
             src = self.repo.get_node(existing.source)
             if src is not None and src.type == "paper":
                 self._fts_resync_paper(src)
+            elif src is not None and src.type == "book":
+                self._fts_resync_book(src)
         return ok
 
     def list_edges(
@@ -363,7 +369,7 @@ class Graph:
         ]
 
     # Node types the FTS index covers (must match `rebuild_fts`).
-    _FTS_INDEXED_TYPES = ("paper", "note", "collection")
+    _FTS_INDEXED_TYPES = ("paper", "book", "note", "collection")
 
     def fts_status(self) -> dict:
         """Report FTS index health: indexed rows vs indexable nodes.
@@ -394,6 +400,9 @@ class Graph:
         for paper in self.repo.list_nodes(type="paper"):
             self._fts_resync_paper(paper)
             count += 1
+        for book in self.repo.list_nodes(type="book"):
+            self._fts_resync_book(book)
+            count += 1
         for note in self.repo.list_nodes(type="note"):
             self._fts_resync_note(note)
             count += 1
@@ -407,6 +416,8 @@ class Graph:
     def _fts_resync_node(self, node: Node) -> None:
         if node.type == "paper":
             self._fts_resync_paper(node)
+        elif node.type == "book":
+            self._fts_resync_book(node)
         elif node.type == "note":
             self._fts_resync_note(node)
         elif node.type == "collection":
@@ -456,10 +467,38 @@ class Graph:
             title=title, abstract=abstract, authors_text=authors_text,
         )
 
+    def _fts_resync_book(self, book: Node) -> None:
+        if not hasattr(self.repo, "fts_upsert"):
+            return
+        props = book.properties or {}
+        title = " ".join(
+            str(value) for value in (props.get("title"), props.get("subtitle"))
+            if value
+        )
+        description_parts = [
+            props.get("description"), props.get("publisher"), props.get("series"),
+            props.get("isbn_10"), props.get("isbn_13"),
+        ]
+        description_parts.extend(props.get("subjects") or [])
+        abstract = " ".join(str(value) for value in description_parts if value)
+        self.repo.fts_upsert(
+            book.id,
+            type="book",
+            title=title,
+            abstract=abstract,
+            authors_text=self._contributors_text(book.id),
+        )
+
     def _authors_text(self, paper_id: UUID) -> str:
+        return self._names_via_edge(paper_id, "authored_by")
+
+    def _contributors_text(self, book_id: UUID) -> str:
+        return self._names_via_edge(book_id, "contributed_by")
+
+    def _names_via_edge(self, node_id: UUID, edge_type: str) -> str:
         names: list[str] = []
-        for edge, neighbor in self.repo.neighbors(
-            paper_id, edge_type="authored_by", direction="out",
+        for _edge, neighbor in self.repo.neighbors(
+            node_id, edge_type=edge_type, direction="out",
         ):
             if neighbor.type == "author":
                 name = (neighbor.properties or {}).get("name")
@@ -469,12 +508,21 @@ class Graph:
 
     def _papers_for_author(self, author_id: UUID) -> list[Node]:
         papers: list[Node] = []
-        for edge, neighbor in self.repo.neighbors(
+        for _edge, neighbor in self.repo.neighbors(
             author_id, edge_type="authored_by", direction="in",
         ):
             if neighbor.type == "paper":
                 papers.append(neighbor)
         return papers
+
+    def _books_for_author(self, author_id: UUID) -> list[Node]:
+        books: list[Node] = []
+        for _edge, neighbor in self.repo.neighbors(
+            author_id, edge_type="contributed_by", direction="in",
+        ):
+            if neighbor.type == "book":
+                books.append(neighbor)
+        return books
 
 
 def _l2(v: list[float]) -> float:

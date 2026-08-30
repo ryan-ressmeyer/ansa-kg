@@ -16,6 +16,7 @@ members = [
     "packages/ansa-cli",
     "packages/ansa-plugin-sdk",
     "plugins/ansa-papers",
+    "plugins/ansa-books",
     "plugins/ansa-notes",
     "plugins/ansa-collections",
 ]
@@ -26,6 +27,7 @@ ansa-api = { workspace = true }
 ansa-cli = { workspace = true }
 ansa-plugin-sdk = { workspace = true }
 ansa-papers = { workspace = true }
+ansa-books = { workspace = true }
 ansa-notes = { workspace = true }
 ansa-collections = { workspace = true }
 
@@ -41,6 +43,7 @@ dev = [
     "ansa-cli",
     "ansa-plugin-sdk",
     "ansa-papers",
+    "ansa-books",
     "ansa-notes",
     "ansa-collections",
 ]

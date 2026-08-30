@@ -1,4 +1,4 @@
 type: attached_to
 fields: {}
 valid_source_types: [attachment]
-valid_target_types: [paper]
+valid_target_types: [paper, book]

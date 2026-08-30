@@ -33,7 +33,7 @@
   }
 
   // Types that have FTS coverage server-side.
-  const FTS_TYPES = new Set(['paper', 'note']);
+  const FTS_TYPES = new Set(['paper', 'book', 'note']);
 
   async function refresh() {
     const types = await api.listTypes();

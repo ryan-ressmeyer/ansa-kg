@@ -1,0 +1,6 @@
+type: contributed_by
+fields:
+  position: { type: integer, required: false }
+  role:     { type: string, required: false }
+valid_source_types: [book]
+valid_target_types: [author]

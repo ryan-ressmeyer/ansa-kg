@@ -1,0 +1,44 @@
+type: book
+fields:
+  title:               { type: string, required: true }
+  subtitle:            { type: string, required: false }
+  year:                { type: integer, required: false }
+  publication_date:    { type: string, required: false }
+  edition:             { type: string, required: false }
+  publisher:           { type: string, required: false }
+  publication_place:   { type: string, required: false }
+  series:              { type: string, required: false }
+  volume:              { type: string, required: false }
+  isbn_10:             { type: string, required: false, unique: true }
+  isbn_13:             { type: string, required: false, unique: true }
+  lccn:                { type: "string[]", required: false }
+  oclc:                { type: "string[]", required: false }
+  openlibrary_edition: { type: string, required: false }
+  openlibrary_work:    { type: string, required: false }
+  google_books_id:     { type: string, required: false }
+  description:         { type: string, required: false }
+  subjects:            { type: "string[]", required: false }
+  language:            { type: string, required: false }
+  page_count:          { type: integer, required: false }
+  pdf_page_count:      { type: integer, required: false }
+  citekey:             { type: string, required: false, unique: true }
+  pdf:                 { type: file_ref, required: false, managed_by: books }
+  searchable_pdf:      { type: file_ref, required: false, managed_by: books }
+  text:                { type: file_ref, required: false, managed_by: books }
+  page_map:            { type: file_ref, required: false, managed_by: books }
+  cover:               { type: file_ref, required: false, managed_by: books }
+  text_status:         { type: string, required: false }
+  embedding:           { type: "float[]", required: false }
+  embedding_model:     { type: string, required: false }
+  metadata_source:     { type: string, required: false }
+  metadata_score:      { type: float, required: false }
+provenance_default: manual
+completeness:
+  weight:
+    title: 0.20
+    year: 0.10
+    publisher: 0.10
+    edition: 0.10
+    isbn_13: 0.15
+    description: 0.10
+    pdf: 0.25
