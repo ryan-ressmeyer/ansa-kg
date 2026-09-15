@@ -57,12 +57,11 @@
 {/if}
 
 <style>
-  .id { color: #71717a; font-size: 0.85rem; }
-  .err { color: #dc2626; }
+  .id { color: var(--muted); font-size: 0.85rem; }
+  .err { color: var(--danger); }
   table { border-collapse: collapse; margin-bottom: 1rem; }
-  th, td { padding: 0.3rem 0.6rem; border-bottom: 1px solid #e4e4e7; text-align: left; vertical-align: top; }
-  th { background: #f4f4f5; font-weight: 500; min-width: 140px; }
-  .edge { color: #71717a; font-size: 0.85rem; }
+  th { min-width: 140px; }
+  .edge { color: var(--muted); font-size: 0.85rem; }
   ul { list-style: none; padding: 0; }
   li { padding: 0.25rem 0; }
 </style>

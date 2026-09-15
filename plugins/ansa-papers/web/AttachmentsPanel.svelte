@@ -143,26 +143,26 @@
 </section>
 
 <style>
-  .panel { margin-top: 1.5rem; padding: 0.75rem 1rem; background: #fafafa; border: 1px solid #e4e4e7; border-radius: 4px; }
+  .panel { margin-top: 1.5rem; padding: 0.75rem 1rem; background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; }
   header { display: flex; justify-content: space-between; align-items: baseline; }
   h3 { margin: 0; font-size: 1rem; }
   .upload { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.6rem 0; }
-  .upload input[type="text"] { padding: 0.25rem 0.4rem; border: 1px solid #d4d4d8; border-radius: 3px; min-width: 9rem; }
+  .upload input[type="text"] { padding: 0.25rem 0.4rem; border: 1px solid var(--border); border-radius: 3px; min-width: 9rem; }
   .upload select { padding: 0.25rem 0.4rem; }
   .upload button { padding: 0.25rem 0.7rem; }
   ul { list-style: none; padding: 0; margin: 0.5rem 0 0; }
-  li { padding: 0.4rem 0; border-bottom: 1px solid #e4e4e7; }
+  li { padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
   li:last-child { border-bottom: none; }
   .row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: baseline; }
   .filename { flex: 1; min-width: 12rem; }
-  .kind { color: #52525b; font-size: 0.8rem; background: #e4e4e7; padding: 0.05rem 0.4rem; border-radius: 3px; }
-  .size { color: #71717a; font-size: 0.8rem; }
+  .kind { color: var(--ink-2); font-size: 0.8rem; background: var(--line); padding: 0.05rem 0.4rem; border-radius: 3px; }
+  .size { color: var(--muted); font-size: 0.8rem; }
   .actions { display: flex; gap: 0.5rem; font-size: 0.85rem; }
-  .actions a { color: #2563eb; text-decoration: none; }
+  .actions a { color: var(--accent); text-decoration: none; }
   .actions a:hover { text-decoration: underline; }
-  .rm { border: 0; background: none; color: #b91c1c; cursor: pointer; padding: 0; font: inherit; }
+  .rm { border: 0; background: none; color: var(--danger); cursor: pointer; padding: 0; font: inherit; }
   .rm:hover { text-decoration: underline; }
-  .desc { color: #52525b; font-size: 0.85rem; margin: 0.25rem 0 0; }
-  .muted { color: #71717a; font-size: 0.9rem; }
-  .err { color: #b91c1c; font-size: 0.85rem; }
+  .desc { color: var(--ink-2); font-size: 0.85rem; margin: 0.25rem 0 0; }
+  .muted { color: var(--muted); font-size: 0.9rem; }
+  .err { color: var(--danger); font-size: 0.85rem; }
 </style>

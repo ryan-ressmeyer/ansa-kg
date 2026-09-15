@@ -15,11 +15,12 @@
 
 <style>
   .prose {
-    line-height: 1.55;
-    color: #18181b;
+    line-height: 1.6;
+    color: var(--ink);
     word-wrap: break-word;
+    max-width: var(--measure);
   }
-  .prose.empty { color: #a1a1aa; font-style: italic; }
+  .prose.empty { color: var(--muted-2); font-style: italic; }
   .prose :global(h1),
   .prose :global(h2),
   .prose :global(h3),
@@ -35,15 +36,16 @@
   .prose :global(ul),
   .prose :global(ol) { margin: 0.4em 0; padding-left: 1.5em; }
   .prose :global(li) { margin: 0.15em 0; }
-  .prose :global(a) { color: #2563eb; }
+  .prose :global(a) { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 2px; }
+  .prose :global(a:hover) { text-decoration-color: currentColor; }
   .prose :global(code) {
-    background: #f4f4f5;
+    background: var(--surface-2);
     padding: 0.05em 0.3em;
     border-radius: 3px;
     font-size: 0.9em;
   }
   .prose :global(pre) {
-    background: #f4f4f5;
+    background: var(--surface-2);
     padding: 0.7em 0.9em;
     border-radius: 4px;
     overflow-x: auto;
@@ -55,10 +57,10 @@
     padding: 0;
   }
   .prose :global(blockquote) {
-    border-left: 3px solid #d4d4d8;
+    border-left: 3px solid var(--border);
     margin: 0.6em 0;
     padding: 0.1em 0.9em;
-    color: #52525b;
+    color: var(--ink-2);
   }
   .prose :global(table) {
     border-collapse: collapse;
@@ -67,14 +69,14 @@
   }
   .prose :global(th),
   .prose :global(td) {
-    border: 1px solid #e4e4e7;
+    border: 1px solid var(--line);
     padding: 0.3em 0.55em;
     text-align: left;
   }
-  .prose :global(th) { background: #fafafa; }
+  .prose :global(th) { background: var(--surface-2); }
   .prose :global(hr) {
     border: 0;
-    border-top: 1px solid #e4e4e7;
+    border-top: 1px solid var(--line);
     margin: 1em 0;
   }
   .prose :global(img) { max-width: 100%; }

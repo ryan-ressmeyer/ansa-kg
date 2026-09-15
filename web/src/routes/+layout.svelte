@@ -3,6 +3,7 @@
   import { afterNavigate } from '$app/navigation';
   import { loadNavEntries } from '$lib/slots.js';
   import { onMount } from 'svelte';
+  import '../app.css';
 
   // Host-owned built-ins. `kind` controls the leading glyph (◉ graph / ☰ list).
   const builtins = [
@@ -98,8 +99,6 @@
 </div>
 
 <style>
-  :global(body) { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; }
-
   /* ---- desktop: sidebar + main ------------------------------------------ */
   .app {
     display: grid;
@@ -115,8 +114,8 @@
 
   aside {
     overflow: auto;
-    background: #f4f4f5;
-    border-right: 1px solid #e4e4e7;
+    background: var(--surface-2);
+    border-right: 1px solid var(--line);
     padding: 1rem 0.75rem;
     display: flex;
     flex-direction: column;
@@ -134,24 +133,24 @@
   .wordmark { flex: 1; white-space: nowrap; overflow: hidden; }
   .collapse {
     flex: none;
-    border: 0; background: transparent; color: #71717a;
+    border: 0; background: transparent; color: var(--muted);
     font: inherit; font-size: 1rem; line-height: 1; cursor: pointer;
     padding: 0.2rem 0.35rem; border-radius: 4px;
   }
-  .collapse:hover { background: #e4e4e7; color: #18181b; }
+  .collapse:hover { background: var(--surface-3); color: var(--ink); }
 
   nav { display: flex; flex-direction: column; gap: 0.25rem; }
   nav a {
-    color: #18181b; text-decoration: none;
+    color: var(--ink); text-decoration: none;
     padding: 0.3rem 0.5rem; border-radius: 4px;
     display: flex; align-items: center; gap: 0.5rem;
     white-space: nowrap;
   }
-  nav a:hover { background: #ebebee; }
-  nav a.active { background: #e4e4e7; }
+  nav a:hover { background: var(--surface-3); }
+  nav a.active { background: var(--surface-3); }
   .kind { font-size: 0.85rem; width: 1rem; text-align: center; display: inline-block; flex: none; }
-  .kind.graph { color: #2563eb; }
-  .kind.list  { color: #71717a; }
+  .kind.graph { color: var(--accent); }
+  .kind.list  { color: var(--muted); }
   .initial { display: none; }
 
   /* icon rail: hide text, show a one-letter tile per entry */
@@ -162,9 +161,9 @@
   .rail .initial {
     display: grid; place-items: center;
     width: 1.75rem; height: 1.75rem; border-radius: 6px;
-    font-size: 0.85rem; font-weight: 500; color: #3f3f46;
+    font-size: 0.85rem; font-weight: 500; color: var(--ink-2);
   }
-  .rail nav a.active .initial { background: #d4d4d8; color: #18181b; }
+  .rail nav a.active .initial { background: var(--surface-3); color: var(--ink); }
 
   main { padding: 1.5rem; overflow: auto; min-width: 0; }
 
@@ -179,22 +178,22 @@
       display: flex; align-items: center; gap: 0.6rem;
       padding: 0.5rem 0.75rem;
       padding-top: calc(0.5rem + env(safe-area-inset-top));
-      background: #f4f4f5; border-bottom: 1px solid #e4e4e7;
+      background: var(--surface-2); border-bottom: 1px solid var(--line);
       position: sticky; top: 0; z-index: 10;
     }
     .menu {
       border: 0; background: transparent; font: inherit; font-size: 1.25rem;
       line-height: 1; padding: 0.3rem 0.45rem; border-radius: 6px; cursor: pointer;
-      color: #18181b;
+      color: var(--ink);
     }
-    .menu:hover { background: #e4e4e7; }
+    .menu:hover { background: var(--surface-3); }
     .brand { display: flex; }
     .brand img { height: 1.4rem; width: auto; display: block; }
     .current { font-weight: 500; }
 
     .backdrop {
       display: block; position: fixed; inset: 0;
-      background: rgba(24, 24, 27, 0.35); z-index: 20;
+      background: var(--scrim); z-index: 20;
     }
 
     aside {
@@ -211,7 +210,7 @@
     .drawer-open aside {
       transform: none;
       visibility: visible;
-      box-shadow: 0 0 24px rgba(0, 0, 0, 0.18);
+      box-shadow: var(--shadow-lg);
     }
 
     /* rail state never applies on phones */

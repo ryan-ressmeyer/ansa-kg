@@ -1,0 +1,292 @@
+/* ansa-kg design tokens + base styles.
+ *
+ * One palette, expressed as CSS custom properties, shared by the host shell
+ * and every plugin component (they render in the same document, so tokens
+ * cross the plugin boundary for free). Components style themselves with
+ * `var(--…)`; never a hex literal. Dark mode follows the system.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* surfaces (warm off-white) */
+  --bg:         #faf9f7;
+  --surface:    #ffffff;
+  --surface-2:  #f3f1ed;
+  --surface-3:  #e9e6e0;
+
+  /* ink */
+  --ink:        #1c1b19;
+  --ink-2:      #4a4843;
+  --muted:      #7a776f;
+  --muted-2:    #aaa69d;
+
+  /* lines */
+  --border:     #d9d5cd;
+  --line:       #e8e5df;
+
+  /* accent + semantic */
+  --accent:       #3f7d78;
+  --accent-ink:   #2f615d;
+  --accent-soft:  rgba(63, 125, 120, 0.12);
+  --danger:       #b4443c;
+  --danger-line:  rgba(180, 68, 60, 0.40);
+  --danger-soft:  rgba(180, 68, 60, 0.10);
+  --ok:           #3f7a4b;
+  --ok-soft:      rgba(63, 122, 75, 0.12);
+  --warn:         #b7791f;
+  --warn-line:    rgba(183, 121, 31, 0.45);
+  --warn-soft:    rgba(183, 121, 31, 0.12);
+
+  /* graph canvas chrome (read at runtime by slots.js) */
+  --graph-edge:        #cfcac1;
+  --graph-label:       #1c1b19;
+  --graph-label-bg:    #faf9f7;
+  --graph-select:      #1c1b19;
+  --graph-pin:         #b7791f;
+
+  --shadow:     0 4px 16px rgba(28, 27, 25, 0.08);
+  --shadow-lg:  0 12px 40px rgba(28, 27, 25, 0.18);
+  --scrim:      rgba(28, 27, 25, 0.35);
+
+  /* shape, type, measure */
+  --radius-sm:  4px;
+  --radius:     6px;
+  --radius-lg:  10px;
+  --font:  ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono:  ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --measure: 68ch;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --bg:         #1b1a18;
+    --surface:    #232220;
+    --surface-2:  #2a2926;
+    --surface-3:  #35332f;
+
+    --ink:        #ebe8e1;
+    --ink-2:      #c4c0b6;
+    --muted:      #8f8b82;
+    --muted-2:    #66635b;
+
+    --border:     #3d3b36;
+    --line:       #302e2a;
+
+    --accent:       #6fb1ab;
+    --accent-ink:   #8cc7c1;
+    --accent-soft:  rgba(111, 177, 171, 0.16);
+    --danger:       #e07a72;
+    --danger-line:  rgba(224, 122, 114, 0.45);
+    --danger-soft:  rgba(224, 122, 114, 0.12);
+    --ok:           #7dbb8a;
+    --ok-soft:      rgba(125, 187, 138, 0.14);
+    --warn:         #d9a24a;
+    --warn-line:    rgba(217, 162, 74, 0.45);
+    --warn-soft:    rgba(217, 162, 74, 0.14);
+
+    --graph-edge:        #4a4842;
+    --graph-label:       #ebe8e1;
+    --graph-label-bg:    #1b1a18;
+    --graph-select:      #ebe8e1;
+    --graph-pin:         #d9a24a;
+
+    --shadow:     0 4px 16px rgba(0, 0, 0, 0.35);
+    --shadow-lg:  0 12px 40px rgba(0, 0, 0, 0.55);
+    --scrim:      rgba(0, 0, 0, 0.55);
+  }
+}
+
+/* ---- reset-ish ---------------------------------------------------------- */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+body { margin: 0; }
+
+h1, h2, h3, h4 { line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
+h1 { font-size: 1.6rem; margin: 0 0 0.5rem; }
+h2 { font-size: 1.3rem; margin: 0 0 1rem; }
+h3 { font-size: 1rem; margin: 1.25rem 0 0.5rem; }
+h4 { font-size: 0.85rem; margin: 1rem 0 0.35rem; color: var(--ink-2); }
+
+p { margin: 0.5em 0; }
+
+a { color: var(--accent-ink); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+code, pre, kbd { font-family: var(--mono); }
+code { font-size: 0.85em; }
+pre {
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 0.7em 0.9em;
+  overflow-x: auto;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
+
+img, video, iframe { max-width: 100%; }
+iframe { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+
+/* ---- controls ----------------------------------------------------------- */
+
+button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: var(--radius);
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background 0.1s ease, border-color 0.1s ease;
+}
+button:hover { background: var(--surface-2); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button.primary, a.btn {
+  display: inline-block;
+  background: var(--ink);
+  color: var(--bg);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  padding: 0.35rem 0.8rem;
+  font-size: 0.9rem;
+  text-decoration: none;
+  line-height: 1.3;
+}
+button.primary:hover, a.btn:hover { background: var(--ink-2); border-color: var(--ink-2); text-decoration: none; }
+button.danger { color: var(--danger); border-color: var(--danger-line); }
+button.danger:hover { background: var(--danger-soft); }
+/* text-only button that reads like a link */
+button.linkbtn {
+  border: 0; background: none; padding: 0; border-radius: 0;
+  color: var(--accent-ink); font: inherit; cursor: pointer;
+}
+button.linkbtn:hover { text-decoration: underline; background: none; }
+button.linkbtn:disabled { text-decoration: none; }
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+select,
+textarea {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  min-width: 0;
+}
+input::placeholder, textarea::placeholder { color: var(--muted-2); }
+textarea { resize: vertical; }
+select { padding-right: 1.5rem; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+details > summary { cursor: pointer; }
+
+dialog {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+  padding: 1.25rem 1.5rem;
+  max-width: min(36rem, calc(100vw - 2rem));
+}
+dialog::backdrop { background: var(--scrim); }
+
+/* ---- tables ------------------------------------------------------------- */
+
+table { width: 100%; border-collapse: collapse; }
+th, td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+th {
+  font-weight: 500;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border-bottom-color: var(--border);
+  white-space: nowrap;
+}
+tbody tr:hover { background: var(--surface-2); }
+
+/* ---- shared patterns ---------------------------------------------------- */
+
+.muted { color: var(--muted); }
+.err   { color: var(--danger); }
+.ok    { color: var(--ok); }
+
+.chip, .tag {
+  display: inline-block;
+  background: var(--surface-3);
+  color: var(--ink-2);
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+/* segmented control: <div class="seg"><button class:active>…</button>…</div> */
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface);
+}
+.seg button {
+  border: 0; border-radius: 0; background: transparent;
+  padding: 0.25rem 0.7rem; font-size: 0.85rem;
+  border-right: 1px solid var(--border);
+}
+.seg button:last-child { border-right: 0; }
+.seg button:hover { background: var(--surface-2); }
+.seg button.active { background: var(--ink); color: var(--bg); }
+
+/* horizontal status bar (bulk selection, orphan mode, …) */
+.bar {
+  display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;
+  margin-bottom: 0.75rem; padding: 0.5rem 0.75rem;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  font-size: 0.9rem;
+}
+.bar.warn { border-left-color: var(--warn); }
+
+/* bordered content block (filters, notes panel, collections panel, …) */
+.panel {
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+/* long-form reading measure */
+.measure { max-width: var(--measure); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

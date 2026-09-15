@@ -204,31 +204,28 @@
 <style>
   header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
   h2 { margin: 0; }
-  .name-edit { font-size: 1.5rem; padding: 0.2rem 0.4rem; border: 1px solid #d4d4d8; border-radius: 4px; }
-  .meta { font-size: 0.85rem; color: #71717a; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
-  .chip { background: #e4e4e7; padding: 0.05rem 0.4rem; border-radius: 3px; font-size: 0.75rem; }
-  .status { color: #52525b; }
+  .name-edit { font-size: 1.5rem; padding: 0.2rem 0.4rem; border: 1px solid var(--border); border-radius: 4px; }
+  .meta { font-size: 0.85rem; color: var(--muted); display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+  .chip { background: var(--line); padding: 0.05rem 0.4rem; border-radius: 3px; font-size: 0.75rem; }
+  .status { color: var(--ink-2); }
   .id code { font-size: 0.75rem; }
-  .description { color: #27272a; margin: 0.75rem 0; white-space: pre-wrap; }
+  .description { color: var(--ink-2); margin: 0.75rem 0; white-space: pre-wrap; }
   .edit-grid, .add-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 1rem; margin: 0.75rem 0; }
   .edit-grid label.full, .add-grid label.full { grid-column: 1 / -1; }
-  label { display: block; font-size: 0.85rem; color: #52525b; }
-  label input, label textarea { display: block; width: 100%; padding: 0.3rem 0.5rem; border: 1px solid #d4d4d8; border-radius: 4px; margin-top: 0.2rem; box-sizing: border-box; }
+  label { display: block; font-size: 0.85rem; color: var(--ink-2); }
+  label input, label textarea { display: block; width: 100%; padding: 0.3rem 0.5rem; border: 1px solid var(--border); border-radius: 4px; margin-top: 0.2rem; box-sizing: border-box; }
   textarea { min-height: 5rem; font-family: ui-monospace, monospace; }
   .actions { display: flex; gap: 0.5rem; align-items: center; margin: 0.75rem 0 1.5rem; }
-  button { padding: 0.35rem 0.75rem; border: 1px solid #d4d4d8; background: #fff; border-radius: 4px; cursor: pointer; }
-  button:disabled { opacity: 0.5; cursor: not-allowed; }
-  button.danger { color: #dc2626; border-color: #fecaca; }
-  .back { margin-left: auto; font-size: 0.85rem; color: #52525b; text-decoration: none; }
-  details.add { margin: 0.75rem 0; padding: 0.5rem 0.75rem; background: #fafafa; border: 1px solid #e4e4e7; border-radius: 4px; }
+  .back { margin-left: auto; font-size: 0.85rem; color: var(--ink-2); text-decoration: none; }
+  details.add { margin: 0.75rem 0; padding: 0.5rem 0.75rem; background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; }
   details.add summary { cursor: pointer; font-size: 0.9rem; }
   h3 { margin: 1.5rem 0 0.5rem; }
-  h4 { margin: 0.75rem 0 0.25rem; font-size: 0.9rem; text-transform: uppercase; color: #71717a; letter-spacing: 0.05em; }
+  h4 { margin: 0.75rem 0 0.25rem; font-size: 0.9rem; text-transform: uppercase; color: var(--muted); letter-spacing: 0.05em; }
   .type-group ul { list-style: none; padding: 0; margin: 0; }
-  .type-group li { display: flex; gap: 0.5rem; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid #e4e4e7; font-size: 0.9rem; flex-wrap: wrap; }
-  .role, .rel { color: #52525b; font-size: 0.8rem; }
-  .notes { color: #27272a; font-style: italic; font-size: 0.85rem; }
-  .rm { margin-left: auto; background: none; border: none; color: #dc2626; cursor: pointer; font-size: 1rem; }
-  .muted { color: #71717a; }
-  .err { color: #dc2626; }
+  .type-group li { display: flex; gap: 0.5rem; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid var(--line); font-size: 0.9rem; flex-wrap: wrap; }
+  .role, .rel { color: var(--ink-2); font-size: 0.8rem; }
+  .notes { color: var(--ink-2); font-style: italic; font-size: 0.85rem; }
+  .rm { margin-left: auto; background: none; border: none; color: var(--danger); cursor: pointer; font-size: 1rem; }
+  .muted { color: var(--muted); }
+  .err { color: var(--danger); }
 </style>

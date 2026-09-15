@@ -35,5 +35,5 @@
 {/if}
 
 <style>
-  .err { color: #dc2626; }
+  .err { color: var(--danger); }
 </style>

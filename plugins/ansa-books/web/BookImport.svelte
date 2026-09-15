@@ -59,8 +59,8 @@
 </dialog>
 
 <style>
-  dialog { min-width: 24rem; max-width: 90vw; border: 1px solid #d4d4d8; border-radius: 6px; padding: 1.2rem; }
+  dialog { min-width: min(24rem, calc(100vw - 2rem)); }
   .modes, .actions { display: flex; gap: .8rem; margin: .8rem 0; }
-  .err { color: #b91c1c; }
+  .err { color: var(--danger); }
   label { display: block; margin: .8rem 0; }
 </style>

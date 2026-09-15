@@ -149,25 +149,25 @@
 
 <style>
   header h1 { margin: 0 0 0.25rem; }
-  .meta { display: flex; gap: 0.75rem; flex-wrap: wrap; color: #71717a; font-size: 0.85rem; margin: 0.25rem 0; }
-  .kind { background: #e4e4e7; color: #3f3f46; padding: 0.05rem 0.4rem; border-radius: 3px; }
+  .meta { display: flex; gap: 0.75rem; flex-wrap: wrap; color: var(--muted); font-size: 0.85rem; margin: 0.25rem 0; }
+  .kind { background: var(--line); color: var(--ink-2); padding: 0.05rem 0.4rem; border-radius: 3px; }
   .links { display: flex; gap: 0.75rem; align-items: center; margin: 0.5rem 0; }
-  .links a { color: #2563eb; text-decoration: none; }
+  .links a { color: var(--accent); text-decoration: none; }
   .links a:hover { text-decoration: underline; }
-  .rm { color: #b91c1c; border: 0; background: none; cursor: pointer; padding: 0; font: inherit; }
+  .rm { color: var(--danger); border: 0; background: none; cursor: pointer; padding: 0; font: inherit; }
   .rm:hover { text-decoration: underline; }
   button { padding: 0.25rem 0.6rem; font: inherit; }
-  .desc { color: #3f3f46; }
-  .edit { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 0.75rem; max-width: 700px; padding: 0.75rem; background: #fafafa; border: 1px solid #e4e4e7; border-radius: 0.375rem; margin: 0.75rem 0; }
-  .edit label { display: grid; gap: 0.25rem; font-size: 0.85rem; color: #52525b; }
-  .edit input, .edit select, .edit textarea { padding: 0.3rem 0.4rem; border: 1px solid #d4d4d8; border-radius: 0.25rem; font: inherit; }
+  .desc { color: var(--ink-2); }
+  .edit { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 0.75rem; max-width: 700px; padding: 0.75rem; background: var(--surface-2); border: 1px solid var(--line); border-radius: 0.375rem; margin: 0.75rem 0; }
+  .edit label { display: grid; gap: 0.25rem; font-size: 0.85rem; color: var(--ink-2); }
+  .edit input, .edit select, .edit textarea { padding: 0.3rem 0.4rem; border: 1px solid var(--border); border-radius: 0.25rem; font: inherit; }
   .edit .full { grid-column: 1 / -1; }
   .edit .actions { grid-column: 1 / -1; display: flex; gap: 0.5rem; }
   .preview { margin-top: 1rem; }
-  .preview iframe { width: 100%; height: 75vh; border: 1px solid #e4e4e7; }
+  .preview iframe { width: 100%; height: 75vh; border: 1px solid var(--line); }
   .preview video { max-width: 100%; max-height: 75vh; }
   .preview img { max-width: 100%; max-height: 75vh; object-fit: contain; }
-  .preview pre { background: #fafafa; border: 1px solid #e4e4e7; padding: 0.75rem; border-radius: 0.375rem; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; max-height: 75vh; }
-  .muted { color: #71717a; }
-  .err { color: #dc2626; }
+  .preview pre { background: var(--surface-2); border: 1px solid var(--line); padding: 0.75rem; border-radius: 0.375rem; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; max-height: 75vh; }
+  .muted { color: var(--muted); }
+  .err { color: var(--danger); }
 </style>

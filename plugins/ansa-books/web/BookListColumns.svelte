@@ -32,9 +32,5 @@
 </table>
 
 <style>
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid #e4e4e7; font-size: .9rem; }
-  th { background: #f4f4f5; }
   .select { width: 1.5rem; }
-  code { font-size: .8rem; }
 </style>

@@ -49,22 +49,22 @@
   .trigger {
     background: none; border: none; cursor: pointer;
     padding: 0.1rem 0.4rem; font-size: 1.1rem; line-height: 1;
-    color: #52525b; border-radius: 3px;
+    color: var(--ink-2); border-radius: 3px;
   }
-  .trigger:hover { background: #f4f4f5; }
+  .trigger:hover { background: var(--surface-2); }
   .menu {
     position: absolute; right: 0; top: 100%;
-    min-width: 8rem; background: white;
-    border: 1px solid #d4d4d8; border-radius: 4px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    min-width: 8rem; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 4px;
+    box-shadow: var(--shadow);
     z-index: 10; padding: 0.25rem 0;
   }
   .menu button {
     display: block; width: 100%; text-align: left;
     background: none; border: none; cursor: pointer;
-    padding: 0.35rem 0.75rem; font-size: 0.9rem; color: #18181b;
+    padding: 0.35rem 0.75rem; font-size: 0.9rem; color: var(--ink);
   }
-  .menu button:hover { background: #f4f4f5; }
-  .menu button.danger { color: #b91c1c; }
-  .menu button.danger:hover { background: #fef2f2; }
+  .menu button:hover { background: var(--surface-2); }
+  .menu button.danger { color: var(--danger); }
+  .menu button.danger:hover { background: var(--danger-soft); }
 </style>

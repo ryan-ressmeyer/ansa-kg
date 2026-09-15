@@ -217,38 +217,28 @@
     gap: 0.75rem;
     margin-bottom: 0.4rem;
   }
-  .toggle {
-    padding: 0.2rem 0.6rem;
-    border: 1px solid #d4d4d8;
-    background: #fff;
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 0.8rem;
-  }
-  .toggle:disabled { opacity: 0.5; cursor: not-allowed; }
+  .toggle { padding: 0.2rem 0.6rem; font-size: 0.8rem; }
   .status {
     font-size: 0.75rem;
-    color: #71717a;
+    color: var(--muted);
     font-style: italic;
   }
-  .status.err { color: #dc2626; font-style: normal; }
+  .status.err { color: var(--danger); font-style: normal; }
   .src {
     width: 100%;
     flex: 1;
     padding: 0.7rem 0.85rem;
-    border: 1px solid #d4d4d8;
-    border-radius: 4px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--mono);
     font-size: 0.9rem;
     line-height: 1.5;
     resize: vertical;
-    background: #fafafa;
+    background: var(--surface-2);
   }
   .view {
-    border: 1px solid #e4e4e7;
+    border: 1px solid var(--line);
     border-radius: 4px;
     padding: 0.8rem 1rem;
-    background: #fff;
+    background: var(--surface);
     cursor: text;
     overflow-wrap: anywhere;
   }

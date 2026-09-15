@@ -101,7 +101,7 @@
 {#if error}<p class="err">{error}</p>{/if}
 
 {#if selected.size > 0}
-  <div class="bulk-bar">
+  <div class="bar">
     <span>{selected.size} selected</span>
     <button type="button" class="danger" on:click={deleteSelected} disabled={busy}>
       Delete selected
@@ -150,25 +150,8 @@
 <style>
   .toolbar { display: flex; gap: 1rem; margin-bottom: 1rem; align-items: center; }
   .count { margin-left: auto; font-size: 0.85rem; }
-  .bulk-bar {
-    display: flex; gap: 0.75rem; align-items: center;
-    margin-bottom: 0.75rem; padding: 0.5rem 0.75rem;
-    background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 4px;
-    font-size: 0.9rem;
-  }
-  .bulk-bar button {
-    padding: 0.25rem 0.6rem; border: 1px solid #d4d4d8;
-    background: white; border-radius: 3px; cursor: pointer;
-  }
-  .bulk-bar button.danger { color: #b91c1c; border-color: #fca5a5; }
-  .bulk-bar button:disabled { opacity: 0.5; cursor: not-allowed; }
-  input { padding: 0.25rem 0.5rem; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #e4e4e7; font-size: 0.9rem; }
-  th { background: #f4f4f5; }
-  code { font-size: 0.85rem; }
   .select-col { width: 1.5rem; }
   .actions-col { width: 2rem; text-align: right; }
-  .muted { color: #71717a; }
-  .err { color: #dc2626; }
+  .muted { color: var(--muted); }
+  .err { color: var(--danger); }
 </style>

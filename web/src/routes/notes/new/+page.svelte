@@ -80,19 +80,17 @@
 {#if error}<p class="err">{error}</p>{/if}
 
 <div class="actions">
-  <button on:click={save} disabled={!title.trim() || saving}>{saving ? 'Saving…' : 'Create note'}</button>
+  <button class="primary" on:click={save} disabled={!title.trim() || saving}>{saving ? 'Saving…' : 'Create note'}</button>
   <a class="back" href="/notes">Cancel</a>
 </div>
 
 <style>
   h2 { margin: 0 0 1rem; }
-  label { display: block; margin-bottom: 0.75rem; font-size: 0.85rem; color: #52525b; }
-  input, textarea { display: block; width: 100%; padding: 0.4rem 0.6rem; border: 1px solid #d4d4d8; border-radius: 4px; font-size: 0.95rem; margin-top: 0.25rem; }
+  label { display: block; margin-bottom: 0.75rem; font-size: 0.85rem; color: var(--ink-2); }
+  input, textarea { display: block; width: 100%; margin-top: 0.25rem; }
   textarea { min-height: 18rem; font-family: ui-monospace, monospace; }
   .target { font-size: 0.9rem; }
-  .err { color: #dc2626; }
+  .err { color: var(--danger); }
   .actions { display: flex; gap: 0.75rem; align-items: center; margin-top: 1rem; }
-  button { padding: 0.4rem 1rem; background: #18181b; color: #fafafa; border: none; border-radius: 4px; cursor: pointer; }
-  button:disabled { opacity: 0.5; cursor: not-allowed; }
-  .back { font-size: 0.85rem; color: #52525b; text-decoration: none; }
+  .back { font-size: 0.85rem; color: var(--ink-2); text-decoration: none; }
 </style>

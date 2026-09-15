@@ -624,7 +624,7 @@
   }
   .scratch-head h3 { margin: 0; font-size: 1rem; }
   .scratch-status { display: flex; align-items: center; gap: 0.75rem; }
-  .muted { color: #71717a; font-size: 0.8rem; }
+  .muted { color: var(--muted); font-size: 0.8rem; }
   .scratch-editor {
     flex: 1;
     display: flex;
@@ -642,54 +642,51 @@
     .scratchpad { position: static; height: 60vh; }
   }
   header h1 { margin: 0 0 0.25rem; }
-  .meta { color: #3f3f46; margin: 0.25rem 0; }
-  .ids { display: flex; gap: 1rem; flex-wrap: wrap; color: #71717a; font-size: 0.85rem; margin: 0.25rem 0 1rem; }
+  .meta { color: var(--ink-2); margin: 0.25rem 0; }
+  .ids { display: flex; gap: 1rem; flex-wrap: wrap; color: var(--muted); font-size: 0.85rem; margin: 0.25rem 0 1rem; }
   .ids span { white-space: nowrap; }
-  .linkbtn { border: 0; background: none; color: #2563eb; padding: 0; font: inherit; cursor: pointer; text-decoration: underline; }
-  .doi-edit { display: grid; gap: 0.5rem; max-width: 620px; margin: 0.75rem 0; padding: 0.75rem; border: 1px solid #e4e4e7; border-radius: 0.5rem; background: #fafafa; }
-  .doi-edit label { display: grid; gap: 0.25rem; font-size: 0.85rem; color: #52525b; }
-  .doi-edit input:not([type]) { padding: 0.35rem 0.45rem; border: 1px solid #d4d4d8; border-radius: 0.25rem; font: inherit; }
+  .doi-edit { display: grid; gap: 0.5rem; max-width: 620px; margin: 0.75rem 0; padding: 0.75rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--surface-2); }
+  .doi-edit label { display: grid; gap: 0.25rem; font-size: 0.85rem; color: var(--ink-2); }
   .doi-edit .check { display: flex; align-items: center; gap: 0.4rem; }
   .doi-actions { display: flex; gap: 0.5rem; }
-  .ok { color: #15803d; font-size: 0.85rem; }
+  .ok { color: var(--ok); font-size: 0.85rem; }
   .paper-actions { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; margin: 0.25rem 0 0.5rem; }
-  .meta-edit { display: grid; gap: 0.6rem; max-width: 620px; margin: 0.75rem 0; padding: 0.75rem; border: 1px solid #e4e4e7; border-radius: 0.5rem; background: #fafafa; }
-  .meta-edit label { display: grid; gap: 0.25rem; font-size: 0.85rem; color: #52525b; }
-  .meta-edit input, .meta-edit textarea { padding: 0.35rem 0.45rem; border: 1px solid #d4d4d8; border-radius: 0.25rem; font: inherit; }
+  .meta-edit { display: grid; gap: 0.6rem; max-width: 620px; margin: 0.75rem 0; padding: 0.75rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--surface-2); }
+  .meta-edit label { display: grid; gap: 0.25rem; font-size: 0.85rem; color: var(--ink-2); }
   .meta-edit textarea { resize: vertical; }
   .meta-row { display: grid; grid-template-columns: 8rem 1fr; gap: 0.6rem; }
   .authors-edit { display: grid; gap: 0.35rem; }
-  .authors-label { font-size: 0.85rem; color: #52525b; }
+  .authors-label { font-size: 0.85rem; color: var(--ink-2); }
   .author-row { display: flex; gap: 0.5rem; align-items: center; }
-  .author-row input { flex: 1; padding: 0.3rem 0.45rem; border: 1px solid #d4d4d8; border-radius: 0.25rem; font: inherit; }
-  .add-author { justify-self: start; border: 0; background: none; color: #2563eb; padding: 0; font: inherit; cursor: pointer; }
+  .author-row input { flex: 1; }
+  .add-author { justify-self: start; border: 0; background: none; color: var(--accent-ink); padding: 0; font: inherit; cursor: pointer; }
   .meta-actions { display: flex; gap: 0.5rem; }
-  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 50; }
-  .modal { background: #fff; border-radius: 0.5rem; padding: 1.25rem 1.5rem; max-width: 30rem; box-shadow: 0 10px 40px rgba(0,0,0,0.25); }
+  .modal-backdrop { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; z-index: 50; }
+  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.25rem 1.5rem; max-width: 30rem; box-shadow: var(--shadow-lg); }
   .modal h3 { margin: 0 0 0.5rem; }
   .rekey-keys { font-size: 0.95rem; }
-  .rekey-keys code { background: #f3f4f6; padding: 0.1rem 0.3rem; border-radius: 3px; }
+  .rekey-keys code { background: var(--surface-2); padding: 0.1rem 0.3rem; border-radius: 3px; }
   .modal-actions { display: flex; gap: 0.5rem; margin-top: 1rem; }
-  .abstract p { line-height: 1.5; }
-  .pdf iframe { width: 100%; height: 70vh; border: 1px solid #e4e4e7; }
+  .abstract p { line-height: 1.6; max-width: var(--measure); }
+  .pdf iframe { width: 100%; height: 70vh; border: 1px solid var(--line); }
   .dl { font-size: 0.85rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-  .dl .sep { color: #d4d4d8; }
-  .pdf-missing { margin: 1rem 0; padding: 0.75rem 1rem; border: 1px dashed #d4d4d8; border-radius: 0.5rem; background: #fafafa; }
+  .dl .sep { color: var(--border); }
+  .pdf-missing { margin: 1rem 0; padding: 0.75rem 1rem; border: 1px dashed var(--border); border-radius: 0.5rem; background: var(--surface-2); }
   .pdf-missing button { padding: 0.35rem 0.75rem; font-size: 0.85rem; }
   .pdf-missing .muted { margin: 0 0 0.5rem; }
   .pdf-actions { display: flex; gap: 0.5rem; }
-  .provenance { margin: 0 0 0.4rem; color: #6b7280; font-size: 0.8rem; }
-  .fetch-log { margin-top: 0.5rem; font-size: 0.8rem; color: #525252; }
+  .provenance { margin: 0 0 0.4rem; color: var(--muted); font-size: 0.8rem; }
+  .fetch-log { margin-top: 0.5rem; font-size: 0.8rem; color: var(--ink-2); }
   .fetch-log ul { margin: 0.3rem 0 0 1rem; padding: 0; }
-  .fetch-log code { background: #f3f4f6; padding: 0 0.25rem; border-radius: 3px; }
+  .fetch-log code { background: var(--surface-2); padding: 0 0.25rem; border-radius: 3px; }
   .rels { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 1rem; }
   .rels ul { list-style: none; padding: 0; }
-  .rels li { padding: 0.2rem 0; border-bottom: 1px solid #f4f4f5; }
+  .rels li { padding: 0.2rem 0; border-bottom: 1px solid var(--surface-2); }
   h3 { margin: 1rem 0 0.5rem; font-size: 1rem; }
   .enrich { display: flex; gap: 0.75rem; align-items: center; margin: 0.5rem 0; }
   .enrich button { padding: 0.25rem 0.6rem; font-size: 0.85rem; }
   .similar ul { list-style: none; padding: 0; }
   .similar li { padding: 0.2rem 0; display: flex; gap: 0.75rem; }
-  .similar .score { color: #71717a; font-size: 0.8rem; }
-  .err { color: #b91c1c; }
+  .similar .score { color: var(--muted); font-size: 0.8rem; }
+  .err { color: var(--danger); }
 </style>

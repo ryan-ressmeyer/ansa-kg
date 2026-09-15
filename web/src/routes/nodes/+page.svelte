@@ -196,7 +196,7 @@
 </div>
 
 {#if orphanMode && orphanRule}
-  <div class="orphan-bar">
+  <div class="bar warn">
     <span>
       {nodes.length} orphan {typeFilter}{nodes.length === 1 ? '' : 's'}
       <span class="muted">— {orphanRule.label}</span>
@@ -215,7 +215,7 @@
 {/if}
 
 {#if selected.size > 0}
-  <div class="bulk-bar">
+  <div class="bar">
     <span>{selected.size} selected</span>
     <button type="button" class="danger" on:click={deleteSelected} disabled={busy}>
       Delete selected
@@ -272,41 +272,7 @@
 <style>
   .toolbar { display: flex; gap: 1rem; margin-bottom: 1rem; align-items: center; }
   .page-actions { margin-left: auto; }
-  .plugin-filters { margin-bottom: 1rem; padding: 0.5rem 0.75rem; background: #f9fafb; border: 1px solid #e4e4e7; border-radius: 4px; }
-  .bulk-bar {
-    display: flex; gap: 0.75rem; align-items: center;
-    margin-bottom: 0.75rem; padding: 0.5rem 0.75rem;
-    background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 4px;
-    font-size: 0.9rem;
-  }
-  .bulk-bar button {
-    padding: 0.25rem 0.6rem; border: 1px solid #d4d4d8;
-    background: white; border-radius: 3px; cursor: pointer;
-  }
-  .bulk-bar button.danger { color: #b91c1c; border-color: #fca5a5; }
-  .bulk-bar button:disabled { opacity: 0.5; cursor: not-allowed; }
-  .orphan-trigger {
-    padding: 0.25rem 0.6rem; border: 1px solid #d4d4d8;
-    background: white; border-radius: 3px; cursor: pointer;
-  }
-  .orphan-bar {
-    display: flex; gap: 0.75rem; align-items: center;
-    margin-bottom: 0.75rem; padding: 0.5rem 0.75rem;
-    background: #fef9c3; border: 1px solid #fde68a; border-radius: 4px;
-    font-size: 0.9rem;
-  }
-  .orphan-bar .muted { color: #71717a; }
-  .orphan-bar button {
-    padding: 0.25rem 0.6rem; border: 1px solid #d4d4d8;
-    background: white; border-radius: 3px; cursor: pointer;
-  }
-  .orphan-bar button.danger { color: #b91c1c; border-color: #fca5a5; }
-  .orphan-bar button:disabled { opacity: 0.5; cursor: not-allowed; }
-  input, select { padding: 0.25rem 0.5rem; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #e4e4e7; font-size: 0.9rem; }
-  th { background: #f4f4f5; }
-  code { font-size: 0.85rem; }
+  .plugin-filters { margin-bottom: 1rem; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); }
   .select-col { width: 1.5rem; }
   .actions-col { width: 2rem; text-align: right; }
 </style>

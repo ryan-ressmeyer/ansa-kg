@@ -62,10 +62,10 @@
 </section>
 
 <style>
-  section { margin-top: 1.5rem; padding: .8rem; border: 1px solid #e4e4e7; background: #fafafa; }
+  section { margin-top: 1.5rem; padding: .8rem; border: 1px solid var(--line); background: var(--surface-2); }
   form { display: flex; flex-wrap: wrap; gap: .5rem; }
   ul { padding-left: 1.2rem; }
   li { margin: .35rem 0; }
-  small { color: #71717a; margin: 0 .5rem; }
-  .err { color: #b91c1c; }
+  small { color: var(--muted); margin: 0 .5rem; }
+  .err { color: var(--danger); }
 </style>

@@ -244,7 +244,7 @@
 {/if}
 
 {#if selected.size > 0}
-  <div class="bulk-bar">
+  <div class="bar">
     <span>{selected.size} selected</span>
     <button type="button" class="danger" on:click={deleteSelected} disabled={busy}>
       Delete selected
@@ -306,42 +306,10 @@
     display: flex; gap: 0.6rem; align-items: center;
     margin-bottom: 0.75rem; font-size: 0.9rem;
   }
-  .sortbar-label { color: #52525b; }
-  .seg { display: inline-flex; border: 1px solid #d4d4d8; border-radius: 4px; overflow: hidden; }
-  .seg button {
-    padding: 0.2rem 0.6rem; border: none; background: white; cursor: pointer;
-    font-size: 0.85rem; border-right: 1px solid #d4d4d8;
-  }
-  .seg button:last-child { border-right: none; }
-  .seg button.active { background: #2563eb; color: white; }
-  .dir {
-    padding: 0.2rem 0.55rem; border: 1px solid #d4d4d8; background: white;
-    border-radius: 4px; cursor: pointer; font-size: 1rem; line-height: 1;
-  }
-  .count { color: #71717a; margin-left: auto; font-size: 0.85rem; }
-  .plugin-filters {
-    margin-bottom: 1rem; padding: 0.5rem 0.75rem;
-    background: #f9fafb; border: 1px solid #e4e4e7; border-radius: 4px;
-  }
-  .bulk-bar {
-    display: flex; gap: 0.75rem; align-items: center;
-    margin-bottom: 0.75rem; padding: 0.5rem 0.75rem;
-    background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 4px;
-    font-size: 0.9rem;
-  }
-  .bulk-bar button {
-    padding: 0.25rem 0.6rem; border: 1px solid #d4d4d8;
-    background: white; border-radius: 3px; cursor: pointer;
-  }
-  .bulk-bar button.danger { color: #b91c1c; border-color: #fca5a5; }
-  .bulk-bar button:disabled { opacity: 0.5; cursor: not-allowed; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td {
-    text-align: left; padding: 0.4rem 0.6rem;
-    border-bottom: 1px solid #e4e4e7; font-size: 0.9rem;
-  }
-  th { background: #f4f4f5; }
-  code { font-size: 0.85rem; }
+  .sortbar-label { color: var(--ink-2); }
+  .dir { padding: 0.2rem 0.55rem; font-size: 1rem; line-height: 1; }
+  .count { color: var(--muted); margin-left: auto; font-size: 0.85rem; }
+  .plugin-filters { margin-bottom: 1rem; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); }
   .select-col { width: 1.5rem; }
   .actions-col { width: 2rem; text-align: right; }
 </style>

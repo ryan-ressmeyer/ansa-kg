@@ -139,22 +139,22 @@
 </section>
 
 <style>
-  .panel { margin-top: 2rem; padding: 0.75rem 1rem; background: #fafafa; border: 1px solid #e4e4e7; border-radius: 4px; }
+  .panel { margin-top: 2rem; padding: 0.75rem 1rem; background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; }
   header { display: flex; justify-content: space-between; align-items: baseline; }
   h3 { margin: 0; font-size: 1rem; }
-  .add, .cancel { font-size: 0.85rem; background: none; border: none; color: #18181b; cursor: pointer; text-decoration: underline; padding: 0; }
-  .picker { margin-top: 0.5rem; padding: 0.5rem; background: #fff; border: 1px solid #e4e4e7; border-radius: 4px; }
-  .picker input { display: block; width: 100%; padding: 0.3rem 0.5rem; margin-bottom: 0.4rem; border: 1px solid #d4d4d8; border-radius: 4px; box-sizing: border-box; }
+  .add, .cancel { font-size: 0.85rem; background: none; border: none; color: var(--ink); cursor: pointer; text-decoration: underline; padding: 0; }
+  .picker { margin-top: 0.5rem; padding: 0.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; }
+  .picker input { display: block; width: 100%; padding: 0.3rem 0.5rem; margin-bottom: 0.4rem; border: 1px solid var(--border); border-radius: 4px; box-sizing: border-box; }
   .options { list-style: none; padding: 0; margin: 0.5rem 0; max-height: 12rem; overflow-y: auto; }
-  .options li { display: flex; gap: 0.5rem; align-items: center; padding: 0.25rem 0; border-bottom: 1px solid #f4f4f5; }
+  .options li { display: flex; gap: 0.5rem; align-items: center; padding: 0.25rem 0; border-bottom: 1px solid var(--surface-2); }
   .options button { padding: 0.15rem 0.5rem; font-size: 0.8rem; cursor: pointer; }
   ul.members { list-style: none; padding: 0; margin: 0.5rem 0 0; }
-  ul.members li { display: flex; gap: 0.5rem; align-items: center; padding: 0.4rem 0; border-bottom: 1px solid #e4e4e7; font-size: 0.9rem; }
+  ul.members li { display: flex; gap: 0.5rem; align-items: center; padding: 0.4rem 0; border-bottom: 1px solid var(--line); font-size: 0.9rem; }
   ul.members li:last-child { border-bottom: none; }
   .name { font-weight: 500; }
-  .kind { background: #e4e4e7; padding: 0.05rem 0.4rem; border-radius: 3px; font-size: 0.75rem; }
-  .role { color: #52525b; font-size: 0.8rem; }
-  .rm { margin-left: auto; background: none; border: none; color: #dc2626; cursor: pointer; font-size: 1rem; }
-  .muted { color: #71717a; font-size: 0.85rem; }
-  .err { color: #dc2626; }
+  .kind { background: var(--line); padding: 0.05rem 0.4rem; border-radius: 3px; font-size: 0.75rem; }
+  .role { color: var(--ink-2); font-size: 0.8rem; }
+  .rm { margin-left: auto; background: none; border: none; color: var(--danger); cursor: pointer; font-size: 1rem; }
+  .muted { color: var(--muted); font-size: 0.85rem; }
+  .err { color: var(--danger); }
 </style>

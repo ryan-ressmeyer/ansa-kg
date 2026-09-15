@@ -479,74 +479,67 @@
 
 <style>
   .toolbar { display: flex; gap: 1rem; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; }
-  .counts { color: #71717a; font-size: 0.85rem; }
-  .err { color: #b91c1c; font-size: 0.85rem; }
-  .seg { display: inline-flex; border: 1px solid #d4d4d8; border-radius: 4px; overflow: hidden; }
-  .seg button {
-    background: #fff; border: 0; padding: 0.25rem 0.75rem; cursor: pointer;
-    border-right: 1px solid #d4d4d8; font: inherit;
-  }
-  .seg button:last-child { border-right: 0; }
-  .seg button.active { background: #18181b; color: #fff; }
+  .counts { color: var(--muted); font-size: 0.85rem; }
+  .err { color: var(--danger); font-size: 0.85rem; }
   .focus-input { display: flex; gap: 0.35rem; align-items: center; }
   .focus-input input { padding: 0.2rem 0.4rem; font: inherit; min-width: 22rem; }
 
   .canvas-wrap { position: relative; height: calc(100vh - 7rem); }
-  .canvas { position: absolute; inset: 0; border: 1px solid #e4e4e7; border-radius: 4px; background: #fff; }
+  .canvas { position: absolute; inset: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
 
   .detail-panel {
     position: absolute; top: 0.5rem; right: 0.5rem; width: 360px; max-height: calc(100% - 1rem);
-    overflow: auto; background: #fff; border: 1px solid #d4d4d8; border-radius: 6px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 0.75rem; z-index: 5;
+    overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    box-shadow: var(--shadow); padding: 0.75rem; z-index: 5;
   }
   .detail-panel header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
   .detail-panel .x { border: 0; background: transparent; font-size: 1.2rem; cursor: pointer; }
   .detail-panel .type-row { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.25rem; }
-  .detail-panel .type { font-size: 0.8rem; color: #52525b; text-transform: uppercase; letter-spacing: 0.04em; }
+  .detail-panel .type { font-size: 0.8rem; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
   .detail-panel .title { margin: 0.25rem 0 0.25rem; font-size: 1rem; }
-  .detail-panel .id { font-size: 0.75rem; color: #71717a; margin: 0 0 0.5rem; }
-  .detail-panel h4 { margin: 0.75rem 0 0.25rem; font-size: 0.8rem; text-transform: uppercase; color: #52525b; }
+  .detail-panel .id { font-size: 0.75rem; color: var(--muted); margin: 0 0 0.5rem; }
+  .detail-panel h4 { margin: 0.75rem 0 0.25rem; font-size: 0.8rem; text-transform: uppercase; color: var(--ink-2); }
   .props { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
-  .props th { text-align: left; vertical-align: top; padding: 0.15rem 0.4rem 0.15rem 0; color: #52525b; font-weight: 500; }
+  .props th { text-align: left; vertical-align: top; padding: 0.15rem 0.4rem 0.15rem 0; color: var(--ink-2); font-weight: 500; }
   .props td { vertical-align: top; padding: 0.15rem 0; word-break: break-word; }
   .props code { font-size: 0.75rem; }
   .neighbors { list-style: none; padding: 0; margin: 0; font-size: 0.85rem; }
   .neighbors li { display: flex; gap: 0.4rem; align-items: center; padding: 0.1rem 0; }
-  .edge-label { color: #71717a; font-size: 0.75rem; }
+  .edge-label { color: var(--muted); font-size: 0.75rem; }
 
   .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
   .swatch.sm { width: 8px; height: 8px; }
 
   .legend {
     position: absolute; bottom: 0.5rem; left: 0.5rem;
-    background: #fff; border: 1px solid #d4d4d8; border-radius: 6px; padding: 0.5rem;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.06); z-index: 4; max-width: 260px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem;
+    box-shadow: var(--shadow); z-index: 4; max-width: 260px;
   }
-  .legend header { font-size: 0.75rem; color: #52525b; text-transform: uppercase; margin-bottom: 0.25rem; }
+  .legend header { font-size: 0.75rem; color: var(--ink-2); text-transform: uppercase; margin-bottom: 0.25rem; }
   .legend ul { list-style: none; padding: 0; margin: 0; }
   .legend li button {
     width: 100%; display: flex; align-items: center; gap: 0.4rem;
     background: transparent; border: 0; padding: 0.15rem 0.25rem; cursor: pointer;
     font: inherit; text-align: left; border-radius: 3px;
   }
-  .legend li button:hover { background: #f4f4f5; }
+  .legend li button:hover { background: var(--surface-2); }
   .legend li.dim button { opacity: 0.4; }
   .legend .type { flex: 1; font-size: 0.8rem; }
-  .legend .count { font-size: 0.75rem; color: #71717a; }
+  .legend .count { font-size: 0.75rem; color: var(--muted); }
 
   .ctx-menu {
     position: absolute; z-index: 10; min-width: 160px;
-    background: #fff; border: 1px solid #d4d4d8; border-radius: 6px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.12); padding: 0.25rem 0;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    box-shadow: var(--shadow); padding: 0.25rem 0;
     list-style: none; margin: 0;
   }
   .ctx-menu li { padding: 0; }
   .ctx-menu li a, .ctx-menu li button {
     display: block; width: 100%; text-align: left;
     background: transparent; border: 0; padding: 0.35rem 0.75rem;
-    font: inherit; color: #18181b; text-decoration: none; cursor: pointer;
+    font: inherit; color: var(--ink); text-decoration: none; cursor: pointer;
   }
-  .ctx-menu li a:hover, .ctx-menu li button:hover { background: #f4f4f5; }
+  .ctx-menu li a:hover, .ctx-menu li button:hover { background: var(--surface-2); }
 
-  .muted { color: #71717a; font-size: 0.85rem; }
+  .muted { color: var(--muted); font-size: 0.85rem; }
 </style>

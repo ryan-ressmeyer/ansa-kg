@@ -206,19 +206,19 @@
 <style>
   article { max-width: 1100px; margin: 0 auto; }
   .book-header { display: flex; gap: 1.4rem; align-items: flex-start; }
-  .cover { width: 180px; max-height: 270px; object-fit: contain; border: 1px solid #e4e4e7; }
-  h1 { margin: 0; } h2 { color: #52525b; font-size: 1.2rem; font-weight: 400; }
-  .meta, .ids, .subjects { color: #52525b; }
+  .cover { width: 180px; max-height: 270px; object-fit: contain; border: 1px solid var(--line); }
+  h1 { margin: 0; } h2 { color: var(--ink-2); font-size: 1.2rem; font-weight: 400; }
+  .meta, .ids, .subjects { color: var(--ink-2); }
   .ids { display: flex; flex-wrap: wrap; gap: .8rem; font-size: .85rem; }
   .actions, .search, .citation { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
   section { margin-top: 1.5rem; }
-  iframe { width: 100%; height: 72vh; border: 1px solid #d4d4d8; }
-  .editor { padding: 1rem; background: #f4f4f5; display: grid; gap: .6rem; }
+  iframe { width: 100%; height: 72vh; border: 1px solid var(--border); }
+  .editor { padding: 1rem; background: var(--surface-2); display: grid; gap: .6rem; }
   .editor label { display: grid; gap: .2rem; }
   .editor div { display: flex; gap: .6rem; }
   input, textarea { padding: .35rem .5rem; min-width: 12rem; }
   textarea { width: 100%; box-sizing: border-box; }
   .search input, .citation input { flex: 1; }
-  .ok { color: #166534; } .err { color: #b91c1c; }
+  .ok { color: var(--ok); } .err { color: var(--danger); }
   @media (max-width: 650px) { .book-header { display: block; } .cover { width: 120px; float: right; margin-left: 1rem; } }
 </style>

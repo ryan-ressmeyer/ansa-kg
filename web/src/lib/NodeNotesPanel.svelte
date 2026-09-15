@@ -56,16 +56,16 @@
 </section>
 
 <style>
-  .panel { margin-top: 2rem; padding: 0.75rem 1rem; background: #fafafa; border: 1px solid #e4e4e7; border-radius: 4px; }
+  .panel { margin-top: 2rem; padding: 0.75rem 1rem; background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; }
   header { display: flex; justify-content: space-between; align-items: baseline; }
   h3 { margin: 0; font-size: 1rem; }
-  .add { font-size: 0.85rem; color: #18181b; text-decoration: none; }
+  .add { font-size: 0.85rem; color: var(--ink); text-decoration: none; }
   .add:hover { text-decoration: underline; }
   ul { list-style: none; padding: 0; margin: 0.5rem 0 0; }
-  li { padding: 0.5rem 0; border-bottom: 1px solid #e4e4e7; }
+  li { padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
   li:last-child { border-bottom: none; }
-  .tag { background: #e4e4e7; padding: 0.05rem 0.4rem; border-radius: 3px; margin-left: 0.3rem; font-size: 0.75rem; }
-  .preview { color: #52525b; font-size: 0.85rem; margin: 0.25rem 0 0; white-space: pre-wrap; }
-  .muted { color: #71717a; font-size: 0.9rem; }
-  .err { color: #dc2626; }
+  .tag { background: var(--line); padding: 0.05rem 0.4rem; border-radius: 3px; margin-left: 0.3rem; font-size: 0.75rem; }
+  .preview { color: var(--ink-2); font-size: 0.85rem; margin: 0.25rem 0 0; white-space: pre-wrap; }
+  .muted { color: var(--muted); font-size: 0.9rem; }
+  .err { color: var(--danger); }
 </style>
