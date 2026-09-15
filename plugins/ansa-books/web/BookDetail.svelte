@@ -215,10 +215,15 @@
   iframe { width: 100%; height: 72vh; border: 1px solid var(--border); }
   .editor { padding: 1rem; background: var(--surface-2); display: grid; gap: .6rem; }
   .editor label { display: grid; gap: .2rem; }
-  .editor div { display: flex; gap: .6rem; }
-  input, textarea { padding: .35rem .5rem; min-width: 12rem; }
+  .editor div { display: flex; gap: .6rem; flex-wrap: wrap; }
+  input, textarea { min-width: 0; }
+  .editor input { flex: 1 1 8rem; }
   textarea { width: 100%; box-sizing: border-box; }
   .search input, .citation input { flex: 1; }
   .ok { color: var(--ok); } .err { color: var(--danger); }
-  @media (max-width: 650px) { .book-header { display: block; } .cover { width: 120px; float: right; margin-left: 1rem; } }
+  @media (max-width: 650px) {
+    .book-header { display: block; }
+    .cover { width: 120px; float: right; margin-left: 1rem; }
+    iframe { height: calc(100dvh - 12rem); min-height: 20rem; }
+  }
 </style>

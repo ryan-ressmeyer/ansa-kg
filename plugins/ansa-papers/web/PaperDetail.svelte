@@ -7,6 +7,10 @@
   export let node;       // paper node from /nodes/{id}
   export let neighbors;  // result of /nodes/{id}/neighbors
 
+  // Phone layout only: which pane is showing. Desktop shows all panes side
+  // by side and ignores this (the tab bar is display:none there).
+  let tab = 'paper'; // 'paper' | 'pdf' | 'scratchpad'
+
   $: props = node?.properties ?? {};
 
   // Suffix with content_hash as a query param so the iframe re-fetches after
@@ -340,7 +344,13 @@
   style="display:none"
 />
 
-<div class="split">
+<div class="seg tabs" role="tablist" aria-label="Paper sections">
+  <button type="button" role="tab" data-tab="paper" aria-selected={tab === 'paper'} class:active={tab === 'paper'} on:click={() => (tab = 'paper')}>Paper</button>
+  <button type="button" role="tab" data-tab="pdf" aria-selected={tab === 'pdf'} class:active={tab === 'pdf'} on:click={() => (tab = 'pdf')}>PDF</button>
+  <button type="button" role="tab" data-tab="scratchpad" aria-selected={tab === 'scratchpad'} class:active={tab === 'scratchpad'} on:click={() => (tab = 'scratchpad')}>Scratchpad</button>
+</div>
+
+<div class="split tab-{tab}">
   <article class="paper">
     <header>
       <h1>{props.title || '(untitled)'}</h1>
@@ -637,9 +647,28 @@
     flex: 1;
     overflow: auto;
   }
+  .tabs { display: none; margin-bottom: 1rem; }
   @media (max-width: 900px) {
+    .tabs { display: inline-flex; }
     .split { grid-template-columns: minmax(0, 1fr); }
-    .scratchpad { position: static; height: 60vh; }
+    .scratchpad { position: static; height: auto; }
+    /* Paper tab: everything but the PDF viewer and the scratchpad */
+    .tab-paper .scratchpad,
+    .tab-paper section.pdf,
+    .tab-paper section.pdf-missing { display: none; }
+    /* PDF tab: only the PDF section, viewer as tall as the screen allows */
+    .tab-pdf .scratchpad { display: none; }
+    /* :global so child-component roots (AttachmentsPanel) are matched too */
+    .tab-pdf .paper > :global(:not(.pdf):not(.pdf-missing)) { display: none; }
+    .tab-pdf section.pdf h3, .tab-pdf section.pdf-missing h3 { margin-top: 0; }
+    .tab-pdf .pdf iframe { height: calc(100dvh - 14rem); min-height: 20rem; }
+    /* Scratchpad tab: editor gets the screen */
+    .tab-scratchpad .paper { display: none; }
+    .tab-scratchpad .scratchpad { height: calc(100dvh - 10rem); min-height: 20rem; }
+  }
+  @media (max-width: 639px) {
+    .rels { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+    .meta-row { grid-template-columns: minmax(0, 1fr); }
   }
   header h1 { margin: 0 0 0.25rem; }
   .meta { color: var(--ink-2); margin: 0.25rem 0; }
@@ -662,7 +691,7 @@
   .add-author { justify-self: start; border: 0; background: none; color: var(--accent-ink); padding: 0; font: inherit; cursor: pointer; }
   .meta-actions { display: flex; gap: 0.5rem; }
   .modal-backdrop { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; z-index: 50; }
-  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.25rem 1.5rem; max-width: 30rem; box-shadow: var(--shadow-lg); }
+  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.25rem 1.5rem; max-width: min(30rem, calc(100vw - 2rem)); box-shadow: var(--shadow-lg); }
   .modal h3 { margin: 0 0 0.5rem; }
   .rekey-keys { font-size: 0.95rem; }
   .rekey-keys code { background: var(--surface-2); padding: 0.1rem 0.3rem; border-radius: 3px; }

@@ -82,7 +82,7 @@
 {/if}
 
 <style>
-  header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem 1rem; flex-wrap: wrap; }
   h2 { margin: 0; }
   .meta { font-size: 0.85rem; color: var(--muted); display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
   .tag { background: var(--line); padding: 0.05rem 0.4rem; border-radius: 3px; }
