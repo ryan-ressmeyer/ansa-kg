@@ -42,6 +42,10 @@
   // Type visibility (legend toggles)
   let typeVisible = {};
 
+  // Legend is always shown on desktop; on phones it collapses behind a
+  // button so it doesn't cover the canvas.
+  let legendOpen = false;
+
   // Init from URL params
   function readUrl(url) {
     const m = url.searchParams.get('mode');
@@ -238,8 +242,11 @@
     const pos = evt.renderedPosition || evt.position;
     // Cytoscape gives us rendered coords inside the container; the menu
     // is positioned in container-local space.
-    ctxX = pos.x;
-    ctxY = pos.y;
+    // Clamp so the menu never opens past the canvas edge (matters on phones).
+    const w = container?.clientWidth ?? Infinity;
+    const h = container?.clientHeight ?? Infinity;
+    ctxX = Math.max(0, Math.min(pos.x, w - 180));
+    ctxY = Math.max(0, Math.min(pos.y, h - 200));
     ctxOpen = true;
   }
 
@@ -361,6 +368,7 @@
   if (container?.contains(e.target)) e.preventDefault();
 }} />
 
+<div class="page">
 <h2>Graph</h2>
 
 <div class="toolbar">
@@ -461,8 +469,17 @@
     </aside>
   {/if}
 
-  <aside class="legend">
-    <header><strong>Legend</strong></header>
+  <button
+    type="button"
+    class="legend-toggle"
+    class:hidden={legendOpen}
+    on:click={() => (legendOpen = true)}
+  >Legend</button>
+  <aside class="legend" class:open={legendOpen}>
+    <header>
+      <strong>Legend</strong>
+      <button type="button" class="x" aria-label="Close legend" on:click={() => (legendOpen = false)}>×</button>
+    </header>
     <ul>
       {#each legendRows as row}
         <li class:dim={!row.visible}>
@@ -476,16 +493,20 @@
     </ul>
   </aside>
 </div>
+</div>
 
 <style>
+  .page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+  .page > h2 { flex: none; }
+  .page > .toolbar { flex: none; }
   .toolbar { display: flex; gap: 1rem; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; }
   .counts { color: var(--muted); font-size: 0.85rem; }
   .err { color: var(--danger); font-size: 0.85rem; }
-  .focus-input { display: flex; gap: 0.35rem; align-items: center; }
-  .focus-input input { padding: 0.2rem 0.4rem; font: inherit; min-width: 22rem; }
+  .focus-input { display: flex; gap: 0.35rem; align-items: center; flex: 1 1 16rem; flex-wrap: wrap; }
+  .focus-input input { flex: 1 1 10rem; padding: 0.2rem 0.4rem; }
 
-  .canvas-wrap { position: relative; height: calc(100vh - 7rem); }
-  .canvas { position: absolute; inset: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
+  .canvas-wrap { position: relative; flex: 1; min-height: 16rem; }
+  .canvas { position: absolute; inset: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); touch-action: none; }
 
   .detail-panel {
     position: absolute; top: 0.5rem; right: 0.5rem; width: 360px; max-height: calc(100% - 1rem);
@@ -515,7 +536,10 @@
     background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem;
     box-shadow: var(--shadow); z-index: 4; max-width: 260px;
   }
-  .legend header { font-size: 0.75rem; color: var(--ink-2); text-transform: uppercase; margin-bottom: 0.25rem; }
+  .legend header { display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; color: var(--ink-2); text-transform: uppercase; margin-bottom: 0.25rem; }
+  .legend header .x { display: none; border: 0; background: transparent; font-size: 1.1rem; line-height: 1; padding: 0 0.2rem; }
+  .legend-toggle { display: none; position: absolute; bottom: 0.5rem; left: 0.5rem; z-index: 4; font-size: 0.8rem; box-shadow: var(--shadow); }
+  .legend-toggle.hidden { display: none; }
   .legend ul { list-style: none; padding: 0; margin: 0; }
   .legend li button {
     width: 100%; display: flex; align-items: center; gap: 0.4rem;
@@ -542,4 +566,24 @@
   .ctx-menu li a:hover, .ctx-menu li button:hover { background: var(--surface-2); }
 
   .muted { color: var(--muted); font-size: 0.85rem; }
+
+  @media (max-width: 767px) {
+    .toolbar { gap: 0.5rem 0.75rem; }
+    .counts { width: 100%; }
+    /* detail becomes a bottom sheet */
+    .detail-panel {
+      top: auto; right: 0; left: 0; bottom: 0;
+      width: auto; max-height: 55%;
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      border-bottom: 0;
+      box-shadow: var(--shadow-lg);
+      padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    }
+    /* legend collapses behind a button */
+    .legend { display: none; }
+    .legend.open { display: block; max-width: calc(100% - 1rem); }
+    .legend header .x { display: inline-block; }
+    .legend-toggle { display: inline-block; }
+    .legend-toggle.hidden { display: none; }
+  }
 </style>
