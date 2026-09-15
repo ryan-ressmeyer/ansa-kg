@@ -58,14 +58,20 @@
 {:else if filtered.length === 0}
   <p class="muted">No notes match.</p>
 {:else}
-  <table>
+  <table class="rows">
     <thead>
       <tr><th>title</th><th>tags</th><th>updated</th></tr>
     </thead>
     <tbody>
       {#each filtered as n}
         <tr>
-          <td><a href="/notes/{n.id}">{n.properties?.title ?? n.id.slice(0, 8)}</a></td>
+          <td class="primary">
+            <a href="/notes/{n.id}">{n.properties?.title ?? n.id.slice(0, 8)}</a>
+            <div class="sub">
+              {#if (n.properties?.tags ?? []).length}<span>{#each (n.properties?.tags ?? []) as t}<span class="tag">{t}</span>{/each}</span>{/if}
+              {#if n.updated_at}<span>{new Date(n.updated_at).toLocaleDateString()}</span>{/if}
+            </div>
+          </td>
           <td>
             {#each (n.properties?.tags ?? []) as t}<span class="tag">{t}</span>{/each}
           </td>
@@ -79,8 +85,8 @@
 <style>
   header { display: flex; justify-content: space-between; align-items: baseline; }
   h2 { margin: 0; }
-  .controls { display: flex; gap: 0.75rem; margin: 1rem 0; }
-  input[type="search"] { width: 20rem; }
+  .controls { display: flex; gap: 0.75rem; margin: 1rem 0; flex-wrap: wrap; }
+  .controls input { flex: 1 1 12rem; }
   .tag { background: var(--line); padding: 0.05rem 0.4rem; border-radius: 3px; margin-right: 0.25rem; font-size: 0.8rem; }
   .err { color: var(--danger); }
   .muted { color: var(--muted); }

@@ -290,3 +290,34 @@ tbody tr:hover { background: var(--surface-2); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* ---- responsive list tables --------------------------------------------
+ * <table class="rows">: on phones the header disappears and each row becomes
+ * a stacked entry — the `td.primary` cell (which may carry a `.sub` line of
+ * secondary facts, hidden on desktop) plus optional `td.select-col` and
+ * `td.actions-col`. Every other cell is hidden. */
+table.rows .sub { display: none; }
+
+@media (max-width: 639px) {
+  table.rows, table.rows tbody { display: block; width: 100%; }
+  table.rows thead { display: none; }
+  table.rows tr {
+    display: flex; gap: 0.6rem; align-items: flex-start;
+    padding: 0.6rem 0; border-bottom: 1px solid var(--line);
+  }
+  table.rows tbody tr:hover { background: none; }
+  table.rows td { display: none; border: 0; padding: 0; }
+  table.rows td.select-col,
+  table.rows td.primary,
+  table.rows td.actions-col { display: block; }
+  table.rows td.primary { flex: 1; min-width: 0; font-size: 0.95rem; overflow-wrap: anywhere; }
+  table.rows td.select-col { padding-top: 0.15rem; width: auto; }
+  table.rows td.actions-col { width: auto; margin-left: auto; }
+  table.rows .sub {
+    display: flex; flex-wrap: wrap; gap: 0.2rem 0.5rem;
+    margin-top: 0.2rem; color: var(--muted); font-size: 0.8rem;
+  }
+  table.rows .sub > * + *::before { content: '·'; margin-right: 0.5rem; color: var(--muted-2); }
+  table.rows .sub code { font-size: 0.78rem; }
+  table.rows .sub .chip, table.rows .sub .tag { font-size: 0.7rem; }
+}

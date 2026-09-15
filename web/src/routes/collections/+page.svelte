@@ -43,14 +43,21 @@
 {:else if collections.length === 0}
   <p class="muted">No collections.</p>
 {:else}
-  <table>
+  <table class="rows">
     <thead>
       <tr><th>name</th><th>kind</th><th>status</th><th>members</th><th>updated</th></tr>
     </thead>
     <tbody>
       {#each collections as c}
         <tr>
-          <td><a href="/collections/{c.id}">{c.properties?.name ?? c.id.slice(0, 8)}</a></td>
+          <td class="primary">
+            <a href="/collections/{c.id}">{c.properties?.name ?? c.id.slice(0, 8)}</a>
+            <div class="sub">
+              {#if c.properties?.kind}<span class="chip">{c.properties.kind}</span>{/if}
+              {#if c.properties?.status}<span>{c.properties.status}</span>{/if}
+              <span>{c.member_count ?? 0} member{(c.member_count ?? 0) === 1 ? '' : 's'}</span>
+            </div>
+          </td>
           <td>{#if c.properties?.kind}<span class="chip">{c.properties.kind}</span>{/if}</td>
           <td>{c.properties?.status ?? ''}</td>
           <td>{c.member_count ?? 0}</td>
@@ -64,7 +71,8 @@
 <style>
   header { display: flex; justify-content: space-between; align-items: baseline; }
   h2 { margin: 0; }
-  .controls { display: flex; gap: 0.75rem; margin: 1rem 0; }
+  .controls { display: flex; gap: 0.75rem; margin: 1rem 0; flex-wrap: wrap; }
+  .controls input { flex: 1 1 12rem; }
   .chip { background: var(--line); padding: 0.05rem 0.4rem; border-radius: 3px; font-size: 0.75rem; }
   .err { color: var(--danger); }
   .muted { color: var(--muted); }

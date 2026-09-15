@@ -2,7 +2,7 @@
   export let nodes = [];
 </script>
 
-<table>
+<table class="rows">
   <thead>
     <tr>
       <th>title</th>
@@ -13,7 +13,13 @@
   <tbody>
     {#each nodes as n}
       <tr>
-        <td><a href="/notes/{n.id}">{n.properties?.title ?? n.id.slice(0, 8)}</a></td>
+        <td class="primary">
+          <a href="/notes/{n.id}">{n.properties?.title ?? n.id.slice(0, 8)}</a>
+          <div class="sub">
+            {#if (n.properties?.tags ?? []).length}<span>{#each (n.properties?.tags ?? []) as t}<span class="tag">{t}</span>{/each}</span>{/if}
+            {#if n.updated_at}<span>{new Date(n.updated_at).toLocaleDateString()}</span>{/if}
+          </div>
+        </td>
         <td>
           {#each (n.properties?.tags ?? []) as t}
             <span class="tag">{t}</span>

@@ -11,7 +11,7 @@
   export let rowActions = () => [];
 </script>
 
-<table>
+<table class="rows">
   <thead>
     <tr>
       <th class="select-col">
@@ -35,7 +35,14 @@
           />
         </td>
         <td>{n.properties?.year ?? ''}</td>
-        <td><a href="/nodes/{n.id}">{n.properties?.title ?? n.id.slice(0, 8)}</a></td>
+        <td class="primary">
+          <a href="/nodes/{n.id}">{n.properties?.title ?? n.id.slice(0, 8)}</a>
+          <div class="sub">
+            {#if n.properties?.citekey}<code>{n.properties.citekey}</code>{/if}
+            {#if n.properties?.year}<span>{n.properties.year}</span>{/if}
+            {#if n.properties?.pdf}<span>PDF ✓</span>{/if}
+          </div>
+        </td>
         <td>
           {#if n.properties?.doi}
             <a href="https://doi.org/{n.properties.doi}" target="_blank" rel="noopener">{n.properties.doi}</a>

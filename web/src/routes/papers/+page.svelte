@@ -253,7 +253,7 @@
   </div>
 {/if}
 
-<table>
+<table class="rows">
   <thead>
     <tr>
       <th class="select-col">
@@ -280,7 +280,14 @@
         </td>
         <td><code>{p.citekey || ''}</code></td>
         <td>{p.year ?? ''}</td>
-        <td><a href="/nodes/{n.id}">{p.title || n.id.slice(0, 8)}</a></td>
+        <td class="primary">
+          <a href="/nodes/{n.id}">{p.title || n.id.slice(0, 8)}</a>
+          <div class="sub">
+            {#if p.citekey}<code>{p.citekey}</code>{/if}
+            {#if p.year}<span>{p.year}</span>{/if}
+            {#if p.pdf}<span>PDF ✓</span>{/if}
+          </div>
+        </td>
         <td>
           {#if p.doi}
             <a href="https://doi.org/{p.doi}" target="_blank" rel="noopener noreferrer">
@@ -303,7 +310,7 @@
   .toolbar input.grow { flex: 1 1 220px; min-width: 180px; padding: 0.3rem 0.5rem; }
   .page-actions { margin-left: auto; }
   .sortbar {
-    display: flex; gap: 0.6rem; align-items: center;
+    display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;
     margin-bottom: 0.75rem; font-size: 0.9rem;
   }
   .sortbar-label { color: var(--ink-2); }

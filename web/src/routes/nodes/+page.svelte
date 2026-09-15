@@ -235,7 +235,7 @@
     {rowActions}
   />
 {:else}
-  <table>
+  <table class="rows">
     <thead>
       <tr>
         <th class="select-col">
@@ -260,8 +260,11 @@
           </td>
           <td>{n.type}</td>
           <td><a href="/nodes/{n.id}"><code>{n.id.slice(0, 8)}</code></a></td>
-          <td>{n.properties?.title || n.properties?.name || ''}</td>
-          <td>{n.provenance}</td>
+          <td class="primary">
+            <a href="/nodes/{n.id}">{n.properties?.title || n.properties?.name || n.id.slice(0, 8)}</a>
+            <div class="sub"><span>{n.type}</span><code>{n.id.slice(0, 8)}</code><span>{n.provenance}</span></div>
+          </td>
+          <td class="prov">{n.provenance}</td>
           <td class="actions-col"><RowActions actions={rowActions(n)} /></td>
         </tr>
       {/each}
@@ -270,9 +273,11 @@
 {/if}
 
 <style>
-  .toolbar { display: flex; gap: 1rem; margin-bottom: 1rem; align-items: center; }
+  .toolbar { display: flex; gap: 0.75rem 1rem; margin-bottom: 1rem; align-items: center; flex-wrap: wrap; }
+  .toolbar > input { flex: 1 1 12rem; }
   .page-actions { margin-left: auto; }
   .plugin-filters { margin-bottom: 1rem; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); }
   .select-col { width: 1.5rem; }
+  .prov { white-space: nowrap; }
   .actions-col { width: 2rem; text-align: right; }
 </style>

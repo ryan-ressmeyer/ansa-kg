@@ -115,7 +115,7 @@
 {:else if filtered.length === 0}
   <p class="muted">No authors{search ? ' match the search' : ''}.</p>
 {:else}
-  <table>
+  <table class="rows">
     <thead>
       <tr>
         <th class="select-col">
@@ -137,9 +137,12 @@
               on:change={() => toggleSelected(n.id)}
             />
           </td>
-          <td><a href="/nodes/{n.id}">{n.properties?.name ?? n.id.slice(0, 8)}</a></td>
+          <td class="primary">
+            <a href="/nodes/{n.id}">{n.properties?.name ?? n.id.slice(0, 8)}</a>
+            <div class="sub"><code>{n.id.slice(0, 8)}</code><span>{n.provenance}</span></div>
+          </td>
           <td><code>{n.id.slice(0, 8)}</code></td>
-          <td>{n.provenance}</td>
+          <td class="prov">{n.provenance}</td>
           <td class="actions-col"><RowActions actions={rowActions(n)} /></td>
         </tr>
       {/each}
@@ -149,8 +152,10 @@
 
 <style>
   .toolbar { display: flex; gap: 1rem; margin-bottom: 1rem; align-items: center; }
+  .toolbar > input { flex: 1 1 12rem; }
   .count { margin-left: auto; font-size: 0.85rem; }
   .select-col { width: 1.5rem; }
+  .prov { white-space: nowrap; }
   .actions-col { width: 2rem; text-align: right; }
   .muted { color: var(--muted); }
   .err { color: var(--danger); }

@@ -73,6 +73,6 @@
 
 <style>
   .toolbar { display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: .8rem; }
-  .toolbar > input { flex: 1; min-width: 16rem; padding: .35rem .5rem; }
+  .toolbar > input { flex: 1 1 12rem; }
   .filters { margin-bottom: 1rem; padding: .6rem; background: var(--surface-2); border: 1px solid var(--line); }
 </style>
