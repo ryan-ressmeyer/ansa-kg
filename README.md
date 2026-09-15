@@ -154,7 +154,7 @@ plugins/
 ├── ansa-books/         # edition books + ISBN metadata + OCR + web slots
 ├── ansa-notes/         # note schema + note_of edge + CRUD
 └── ansa-collections/   # collection + in_collection edges
-web/                    # SvelteKit shell
+web/                    # SvelteKit shell (src/app.css = design tokens + base styles; responsive, dark-mode aware)
 nix/                    # flake + uv2nix package + NixOS module
 ```
 
