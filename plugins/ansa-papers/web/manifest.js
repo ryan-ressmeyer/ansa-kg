@@ -28,8 +28,8 @@ export const slots = {
 // action. Direction matches the server: `incoming` means the node would
 // be the edge's target; `outgoing` means the source.
 // Per-node-type visual style for the graph view. `labelProp` names a property
-// to render as the node label (null = never labeled). `labelPriority` drives
-// zoom-based label visibility — higher = visible at more zoom levels.
+// to render as the node label (null = never labeled). `labelPriority` breaks
+// screen-space label collision ties — higher wins when proximity is equal.
 export const nodeStyles = {
   paper:          { color: '#3b82f6', shape: 'ellipse',   size: 22, labelProp: 'title',    labelPriority: 10 },
   author:         { color: '#a1a1aa', shape: 'ellipse',   size: 8,  labelProp: 'name',     labelPriority: 1 },

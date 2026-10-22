@@ -101,7 +101,7 @@ let
     sourceRoot = "source/web";
 
     # Updated by Nix on first build (and on any package-lock.json change).
-    npmDepsHash = "sha256-ZWlt1oE6eLMQUeGtmizCshvgZwc1fq/au7wehoFCyXE=";
+    npmDepsHash = "sha256-ePJJ+bcv4zaFeLpZoey3X6nHAGcBHFiZDaGTOcSkA1Q=";
 
     installPhase = ''
       runHook preInstall

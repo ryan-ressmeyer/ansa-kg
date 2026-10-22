@@ -54,6 +54,43 @@ cd web && npm install && npm run build
 # the daemon mounts web/build/ at / on next start
 ```
 
+For local graph development, create a separate synthetic database (640 nodes,
+1,840 edges, including disconnected nodes and a dense cluster). The seeder
+requires a new `ansa-graph-*` directory and refuses to overwrite one:
+
+```bash
+uv run python tools/seed_graph_explorer.py --sandbox /tmp/ansa-graph-demo
+ANSA_STORAGE_ROOT=/tmp/ansa-graph-demo/storage uv run ansa serve \
+  --host 127.0.0.1 --port 7327 --db sqlite:////tmp/ansa-graph-demo/graph.db
+# in another shell, from web/
+npm run dev
+```
+
+Vite proxies `/api` to the local daemon; `/nodes` remains a web route. The graph
+loads all non-transient nodes and their induced edges. Legend type toggles,
+Only, and Show all types change visibility without rearranging positions; Show
+all types keeps manually hidden nodes hidden. Legacy `?type=` links set the
+legend state. Re-layout is explicit. A worker runs a component-aware force
+layout while the toolbar shows an indeterminate progress indicator; settled
+positions are saved for reloads in this browser session (up to 5,000 nodes).
+The home graph uses Sigma 4.0.3/WebGL and Graphology. Nodes, strokes, arrows,
+and text retain screen-pixel sizes when zooming. Labels are placed without
+overlap in the visible canvas, with selected and neighboring nodes first;
+background labels disappear while a node is selected. The cache reuses legacy
+Cytoscape node positions but resets its incompatible pan/zoom once; subsequent
+Sigma views restore both positions and camera.
+Search matches titles, names, citekeys, and filenames in the loaded graph, even
+when a node is hidden. Selecting a match reveals and centers it. Hovering or
+selecting a node emphasizes its immediate relationships; Focus selection shows
+only that node's neighborhood without reloading or rearranging the graph. Clear
+focus restores the browse camera and type visibility. Choosing a search result
+outside focus exits focus before centering the result. The selection preview
+shows paper metadata and a short abstract, with grouped, direction-aware
+connections. Choose a connection to preview and center it without leaving the
+graph, or use Open paper/Open page to navigate; a PDF link appears when a local
+file is available. UUID and raw properties are under a disclosure. Additional
+connections can be revealed in batches.
+
 A NixOS module (`services.ansa`) is shipped in `nix/` for running as a system service.
 
 ### Optional: automatic PDF fetch
