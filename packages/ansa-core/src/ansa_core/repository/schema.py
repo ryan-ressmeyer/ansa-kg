@@ -17,7 +17,10 @@ from sqlalchemy import (
     MetaData,
     String,
     Table,
+    literal_column,
 )
+
+from ansa_core.identifiers import sqlite_canonical_doi
 
 metadata = MetaData()
 
@@ -50,6 +53,36 @@ nodes = Table(
     Column("updated_at", DateTime(timezone=True), nullable=False),
     Index("ix_nodes_type", "type"),
 )
+
+IDENTIFIER_FIELDS = frozenset({"citekey", "doi"})
+DOI_FIELDS = frozenset({"doi", "target_doi"})
+
+
+def identifier_column(field: str, table=nodes):
+    """JSON identifier expression with a literal path for SQLite's planner."""
+    if field not in IDENTIFIER_FIELDS | DOI_FIELDS:
+        raise ValueError(f"not an identifier property: {field!r}")
+    return table.c.properties[literal_column(f"'$.\"{field}\"'")]
+
+
+# Non-unique: keep legacy data intact and detect ambiguity at read time. The
+# type column also supports queries scoped to papers or citation candidates.
+IDENTIFIER_INDEXES = (
+    Index("ix_nodes_citekey", identifier_column("citekey").as_string(), nodes.c.type),
+    Index("ix_nodes_doi", identifier_column("doi").as_string(), nodes.c.type),
+    Index(
+        "ix_nodes_canonical_doi",
+        sqlite_canonical_doi(identifier_column("doi").as_string()),
+        nodes.c.type,
+    ),
+    Index(
+        "ix_nodes_canonical_target_doi",
+        sqlite_canonical_doi(identifier_column("target_doi").as_string()),
+        nodes.c.type,
+    ),
+)
+for index in IDENTIFIER_INDEXES:
+    index.ddl_if(dialect="sqlite")
 
 edges = Table(
     "edges",

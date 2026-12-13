@@ -32,9 +32,10 @@ def ansa_register_schemas(registry: TypeRegistry) -> None:
 
 @hookimpl
 def ansa_register_cli_commands(cli) -> None:
-    from ansa_collections.cli import collection
+    if "collection" not in cli.commands:
+        from ansa_collections.cli import collection
 
-    cli.add_command(collection)
+        cli.add_command(collection)
 
 
 @hookimpl

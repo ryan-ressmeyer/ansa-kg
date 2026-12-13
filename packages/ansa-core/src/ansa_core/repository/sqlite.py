@@ -1,17 +1,73 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Iterable, Iterator
 from datetime import datetime, timezone
-from typing import Iterable
 from uuid import UUID
 
-from sqlalchemy import Engine, and_, create_engine, delete, event, select, text, update
+from pydantic import TypeAdapter
+from sqlalchemy import (
+    Engine,
+    String,
+    and_,
+    create_engine,
+    delete,
+    event,
+    func,
+    literal,
+    select,
+    text,
+    type_coerce,
+    update,
+)
 from sqlalchemy.engine import Row
 from sqlalchemy.pool import StaticPool
 
 from ansa_core.models import Edge, Node
 from ansa_core.repository.migrations import upgrade_to_head, verify_at_head
 from ansa_core.repository.schema import FTS_DDL, FTS_TABLE_NAME, edges, metadata, nodes
+
+SUMMARY_DROP_PROPS = ("_raw", "embedding", "text")
+
+
+def _project_properties(*, summary: bool, fields: set[str] | None):
+    props = nodes.c.properties
+    if fields is None:
+        if not summary:
+            return props
+        projected = func.json_remove(props, *(f"$.{key}" for key in SUMMARY_DROP_PROPS))
+    elif not fields:
+        projected = func.json_object()
+    else:
+        # Match bound top-level keys, not paths. Use JSON text for both key and
+        # value so NULs, booleans, and wide integers survive SQLite conversion.
+        item = func.json_each(props).table_valued("key")
+        key = func.json_quote(item.c.key, type_=String)
+        # Older SQLite needs \u0022 for quotes inside a path segment. Exclude
+        # the closing quote when replacing, in case the key ends in a backslash.
+        path = literal("$.") + func.replace(
+            func.substr(key, 1, func.length(key) - 1), r'\"', r"\u0022",
+        ) + '"'
+        value = props.op("->")(path.self_group())
+        members = func.group_concat(key + ":" + value)
+        projected = (
+            select(literal("{") + func.coalesce(members, "") + "}")
+            .where(item.c.key.in_(sorted(fields)))
+            .correlate(nodes)
+            .scalar_subquery()
+        )
+    return type_coerce(projected, props.type).label("properties")
+
+
+def node_columns(*, summary: bool = False, fields: set[str] | None = None):
+    """Columns for a Node-shaped SELECT on `nodes`, optionally projecting properties.
+
+    Explicit fields (including an empty set) override summary. Without either,
+    select the original column unchanged.
+    """
+    props = nodes.c.properties
+    projection = _project_properties(summary=summary, fields=fields)
+    return tuple(projection if col is props else col for col in nodes.c)
 
 
 def _ensure_aware(dt: datetime) -> datetime:
@@ -96,10 +152,13 @@ class SQLiteRepository:
             )
         return node
 
-    def get_node(self, node_id: UUID) -> Node | None:
+    def get_node(
+        self, node_id: UUID, *, summary: bool = False, fields: set[str] | None = None,
+    ) -> Node | None:
         with self.engine.connect() as conn:
             row = conn.execute(
-                select(nodes).where(nodes.c.id == str(node_id))
+                select(*node_columns(summary=summary, fields=fields))
+                .where(nodes.c.id == str(node_id))
             ).first()
         return _row_to_node(row) if row else None
 
@@ -124,9 +183,10 @@ class SQLiteRepository:
         return result.rowcount > 0
 
     def list_nodes(
-        self, *, type: str | None = None, limit: int | None = None
+        self, *, type: str | None = None, limit: int | None = None,
+        summary: bool = False, fields: set[str] | None = None,
     ) -> list[Node]:
-        stmt = select(nodes)
+        stmt = select(*node_columns(summary=summary, fields=fields))
         if type is not None:
             stmt = stmt.where(nodes.c.type == type)
         stmt = stmt.order_by(nodes.c.created_at)
@@ -134,6 +194,36 @@ class SQLiteRepository:
             stmt = stmt.limit(limit)
         with self.engine.connect() as conn:
             return [_row_to_node(r) for r in conn.execute(stmt)]
+
+    def count_nodes(self, *, types: Iterable[str]) -> int:
+        stmt = select(func.count()).select_from(nodes).where(nodes.c.type.in_(types))
+        with self.engine.connect() as conn:
+            return conn.execute(stmt).scalar_one()
+
+    def list_nodes_with_incoming_counts(
+        self, *, type: str, edge_type: str, limit: int | None = None,
+    ) -> list[tuple[Node, int]]:
+        stmt = (
+            select(nodes, func.count(edges.c.target_id).label("edge_count"))
+            .outerjoin(edges, and_(edges.c.target_id == nodes.c.id, edges.c.type == edge_type))
+            .where(nodes.c.type == type)
+            .group_by(nodes.c.id)
+            .order_by(nodes.c.created_at)
+        )
+        if limit is not None:
+            stmt = stmt.limit(limit)
+        with self.engine.connect() as conn:
+            return [(_row_to_node(r), r.edge_count) for r in conn.execute(stmt)]
+
+    def incoming_counts_by_type(self, node_id: UUID, *, edge_type: str) -> dict[str, int]:
+        stmt = (
+            select(nodes.c.type, func.count())
+            .join_from(edges, nodes, edges.c.source_id == nodes.c.id)
+            .where(edges.c.target_id == str(node_id), edges.c.type == edge_type)
+            .group_by(nodes.c.type)
+        )
+        with self.engine.connect() as conn:
+            return dict(conn.execute(stmt).tuples().all())
 
     # ---- edges ----------------------------------------------------------
 
@@ -195,73 +285,52 @@ class SQLiteRepository:
         *,
         edge_type: str | None = None,
         direction: str = "both",
+        summary: bool = False,
+        fields: set[str] | None = None,
+        neighbor_type: str | None = None,
+        limit: int | None = None,
     ) -> Iterable[tuple[Edge, Node]]:
         if direction not in ("out", "in", "both"):
             raise ValueError(f"direction must be out|in|both, got {direction!r}")
-        sid = str(node_id)
+        props = _project_properties(summary=summary, fields=fields)
+        if props is not nodes.c.properties:
+            props = props.label("node_properties")
         out: list[tuple[Edge, Node]] = []
         with self.engine.connect() as conn:
-            if direction in ("out", "both"):
+            for flow, anchor, neighbor in (
+                ("out", edges.c.source_id, edges.c.target_id),
+                ("in", edges.c.target_id, edges.c.source_id),
+            ):
+                if direction not in (flow, "both"):
+                    continue
                 stmt = (
-                    select(edges, nodes)
-                    .join(nodes, nodes.c.id == edges.c.target_id)
-                    .where(edges.c.source_id == sid)
-                )
-                if edge_type:
-                    stmt = stmt.where(edges.c.type == edge_type)
-                for row in conn.execute(stmt):
-                    edge_row = row._mapping
-                    out.append(
-                        (
-                            Edge(
-                                id=UUID(edge_row[edges.c.id]),
-                                source=UUID(edge_row[edges.c.source_id]),
-                                target=UUID(edge_row[edges.c.target_id]),
-                                type=edge_row[edges.c.type],
-                                properties=edge_row[edges.c.properties] or {},
-                                provenance=edge_row[edges.c.provenance],
-                                created_at=_ensure_aware(edge_row[edges.c.created_at]),
-                                updated_at=_ensure_aware(edge_row[edges.c.updated_at]),
-                            ),
-                            Node(
-                                id=UUID(edge_row[nodes.c.id]),
-                                type=edge_row[nodes.c.type],
-                                properties=edge_row[nodes.c.properties] or {},
-                                provenance=edge_row[nodes.c.provenance],
-                                created_at=_ensure_aware(edge_row[nodes.c.created_at]),
-                                updated_at=_ensure_aware(edge_row[nodes.c.updated_at]),
-                            ),
-                        )
+                    select(
+                        edges, nodes.c.id, nodes.c.type, props, nodes.c.provenance,
+                        nodes.c.created_at, nodes.c.updated_at,
                     )
-            if direction in ("in", "both"):
-                stmt = (
-                    select(edges, nodes)
-                    .join(nodes, nodes.c.id == edges.c.source_id)
-                    .where(edges.c.target_id == sid)
+                    .join(nodes, nodes.c.id == neighbor)
+                    .where(anchor == str(node_id))
                 )
                 if edge_type:
                     stmt = stmt.where(edges.c.type == edge_type)
+                if neighbor_type is not None:
+                    stmt = stmt.where(nodes.c.type == neighbor_type)
+                if limit is not None and limit >= 0:
+                    if len(out) >= limit:
+                        break
+                    stmt = stmt.limit(limit - len(out))
                 for row in conn.execute(stmt):
-                    edge_row = row._mapping
+                    values = row._mapping
                     out.append(
                         (
-                            Edge(
-                                id=UUID(edge_row[edges.c.id]),
-                                source=UUID(edge_row[edges.c.source_id]),
-                                target=UUID(edge_row[edges.c.target_id]),
-                                type=edge_row[edges.c.type],
-                                properties=edge_row[edges.c.properties] or {},
-                                provenance=edge_row[edges.c.provenance],
-                                created_at=_ensure_aware(edge_row[edges.c.created_at]),
-                                updated_at=_ensure_aware(edge_row[edges.c.updated_at]),
-                            ),
+                            _row_to_edge(row),
                             Node(
-                                id=UUID(edge_row[nodes.c.id]),
-                                type=edge_row[nodes.c.type],
-                                properties=edge_row[nodes.c.properties] or {},
-                                provenance=edge_row[nodes.c.provenance],
-                                created_at=_ensure_aware(edge_row[nodes.c.created_at]),
-                                updated_at=_ensure_aware(edge_row[nodes.c.updated_at]),
+                                id=UUID(values[nodes.c.id]),
+                                type=values[nodes.c.type],
+                                properties=values[props] or {},
+                                provenance=values[nodes.c.provenance],
+                                created_at=_ensure_aware(values[nodes.c.created_at]),
+                                updated_at=_ensure_aware(values[nodes.c.updated_at]),
                             ),
                         )
                     )
@@ -272,6 +341,28 @@ class SQLiteRepository:
     def execute_select(self, stmt) -> list[dict]:
         with self.engine.connect() as conn:
             return [dict(r._mapping) for r in conn.execute(stmt)]
+
+    def iter_similarity_candidates(self, node_id: UUID, *, type: str) -> Iterator[tuple[str, dict]]:
+        # Fixed fields: no json_each scan. Keep arrays in JSON for Pydantic's
+        # numeric parser rather than decoding the full property blob per paper.
+        get = nodes.c.properties.op("->")
+        props = func.json_object(
+            "embedding", get("$.embedding"), "title", get("$.title"),
+            "citekey", get("$.citekey"), "year", get("$.year"),
+        )
+        decode = TypeAdapter(dict).validate_json
+        stmt = (
+            select(nodes.c.id, props)
+            .where(
+                nodes.c.type == type,
+                nodes.c.id != str(node_id),
+                func.json_type(nodes.c.properties, "$.embedding").is_not(None),
+            )
+            .order_by(nodes.c.created_at)
+        )
+        with self.engine.connect() as conn:
+            for nid, raw in conn.execute(stmt):
+                yield nid, decode(raw)
 
     # ---- full-text search (SQLite FTS5) --------------------------------
 

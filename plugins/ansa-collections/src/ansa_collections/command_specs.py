@@ -44,10 +44,15 @@ def collection_command_specs() -> list[CommandSpec]:
         CommandSpec(
             name="show",
             group_path=["collection"],
-            help="Print a collection (metadata + member preview).",
+            help="Print a collection with counts and up to 20 preview members.",
             args=[
                 Arg(name="coll_id", is_argument=True, required=True,
                     bind=ArgBind(target="path_param", name="coll_id")),
+                Arg(name="full", flag_pair=True, default=False,
+                    help="Include heavy properties in the member preview.",
+                    bind=ArgBind(target="query", name="summary", transform="negate")),
+                Arg(name="fields", help="Comma-separated preview member properties to keep.",
+                    bind=ArgBind(target="query")),
             ],
             route=Route(method="GET", path="/collections/{coll_id}"),
         ),

@@ -137,8 +137,7 @@ def test_cli_scratchpad_edit_puts_new_body(graph_with_papers, monkeypatch):
     c.put_scratchpad(p["id"], "before\n")
 
     monkeypatch.setattr(
-        "ansa_papers.cli.click.edit",
-        lambda text, require_save: "after\n",
+        click, "edit", lambda text, require_save: "after\n",
     )
 
     from ansa_papers.cli import paper as paper_group
@@ -173,8 +172,7 @@ def test_cli_scratchpad_edit_unchanged_no_put(graph_with_papers, monkeypatch):
     c.put_scratchpad(p["id"], "original\n")
 
     monkeypatch.setattr(
-        "ansa_papers.cli.click.edit",
-        lambda text, require_save: None,
+        click, "edit", lambda text, require_save: None,
     )
 
     from ansa_papers.cli import paper as paper_group

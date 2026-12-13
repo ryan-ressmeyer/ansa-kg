@@ -8,10 +8,11 @@ methods that real plugins demand.
 from __future__ import annotations
 
 import math
+from heapq import nlargest
+from operator import itemgetter
+from pathlib import Path
 from typing import Any
 from uuid import UUID
-
-from pathlib import Path
 
 from ansa_core.models import Edge, Node
 from ansa_core.plugins import PluginHost
@@ -83,8 +84,10 @@ class Graph:
         self._fts_resync_node(added)
         return added
 
-    def get_node(self, node_id: UUID) -> Node | None:
-        return self.repo.get_node(node_id)
+    def get_node(
+        self, node_id: UUID, *, summary: bool = False, fields: set[str] | None = None,
+    ) -> Node | None:
+        return self.repo.get_node(node_id, summary=summary, fields=fields)
 
     def update_node(self, node: Node) -> Node:
         result = self.types.validate_node(node)
@@ -121,8 +124,19 @@ class Graph:
             self.repo.fts_delete(node_id)
         return ok
 
-    def list_nodes(self, *, type: str | None = None, limit: int | None = None) -> list[Node]:
-        return self.repo.list_nodes(type=type, limit=limit)
+    def list_nodes(
+        self, *, type: str | None = None, limit: int | None = None,
+        summary: bool = False, fields: set[str] | None = None,
+    ) -> list[Node]:
+        return self.repo.list_nodes(type=type, limit=limit, summary=summary, fields=fields)
+
+    def list_nodes_with_incoming_counts(
+        self, *, type: str, edge_type: str, limit: int | None = None,
+    ) -> list[tuple[Node, int]]:
+        return self.repo.list_nodes_with_incoming_counts(type=type, edge_type=edge_type, limit=limit)
+
+    def incoming_counts_by_type(self, node_id: UUID, *, edge_type: str) -> dict[str, int]:
+        return self.repo.incoming_counts_by_type(node_id, edge_type=edge_type)
 
     def find_orphans(
         self,
@@ -300,15 +314,24 @@ class Graph:
         *,
         edge_type: str | None = None,
         direction: str = "both",
+        summary: bool = False,
+        fields: set[str] | None = None,
+        neighbor_type: str | None = None,
+        limit: int | None = None,
     ) -> list[tuple[Edge, Node]]:
-        return list(self.repo.neighbors(node_id, edge_type=edge_type, direction=direction))
+        return list(self.repo.neighbors(
+            node_id, edge_type=edge_type, direction=direction, summary=summary,
+            fields=fields, neighbor_type=neighbor_type, limit=limit,
+        ))
 
     # ---- queries -------------------------------------------------------
 
-    def query(self, spec: dict) -> list[Node]:
+    def query(
+        self, spec: dict, *, summary: bool = False, fields: set[str] | None = None,
+    ) -> list[Node]:
         from ansa_core.repository.sqlite import _row_to_node
 
-        stmt = compile_query(spec)
+        stmt = compile_query(spec, summary=summary, fields=fields)
         with self.repo.engine.connect() as conn:  # type: ignore[attr-defined]
             return [_row_to_node(r) for r in conn.execute(stmt)]
 
@@ -328,44 +351,56 @@ class Graph:
 
     def similar(
         self,
-        node_id: UUID,
+        node_id: UUID | Node,
         *,
         limit: int = 10,
         type: str | None = None,
     ) -> list[dict]:
-        """Cosine similarity over `properties.embedding`. Brute force.
+        """Exact cosine similarity over `properties.embedding`, excluding the anchor.
 
-        Excludes the anchor node from results. Candidates: every node with an
-        `embedding` property; optionally filtered by `type` (defaults to the
-        anchor's type — papers are the dominant case but the API is generic).
+        Accept an already-fetched anchor to avoid reloading its embedding.
+        Candidates default to the anchor's type.
         """
-        anchor = self.repo.get_node(node_id)
+        anchor = (
+            node_id if isinstance(node_id, Node) else self.get_node(node_id, fields={"embedding"})
+        )
         if anchor is None:
             return []
         anchor_emb = (anchor.properties or {}).get("embedding")
-        if not anchor_emb:
+        if not anchor_emb or limit == 0:
             return []
-        ntype = type if type is not None else anchor.type
-        candidates = self.repo.list_nodes(type=ntype)
-        scored: list[tuple[float, Node]] = []
         anchor_norm = _l2(anchor_emb)
         if anchor_norm == 0.0:
             return []
-        for n in candidates:
-            if n.id == node_id:
-                continue
-            emb = (n.properties or {}).get("embedding")
-            if not emb or len(emb) != len(anchor_emb):
-                continue
-            denom = anchor_norm * _l2(emb)
-            if denom == 0.0:
-                continue
-            score = _dot(anchor_emb, emb) / denom
-            scored.append((score, n))
-        scored.sort(key=lambda x: x[0], reverse=True)
+        ntype = type if type is not None else anchor.type
+
+        def scored():
+            for nid, props in self.repo.iter_similarity_candidates(anchor.id, type=ntype):
+                emb = props.pop("embedding", None)
+                if not emb or len(emb) != len(anchor_emb):
+                    continue
+                denom = anchor_norm * _l2(emb)
+                if denom != 0.0:
+                    yield _dot(anchor_emb, emb) / denom, nid, props
+
+        score_key = itemgetter(0)
+        # Keep the old slice semantics for direct callers with a negative limit.
+        top = (
+            nlargest(limit, scored(), key=score_key) if limit > 0
+            else sorted(scored(), key=score_key, reverse=True)[:limit]
+        )
+        display_types = {"title": str, "citekey": str, "year": (int, str)}
         return [
-            {"node_id": str(n.id), "type": n.type, "score": float(s)}
-            for s, n in scored[:limit]
+            {
+                "node_id": nid,
+                "type": ntype,
+                "score": score,
+                **{
+                    key: props.get(key) if isinstance(props.get(key), allowed) else None
+                    for key, allowed in display_types.items()
+                },
+            }
+            for score, nid, props in top
         ]
 
     # Node types the FTS index covers (must match `rebuild_fts`).
@@ -381,9 +416,7 @@ class Graph:
         if not hasattr(self.repo, "fts_count"):
             return {"enabled": False, "indexed": 0, "indexable": 0, "stale": False}
         indexed = self.repo.fts_count()
-        indexable = sum(
-            len(self.repo.list_nodes(type=t)) for t in self._FTS_INDEXED_TYPES
-        )
+        indexable = self.repo.count_nodes(types=self._FTS_INDEXED_TYPES)
         return {
             "enabled": True,
             "indexed": indexed,

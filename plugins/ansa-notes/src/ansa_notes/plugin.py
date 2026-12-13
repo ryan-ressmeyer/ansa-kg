@@ -32,9 +32,12 @@ def ansa_register_schemas(registry: TypeRegistry) -> None:
 
 @hookimpl
 def ansa_register_cli_commands(cli) -> None:
-    from ansa_notes.cli import note
+    from ansa_notes.cli import note, note_edit
 
-    cli.add_command(note)
+    if "note" in cli.commands:
+        cli.commands["note"].add_command(note_edit)
+    else:
+        cli.add_command(note)
 
 
 @hookimpl

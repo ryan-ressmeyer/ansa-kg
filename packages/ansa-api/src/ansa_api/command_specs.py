@@ -1,20 +1,8 @@
-"""CommandSpecs for the core CLI (node, edge, query, neighbors, type,
-plugin, search, fts).
-
-The dynamic remote CLI rebuilds these client-side when talking to a
-daemon that doesn't have the plugin installed locally. The static CLI
-keeps its own Click definitions in `ansa_cli.main`; specs here are the
-on-the-wire view of the same surface.
-"""
+"""Core command definitions shared by local and remote CLI dispatch."""
 
 from __future__ import annotations
 
-from ansa_plugin_sdk import Arg, ArgBind, CommandSpec, Render, Route
-
-
-def _opt(name: str, type: str = "str", **kw) -> Arg:
-    bind = kw.pop("bind", ArgBind(target="client_only"))
-    return Arg(name=name, type=type, bind=bind, **kw)
+from ansa_plugin_sdk import Arg, ArgBind, CommandSpec, Route
 
 
 def _arg(name: str, **kw) -> Arg:
@@ -23,12 +11,7 @@ def _arg(name: str, **kw) -> Arg:
 
 
 def core_command_specs() -> list[CommandSpec]:
-    """Specs for every command currently defined statically in `ansa_cli.main`.
-
-    Mirrors the existing surface 1:1 — same arg names, defaults, types,
-    help. The dynamic CLI runs this list through its builder to produce
-    Click commands identical in shape to the static ones.
-    """
+    """Core API operations; local administration and confirmations are handwritten."""
     specs: list[CommandSpec] = [
         # ---- node ------------------------------------------------------
         CommandSpec(
@@ -262,6 +245,12 @@ def core_command_specs() -> list[CommandSpec]:
             group_path=["fts"],
             help="Rebuild the FTS index from current node state.",
             route=Route(method="POST", path="/fts/rebuild"),
+        ),
+        CommandSpec(
+            name="status",
+            group_path=["fts"],
+            help="Report FTS index health (indexed rows, indexable nodes, staleness).",
+            route=Route(method="GET", path="/fts/status"),
         ),
     ]
     return specs

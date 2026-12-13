@@ -1,11 +1,4 @@
-"""CommandSpecs for the papers plugin.
-
-Mirrors `ansa_papers.cli` 1:1 — same arg names, defaults, types. The
-dynamic remote CLI rebuilds Click commands from these specs and
-dispatches each invocation to the matching HTTP route. Output is
-identical because every route returns the same shape the static CLI
-prints.
-"""
+"""CommandSpecs for the papers plugin."""
 
 from __future__ import annotations
 
@@ -14,6 +7,22 @@ from ansa_plugin_sdk import Arg, ArgBind, CommandSpec, Render, Route
 
 def paper_command_specs() -> list[CommandSpec]:
     return [
+        CommandSpec(
+            name="get",
+            group_path=["paper"],
+            help="Resolve 1–500 UUIDs, exact citekeys or DOIs in input order. "
+                 "A batch includes missing or ambiguous matches as error rows.",
+            args=[
+                Arg(name="identifiers", is_argument=True, required=True, multiple=True,
+                    bind=ArgBind(target="body")),
+                Arg(name="full", flag_pair=True, default=False,
+                    help="Include heavy fields (_raw, embedding, text).",
+                    bind=ArgBind(target="query", name="summary", transform="negate")),
+                Arg(name="fields", help="Comma-separated property keys to keep.",
+                    bind=ArgBind(target="query")),
+            ],
+            route=Route(method="POST", path="/papers/get", body_style="json"),
+        ),
         # ---- paper import -------------------------------------------------
         CommandSpec(
             name="import",
@@ -22,7 +31,7 @@ def paper_command_specs() -> list[CommandSpec]:
             args=[
                 Arg(name="bib_path", cli_name="--bib", type="path",
                     help="Import a BibTeX file.",
-                    bind=ArgBind(target="client_only")),
+                    bind=ArgBind(target="multipart_file_bytes", name="bib")),
                 Arg(name="doi", help="Import a paper by DOI via Crossref.",
                     bind=ArgBind(target="multipart_field", name="doi")),
                 Arg(name="arxiv_id", cli_name="--arxiv",
@@ -54,20 +63,8 @@ def paper_command_specs() -> list[CommandSpec]:
             ],
             route=Route(method="POST", path="/papers/import",
                         body_style="multipart"),
-            render=Render(result_pick=[
-                "papers_added", "authors_added", "edges_added", "skipped",
-            ]),
         ),
-        # ---- paper verify (--id form) ------------------------------------
-        # The dynamic CLI uses a single command name; the --all selector
-        # routes to the bulk endpoint via a `_dispatch_paper_bulk` quirk
-        # represented as two distinct specs. To keep the bookkeeping
-        # simple, we emit one spec per route, sharing the group name
-        # `paper verify` is impossible — instead, the bulk form lives at
-        # the same name and the static CLI's --id/--all branching is
-        # mirrored by sending a different route depending on which flag
-        # is set. The simplest expression: one spec hits the bulk route
-        # (which already handles single-id via `ids=[...]`).
+        # ---- paper verify ------------------------------------------------
         CommandSpec(
             name="verify",
             group_path=["paper"],
@@ -246,11 +243,6 @@ def paper_command_specs() -> list[CommandSpec]:
                         body_style="multipart"),
         ),
         # ---- paper fetch-pdf --------------------------------------------
-        # Always routed through the bulk streaming endpoint; a single id sends
-        # ids=[X] via singleton_list, mirroring `paper verify` / `rekey`.
-        # The id is positional so this matches every other per-paper command
-        # (`scratchpad`, `set-pdf`, `edit`, `set-doi`); --all-missing is the
-        # batch form and takes no id.
         CommandSpec(
             name="fetch-pdf",
             group_path=["paper"],
@@ -260,6 +252,9 @@ def paper_command_specs() -> list[CommandSpec]:
                     help="A single paper id.",
                     bind=ArgBind(target="body", name="ids",
                                  transform="singleton_list")),
+                Arg(name="paper_id_option", cli_name="--id",
+                    help="Alias for the positional paper ID.",
+                    bind=ArgBind(target="client_only")),
                 Arg(name="all_missing", cli_name="--all-missing", is_flag=True,
                     help="Fetch for every paper without a PDF.",
                     bind=ArgBind(target="body", name="all_missing")),
@@ -281,15 +276,17 @@ def paper_command_specs() -> list[CommandSpec]:
             ),
         ),
         # ---- paper scratchpad --------------------------------------------
-        # The static CLI's `--edit` form needs a local $EDITOR, so the remote
-        # tree exposes read and non-interactive write as two plain commands.
         CommandSpec(
             name="scratchpad",
             group_path=["paper"],
-            help="Print PAPER_ID's scratchpad markdown.",
+            help="Print PAPER_ID's scratchpad markdown, or edit/replace it.",
             args=[
                 Arg(name="paper_id", is_argument=True, required=True,
                     bind=ArgBind(target="path_param", name="paper_id")),
+                Arg(name="edit", is_flag=True, help="Open $EDITOR; save to update.",
+                    bind=ArgBind(target="client_only")),
+                Arg(name="set_file", help="Overwrite from PATH ('-' = stdin).",
+                    bind=ArgBind(target="client_only")),
             ],
             route=Route(method="GET", path="/papers/{paper_id}/scratchpad"),
         ),
@@ -338,7 +335,8 @@ def paper_command_specs() -> list[CommandSpec]:
                 Arg(name="context",
                     bind=ArgBind(target="client_only")),
             ],
-            route=Route(method="POST", path="/edges", body_style="json"),
+            route=Route(method="POST", path="/edges", body_style="json",
+                        body_defaults={"type": "cites"}),
         ),
         # ---- paper cites extract ----------------------------------------
         CommandSpec(

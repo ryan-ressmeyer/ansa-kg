@@ -32,9 +32,10 @@ def ansa_register_schemas(registry: TypeRegistry) -> None:
 
 @hookimpl
 def ansa_register_cli_commands(cli) -> None:
-    from ansa_books.cli import book
+    if "book" not in cli.commands:
+        from ansa_books.cli import book
 
-    cli.add_command(book)
+        cli.add_command(book)
 
 
 @hookimpl

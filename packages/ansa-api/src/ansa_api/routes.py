@@ -28,6 +28,7 @@ bad inputs 400. Bodies and responses are JSON.
 
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Any
 from uuid import UUID
 
@@ -36,6 +37,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from ansa_core import Edge, Graph, Node
 from ansa_core.graph import GraphValidationError
+from ansa_core.repository.sqlite import SUMMARY_DROP_PROPS
 from ansa_core.storage import StorageError
 from ansa_plugin_sdk import CommandSpec, commands_etag
 
@@ -62,11 +64,6 @@ def _graph(request: Request) -> Graph:
     return request.app.state.graph
 
 
-# Properties that bloat list/graph payloads but are never shown in those views:
-# Crossref reference dumps (`_raw`), embedding vectors, and extracted full text.
-# `summary=true` strips these (measured ~100x payload drop). Public so plugins
-# serving their own list endpoints can offer the same option.
-SUMMARY_DROP_PROPS = ("_raw", "embedding", "text")
 _SUMMARY_DROP_PROPS = SUMMARY_DROP_PROPS  # back-compat alias
 
 
@@ -118,12 +115,7 @@ def register_routes(app: FastAPI) -> None:
         fields: str | None = None,
         graph: Graph = Depends(_graph),
     ) -> list[Node]:
-        result = graph.list_nodes(type=type, limit=limit)
-        keep = parse_fields(fields)
-        if summary or keep is not None:
-            for n in result:
-                n.properties = shape_props(n.properties, summary=summary, keep=keep)
-        return result
+        return graph.list_nodes(type=type, limit=limit, summary=summary, fields=parse_fields(fields))
 
     @router.post("/nodes", response_model=Node, status_code=201)
     def create_node(body: NodeCreate, graph: Graph = Depends(_graph)) -> Node:
@@ -139,12 +131,9 @@ def register_routes(app: FastAPI) -> None:
         fields: str | None = None,
         graph: Graph = Depends(_graph),
     ) -> Node:
-        n = graph.get_node(node_id)
+        n = graph.get_node(node_id, summary=summary, fields=parse_fields(fields))
         if n is None:
             raise HTTPException(status_code=404, detail=f"node {node_id} not found")
-        keep = parse_fields(fields)
-        if summary or keep is not None:
-            n.properties = shape_props(n.properties, summary=summary, keep=keep)
         return n
 
     @router.put("/nodes/{node_id}", response_model=Node)
@@ -184,19 +173,15 @@ def register_routes(app: FastAPI) -> None:
     ) -> list[NeighborItem]:
         if direction not in ("out", "in", "both"):
             raise HTTPException(status_code=400, detail="direction must be out|in|both")
-        if graph.get_node(node_id) is None:
+        if graph.get_node(node_id, fields=set()) is None:
             raise HTTPException(status_code=404, detail=f"node {node_id} not found")
-        pairs = graph.neighbors(node_id, edge_type=edge, direction=direction)
-        keep = parse_fields(fields)
-        out: list[NeighborItem] = []
-        for e, n in pairs:
-            node = n.model_dump(mode="json")
-            if summary or keep is not None:
-                node["properties"] = shape_props(
-                    node.get("properties"), summary=summary, keep=keep,
-                )
-            out.append(NeighborItem(edge=e.model_dump(mode="json"), node=node))
-        return out
+        pairs = graph.neighbors(
+            node_id, edge_type=edge, direction=direction, summary=summary, fields=parse_fields(fields),
+        )
+        return [
+            NeighborItem(edge=e.model_dump(mode="json"), node=n.model_dump(mode="json"))
+            for e, n in pairs
+        ]
 
     @router.get("/orphans", response_model=list[Node])
     def list_orphans(
@@ -260,14 +245,9 @@ def register_routes(app: FastAPI) -> None:
         graph: Graph = Depends(_graph),
     ) -> list[Node]:
         try:
-            result = graph.query(spec)
+            return graph.query(spec, summary=summary, fields=parse_fields(fields))
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
-        keep = parse_fields(fields)
-        if summary or keep is not None:
-            for n in result:
-                n.properties = shape_props(n.properties, summary=summary, keep=keep)
-        return result
 
     # ---- types ---------------------------------------------------------
 
@@ -388,11 +368,17 @@ def register_routes(app: FastAPI) -> None:
             ]
         return groups
 
-    def _all_specs(graph: Graph) -> list[CommandSpec]:
-        flat: list[CommandSpec] = []
-        for specs in _collect_commands(graph).values():
-            flat.extend(specs)
-        return flat
+    @lru_cache(maxsize=1)
+    def _command_snapshot(graph: Graph):
+        # The daemon discovers plugins once at startup. Cache immutable bytes,
+        # not the Response: middleware may modify headers per request.
+        groups = _collect_commands(graph)
+        specs = [s for group in groups.values() for s in group]
+        etag = commands_etag(specs)
+        body = JSONResponse({
+            "etag": etag, "commands": [s.model_dump(mode="json") for s in specs],
+        }).body
+        return groups, etag, body
 
     @router.get("/commands")
     def list_commands(
@@ -400,24 +386,19 @@ def register_routes(app: FastAPI) -> None:
         if_none_match: str | None = Header(default=None),
         graph: Graph = Depends(_graph),
     ):
-        specs = _all_specs(graph)
-        etag = commands_etag(specs)
+        _, etag, body = _command_snapshot(graph)
         if if_none_match and if_none_match.strip('"') == etag:
             return Response(
                 status_code=304, headers={"ETag": f'"{etag}"'},
             )
-        payload = {
-            "etag": etag,
-            "commands": [s.model_dump(mode="json") for s in specs],
-        }
-        return JSONResponse(payload, headers={"ETag": f'"{etag}"'})
+        return Response(body, media_type="application/json", headers={"ETag": f'"{etag}"'})
 
     @router.get("/plugins/{name}/commands")
     def list_plugin_commands(
         name: str,
         graph: Graph = Depends(_graph),
     ):
-        groups = _collect_commands(graph)
+        groups, _, _ = _command_snapshot(graph)
         if name not in groups:
             raise HTTPException(
                 status_code=404, detail=f"plugin {name!r} not registered",
@@ -549,7 +530,7 @@ def register_routes(app: FastAPI) -> None:
     def similar(body: SimilarRequest, graph: Graph = Depends(_graph)) -> list[SimilarHit]:
         if body.limit <= 0 or body.limit > 500:
             raise HTTPException(status_code=400, detail="limit must be in 1..500")
-        anchor = graph.get_node(body.node_id)
+        anchor = graph.get_node(body.node_id, fields={"embedding"})
         if anchor is None:
             raise HTTPException(status_code=404, detail=f"node {body.node_id} not found")
         anchor_emb = (anchor.properties or {}).get("embedding")
@@ -558,7 +539,7 @@ def register_routes(app: FastAPI) -> None:
                 status_code=400,
                 detail=f"node {body.node_id} has no embedding; run `ansa paper enrich --embed` first",
             )
-        hits = graph.similar(body.node_id, limit=body.limit, type=body.type)
+        hits = graph.similar(anchor, limit=body.limit, type=body.type)
         return [SimilarHit(**h) for h in hits]
 
     @router.post("/fts/rebuild", response_model=FtsRebuildResult)

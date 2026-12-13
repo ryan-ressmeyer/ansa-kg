@@ -10,10 +10,14 @@ No new network calls — this reads what verify/set-doi already cached.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any, Iterable
-from uuid import UUID
+from collections.abc import Iterable
+from dataclasses import dataclass
+from itertools import batched
+from typing import Any
 
+from ansa_core.identifiers import canonical_doi
+
+from ansa_papers.resolution import IDENTIFIER_BATCH_SIZE
 
 CITES_PROVENANCE = "crossref-references"
 CANDIDATE_PROVENANCE = "crossref-references"
@@ -69,7 +73,7 @@ def extract_tentative_cites(paper_props: dict[str, Any]) -> list[TentativeCite]:
             continue
         out.append(TentativeCite(
             ordinal=i,
-            target_doi=str(doi).strip().lower(),
+            target_doi=canonical_doi(str(doi)),
             raw=dict(ref),
         ))
     return out
@@ -95,8 +99,8 @@ def _references(props: dict[str, Any]) -> list[dict[str, Any]]:
 def materialize_cites(client, paper_id: str) -> CitesResult:
     """Resolve tentative cites for one paper into edges or candidates.
 
-    Idempotent on re-run: skips existing `cites` edges of same provenance,
-    skips duplicate candidates for the same (source_paper, target_doi).
+    Idempotent on re-run: skips existing `cites` edges and duplicate
+    candidates for the same (source_paper, target_doi).
     """
     paper = client.get_node(paper_id)
     if paper.get("type") != "paper":
@@ -121,9 +125,10 @@ def materialize_cites(client, paper_id: str) -> CitesResult:
     # Pre-load existing cite_candidates sourced from this paper so we don't
     # create duplicate (source_paper, target_doi) candidates.
     existing_candidate_dois = _existing_candidate_dois(client, paper_id)
+    targets_by_doi = _find_papers_by_doi(client, (tc.target_doi for tc in tentative))
 
     for tc in tentative:
-        target_paper_id = _find_paper_by_doi(client, tc.target_doi)
+        target_paper_id = targets_by_doi.get(tc.target_doi)
         if target_paper_id:
             if target_paper_id in existing_targets:
                 res.edges_skipped += 1
@@ -174,34 +179,15 @@ def reconcile_candidates_for_paper(client, paper_id: str) -> int:
     paper = client.get_node(paper_id)
     if paper.get("type") != "paper":
         return 0
-    doi = ((paper.get("properties") or {}).get("doi") or "").strip().lower()
-    if not doi:
+    doi = canonical_doi((paper.get("properties") or {}).get("doi"))
+    targets = _find_papers_by_doi(client, (doi,))
+    if targets.get(doi) != paper["id"]:
         return 0
 
-    matches = client.query({"type": "cite_candidate", "where": {"target_doi": doi}})
-    resolved = 0
-    for cand in matches:
-        cand_props = cand.get("properties") or {}
-        # Walk pending_cite_of to find the source paper(s) (usually one).
-        edges = client.list_edges(source=cand["id"], type="pending_cite_of")
-        for e in edges:
-            source_paper_id = e["target"]
-            # Skip if a same-provenance edge already exists.
-            existing = _existing_cite_targets(client, source_paper_id)
-            if paper_id not in existing:
-                client.add_edge(
-                    source=source_paper_id,
-                    target=paper_id,
-                    type="cites",
-                    properties={
-                        "ordinal": cand_props.get("ordinal"),
-                        "reference_raw": cand_props.get("reference_raw"),
-                    },
-                    provenance=CITES_PROVENANCE,
-                )
-                resolved += 1
-        # Drop the candidate (cascades pending_cite_of edges via FK).
-        client.delete_node(cand["id"])
+    candidates = client.query(
+        {"type": "cite_candidate", "where": {"target_doi": {"doi_in": [doi]}}}
+    )
+    resolved, _ = _reconcile_matches(client, candidates, targets)
     return resolved
 
 
@@ -211,52 +197,65 @@ def reconcile_all_candidates(client) -> dict[str, int]:
     Useful as a one-shot operator command after a big import. Returns
     `{resolved, remaining}`.
     """
-    resolved = 0
     candidates = client.query({"type": "cite_candidate", "limit": 1000000})
-    # Group by target_doi so each DOI lookup happens once.
-    by_doi: dict[str, list[dict]] = {}
-    for c in candidates:
-        doi = ((c.get("properties") or {}).get("target_doi") or "").strip().lower()
-        if doi:
-            by_doi.setdefault(doi, []).append(c)
-    for doi, cands in by_doi.items():
-        target_paper_id = _find_paper_by_doi(client, doi)
-        if not target_paper_id:
-            continue
-        for cand in cands:
-            cand_props = cand.get("properties") or {}
-            edges = client.list_edges(source=cand["id"], type="pending_cite_of")
-            for e in edges:
-                source_paper_id = e["target"]
-                existing = _existing_cite_targets(client, source_paper_id)
-                if target_paper_id not in existing:
-                    client.add_edge(
-                        source=source_paper_id,
-                        target=target_paper_id,
-                        type="cites",
-                        properties={
-                            "ordinal": cand_props.get("ordinal"),
-                            "reference_raw": cand_props.get("reference_raw"),
-                        },
-                        provenance=CITES_PROVENANCE,
-                    )
-                    resolved += 1
-            client.delete_node(cand["id"])
-    remaining = len(client.query({"type": "cite_candidate", "limit": 1000000}))
-    return {"resolved": resolved, "remaining": remaining}
+    targets = _find_papers_by_doi(
+        client,
+        (canonical_doi(c["properties"].get("target_doi")) for c in candidates),
+    )
+    resolved, deleted = _reconcile_matches(client, candidates, targets)
+    return {"resolved": resolved, "remaining": len(candidates) - deleted}
 
 
 # ---- helpers -----------------------------------------------------------
 
 
-def _find_paper_by_doi(client, doi: str) -> str | None:
-    """Return paper UUID for a DOI, or None. DOIs are stored lowercased."""
-    if not doi:
-        return None
-    hits = client.query({"type": "paper", "where": {"doi": doi}, "limit": 1})
-    if hits:
-        return hits[0]["id"]
-    return None
+def _find_papers_by_doi(client, dois: Iterable[str]) -> dict[str, str]:
+    """Return paper UUIDs only for DOIs with an unambiguous match."""
+    matches: dict[str, str | None] = {}
+    for batch in batched(
+        dict.fromkeys(doi for doi in dois if doi), IDENTIFIER_BATCH_SIZE
+    ):
+        hits = client.query(
+            {"type": "paper", "where": {"doi": {"doi_in": batch}}}, fields="doi"
+        )
+        for paper in hits:
+            doi = canonical_doi(paper["properties"]["doi"])
+            paper_id = paper["id"]
+            matches[doi] = paper_id if matches.get(doi, paper_id) == paper_id else None
+    return {doi: paper_id for doi, paper_id in matches.items() if paper_id is not None}
+
+
+def _reconcile_matches(
+    client, candidates: list[dict], targets: dict[str, str]
+) -> tuple[int, int]:
+    """Materialize matched candidates, then delete them after their edges exist."""
+    resolved = deleted = 0
+    existing: dict[str, set[str]] = {}
+    for candidate in candidates:
+        props = candidate["properties"]
+        target = targets.get(canonical_doi(props.get("target_doi")))
+        if not target:
+            continue
+        for edge in client.list_edges(source=candidate["id"], type="pending_cite_of"):
+            source = edge["target"]
+            if source not in existing:
+                existing[source] = _existing_cite_targets(client, source)
+            if target not in existing[source]:
+                client.add_edge(
+                    source=source,
+                    target=target,
+                    type="cites",
+                    properties={
+                        "ordinal": props.get("ordinal"),
+                        "reference_raw": props.get("reference_raw"),
+                    },
+                    provenance=CITES_PROVENANCE,
+                )
+                existing[source].add(target)
+                resolved += 1
+        # Deleting the node cascades removal of pending_cite_of edges.
+        deleted += bool(client.delete_node(candidate["id"])["deleted"])
+    return resolved, deleted
 
 
 def _existing_cite_targets(client, paper_id: str) -> set[str]:
@@ -267,11 +266,11 @@ def _existing_cite_targets(client, paper_id: str) -> set[str]:
 
 def _existing_candidate_dois(client, paper_id: str) -> set[str]:
     """DOIs of candidates that already point at `paper_id` via pending_cite_of."""
-    edges = client.list_edges(target=paper_id, type="pending_cite_of")
-    out: set[str] = set()
-    for e in edges:
-        cand = client.get_node(e["source"])
-        doi = ((cand.get("properties") or {}).get("target_doi") or "").strip().lower()
-        if doi:
-            out.add(doi)
-    return out
+    neighbors = client.neighbors(
+        paper_id, edge_type="pending_cite_of", direction="in", fields="target_doi"
+    )
+    return {
+        doi
+        for pair in neighbors
+        if (doi := canonical_doi(pair["node"]["properties"].get("target_doi")))
+    }

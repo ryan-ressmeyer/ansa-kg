@@ -14,8 +14,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
-
 from ansa_papers import citations
 from ansa_papers.citations import (
     CITES_PROVENANCE,
@@ -25,7 +23,7 @@ from ansa_papers.citations import (
     reconcile_candidates_for_paper,
 )
 from ansa_plugin_sdk.testing import make_client
-
+from sqlalchemy import event
 
 REGRESSION_ROOT = Path(__file__).parent.parent / "fixtures" / "regression"
 
@@ -142,7 +140,7 @@ def test_materialize_cites_creates_edges_and_candidates(graph_with_papers):
 def test_materialize_cites_idempotent(graph_with_papers):
     client = make_client(graph_with_papers)
     try:
-        target = _make_paper(client, doi="10.1234/known")
+        _make_paper(client, doi="10.1234/known")
         source = _make_paper(
             client, doi="10.9999/src",
             references=[
@@ -165,6 +163,69 @@ def test_materialize_cites_idempotent(graph_with_papers):
         assert len(client.query({"type": "cite_candidate"})) == 1
     finally:
         client.close()
+
+
+def test_materialize_cites_batches_doi_and_existing_candidate_reads(graph_with_papers):
+    with make_client(graph_with_papers) as client:
+        dois = [f"10.1234/{i}" for i in range(12)]
+        source = _make_paper(
+            client, doi=None, references=[{"DOI": doi} for doi in dois]
+        )
+        materialize_cites(client, source)
+        candidate_ids = {c["id"] for c in client.query({"type": "cite_candidate"})}
+        _make_paper(client, doi=" DOI:10.1234/0 ")
+        calls = []
+
+        @event.listens_for(graph_with_papers.repo.engine, "before_cursor_execute")
+        def record_select(conn, cursor, statement, parameters, context, executemany):
+            if statement.startswith("SELECT"):
+                calls.append(parameters)
+
+        result = materialize_cites(client, source)
+        assert sum("paper" in params for params in calls) == 1
+        assert not any(candidate_ids.intersection(params) for params in calls)
+        assert (result.edges_added, result.candidates_skipped) == (1, 11)
+
+
+def test_reconcile_all_batches_distinct_candidate_dois(graph_with_papers):
+    with make_client(graph_with_papers) as client:
+        dois = [f"10.1234/{i}" for i in range(12)]
+        source = _make_paper(
+            client, doi=None, references=[{"DOI": doi} for doi in dois]
+        )
+        materialize_cites(client, source)
+        calls = []
+
+        @event.listens_for(graph_with_papers.repo.engine, "before_cursor_execute")
+        def record_select(conn, cursor, statement, parameters, context, executemany):
+            if (
+                statement.startswith("SELECT")
+                and "paper" in parameters
+            ):
+                calls.append(parameters)
+
+        assert reconcile_all_candidates(client) == {"resolved": 0, "remaining": 12}
+        assert len(calls) == 1
+
+
+def test_ambiguous_doi_remains_a_candidate_in_all_citation_paths(graph_with_papers):
+    with make_client(graph_with_papers) as client:
+        doi = "10.1234/collision)."
+        duplicate = _make_paper(client, doi=doi)
+        target = _make_paper(client, doi=f"HTTPS://DOI.ORG/{doi.upper()}")
+        source = _make_paper(client, doi=None, references=[{"DOI": doi}])
+
+        assert materialize_cites(client, source).candidates_added == 1
+        assert reconcile_candidates_for_paper(client, duplicate) == 0
+        assert reconcile_all_candidates(client) == {"resolved": 0, "remaining": 1}
+        assert not client.list_edges(source=source, type="cites")
+
+        client.delete_node(duplicate)
+        assert reconcile_candidates_for_paper(client, target) == 1
+        assert reconcile_all_candidates(client) == {"resolved": 0, "remaining": 0}
+        assert [
+            edge["target"] for edge in client.list_edges(source=source, type="cites")
+        ] == [target]
 
 
 def test_reconcile_candidate_when_target_lands(graph_with_papers):

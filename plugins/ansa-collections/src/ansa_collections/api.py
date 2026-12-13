@@ -36,12 +36,12 @@ class MemberAdd(BaseModel):
     provenance: str | None = None
 
 
-def _require_collection(graph, coll_id: str):
+def _require_collection(graph, coll_id: str, *, identity_only: bool = False):
     try:
         uid = UUID(coll_id)
     except ValueError:
         raise HTTPException(status_code=404, detail=f"collection {coll_id} not found")
-    node = graph.get_node(uid)
+    node = graph.get_node(uid, fields=set() if identity_only else None)
     if node is None or node.type != "collection":
         raise HTTPException(status_code=404, detail=f"collection {coll_id} not found")
     return node
@@ -58,14 +58,11 @@ def _serialize(node) -> dict:
     }
 
 
-def _member_row(edge, node, *, summary: bool = False, keep=None) -> dict:
-    from ansa_api.routes import shape_props
-
-    props = shape_props(node.properties, summary=summary, keep=keep)
+def _member_row(edge, node) -> dict:
     return {
         "id": str(node.id),
         "type": node.type,
-        "properties": props,
+        "properties": dict(node.properties or {}),
         "created_at": node.created_at.isoformat() if node.created_at else None,
         "updated_at": node.updated_at.isoformat() if node.updated_at else None,
         "edge_id": str(edge.id),
@@ -104,36 +101,39 @@ def register(app: FastAPI) -> None:
         limit: int | None = None,
     ):
         graph = request.app.state.graph
-        rows = graph.list_nodes(type="collection", limit=limit)
+        rows = graph.list_nodes_with_incoming_counts(
+            type="collection", edge_type="in_collection", limit=limit,
+        )
         out: list[dict] = []
-        for n in rows:
+        for n, count in rows:
             props = n.properties or {}
             if kind is not None and props.get("kind") != kind:
                 continue
             if status is not None and props.get("status") != status:
                 continue
-            # Cheap member count via incoming in_collection edges.
-            count = 0
-            for _e, _ in graph.neighbors(n.id, edge_type="in_collection", direction="in"):
-                count += 1
             row = _serialize(n)
             row["member_count"] = count
             out.append(row)
         return out
 
     @app.get("/api/collections/{coll_id}")
-    def collections_get(coll_id: str, request: Request):
+    def collections_get(
+        coll_id: str, request: Request, summary: bool = False, fields: str | None = None,
+    ):
+        """Show counts and up to 20 members; summary and fields shape the preview only."""
+        from ansa_api.routes import parse_fields
+
         graph = request.app.state.graph
         node = _require_collection(graph, coll_id)
-        members = list(graph.neighbors(node.id, edge_type="in_collection", direction="in"))
-        preview = [_member_row(e, n) for e, n in members[:20]]
-        by_type: dict[str, int] = {}
-        for _e, n in members:
-            by_type[n.type] = by_type.get(n.type, 0) + 1
+        by_type = graph.incoming_counts_by_type(node.id, edge_type="in_collection")
+        members = graph.neighbors(
+            node.id, edge_type="in_collection", direction="in", limit=20,
+            summary=summary, fields=parse_fields(fields),
+        )
         out = _serialize(node)
-        out["member_count"] = len(members)
+        out["member_count"] = sum(by_type.values())
         out["member_types"] = by_type
-        out["member_preview"] = preview
+        out["member_preview"] = [_member_row(e, n) for e, n in members]
         return out
 
     @app.patch("/api/collections/{coll_id}")
@@ -164,7 +164,7 @@ def register(app: FastAPI) -> None:
         graph = request.app.state.graph
         from ansa_core.graph import GraphValidationError
 
-        coll = _require_collection(graph, coll_id)
+        coll = _require_collection(graph, coll_id, identity_only=True)
         try:
             member_uid = UUID(body.node_id)
         except ValueError:
@@ -180,11 +180,11 @@ def register(app: FastAPI) -> None:
         # creating a duplicate. The multigraph semantics allow duplicates, but
         # for collection membership a single edge per (member, collection) is
         # the obvious caller intent.
-        for edge, _ in graph.neighbors(
-            coll.id, edge_type="in_collection", direction="in",
-        ):
-            if edge.source == member.id:
-                return _member_row(edge, member)
+        existing = graph.list_edges(
+            source=member.id, target=coll.id, type="in_collection", limit=1,
+        )
+        if existing:
+            return _member_row(existing[0], member)
 
         props: dict = {}
         if body.relevance is not None:
@@ -205,18 +205,13 @@ def register(app: FastAPI) -> None:
     @app.delete("/api/collections/{coll_id}/members/{node_id}")
     def collections_remove_member(coll_id: str, node_id: str, request: Request):
         graph = request.app.state.graph
-        coll = _require_collection(graph, coll_id)
+        coll = _require_collection(graph, coll_id, identity_only=True)
         try:
             member_uid = UUID(node_id)
         except ValueError:
             raise HTTPException(status_code=404, detail=f"node {node_id} not found")
-        removed = 0
-        for edge, _ in graph.neighbors(
-            coll.id, edge_type="in_collection", direction="in",
-        ):
-            if edge.source == member_uid:
-                if graph.delete_edge(edge.id):
-                    removed += 1
+        matching = graph.list_edges(source=member_uid, target=coll.id, type="in_collection")
+        removed = sum(graph.delete_edge(edge.id) for edge in matching)
         if removed == 0:
             raise HTTPException(
                 status_code=404,
@@ -242,16 +237,12 @@ def register(app: FastAPI) -> None:
         from ansa_api.routes import parse_fields
 
         graph = request.app.state.graph
-        coll = _require_collection(graph, coll_id)
-        keep = parse_fields(fields)
-        out: list[dict] = []
-        for edge, member in graph.neighbors(
-            coll.id, edge_type="in_collection", direction="in",
-        ):
-            if type is not None and member.type != type:
-                continue
-            out.append(_member_row(edge, member, summary=summary, keep=keep))
-        return out
+        coll = _require_collection(graph, coll_id, identity_only=True)
+        members = graph.neighbors(
+            coll.id, edge_type="in_collection", direction="in", neighbor_type=type,
+            summary=summary, fields=parse_fields(fields),
+        )
+        return [_member_row(edge, member) for edge, member in members]
 
     @app.get("/api/nodes/{node_id}/collections")
     def collections_for_node(node_id: str, request: Request):
@@ -261,15 +252,13 @@ def register(app: FastAPI) -> None:
             uid = UUID(node_id)
         except ValueError:
             raise HTTPException(status_code=404, detail=f"node {node_id} not found")
-        node = graph.get_node(uid)
-        if node is None:
+        if graph.get_node(uid, fields=set()) is None:
             raise HTTPException(status_code=404, detail=f"node {node_id} not found")
         out: list[dict] = []
         for edge, neighbor in graph.neighbors(
-            uid, edge_type="in_collection", direction="out",
+            uid, edge_type="in_collection", direction="out", neighbor_type="collection",
+            fields={"name", "description", "status", "kind"},
         ):
-            if neighbor.type != "collection":
-                continue
             props = neighbor.properties or {}
             out.append({
                 "id": str(neighbor.id),

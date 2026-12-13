@@ -113,6 +113,9 @@ class SimilarRequest(BaseModel):
 class SimilarHit(_NodeIdentified):
     type: str
     score: float
+    title: str | None = None
+    citekey: str | None = None
+    year: int | str | None = None
 
 
 class FtsRebuildResult(BaseModel):

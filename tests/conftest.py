@@ -4,49 +4,11 @@ Re-exports the SDK testing fixtures so existing tests keep working, and adds
 `graph_with_papers` for the papers-plugin tests.
 """
 
-import click
 import pytest
 
 from ansa_core import Graph
 from ansa_core.repository import SQLiteRepository
 from ansa_plugin_sdk.testing import client, graph, graph_with_plugin  # noqa: F401
-
-
-@pytest.fixture(autouse=True)
-def _restore_cli_command_tree():
-    """Undo any mutation of the module-global `ansa` CLI command tree.
-
-    `_AnsaGroup._install_commands` installs a remote's command tree onto
-    the *shared* `cli` group (and reuses existing static groups), so a test
-    that reaches a live remote — e.g. `connect` flows when a real daemon is
-    on the tailnet — overwrites static subcommands like `note add` for the
-    rest of the process. Snapshot the tree before each test and restore it
-    after so this can't leak between tests.
-    """
-    from ansa_cli.main import _install_plugin_commands, cli
-
-    # Plugins install lazily on first parse; do it now so every test starts
-    # from (and is restored to) the full static tree.
-    _install_plugin_commands()
-
-    def snapshot(group: click.Group) -> dict:
-        snap: dict = {}
-        for name, cmd in group.commands.items():
-            child = snapshot(cmd) if isinstance(cmd, click.Group) else None
-            snap[name] = (cmd, child)
-        return snap
-
-    def restore(group: click.Group, snap: dict) -> None:
-        group.commands = {name: cmd for name, (cmd, _child) in snap.items()}
-        for _name, (cmd, child) in snap.items():
-            if child is not None:
-                restore(cmd, child)
-
-    saved_tree = snapshot(cli)
-    try:
-        yield
-    finally:
-        restore(cli, saved_tree)
 
 
 @pytest.fixture(autouse=True)

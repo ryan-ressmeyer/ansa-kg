@@ -137,13 +137,7 @@ class _AsgiBackend(_SyncBackend):
     set on the app directly, bypassing lifespan.
     """
 
-    def __init__(self, graph: Graph):
-        # Imported here: FastAPI + SQLAlchemy cost ~0.6 s, and only the
-        # in-process backend needs them.
-        from ansa_api import create_app
-
-        app = create_app(graph=graph)
-        app.state.graph = graph  # bypass lifespan; we own this app
+    def __init__(self, app):
         self._loop = asyncio.new_event_loop()
         transport = httpx.ASGITransport(app=app)
         self._http = httpx.AsyncClient(transport=transport, base_url="http://ansa")
@@ -207,7 +201,16 @@ class Client:
 
     @classmethod
     def in_process(cls, graph: Graph) -> "Client":
-        return cls(_AsgiBackend(graph))
+        from ansa_api import create_app
+
+        app = create_app(graph=graph)
+        app.state.graph = graph  # ASGITransport does not run lifespan.
+        return cls.for_app(app)
+
+    @classmethod
+    def for_app(cls, app) -> Client:
+        """Reuse a running app's routes, with a private event loop per client."""
+        return cls(_AsgiBackend(app))
 
     def close(self) -> None:
         self._backend.close()
@@ -423,6 +426,15 @@ class Client:
         return self._request("GET", "/fts/status")
 
     # ---- papers plugin -------------------------------------------------
+
+    def get_papers(
+        self, identifiers: list[str | UUID], *, summary: bool = False, fields: str | None = None,
+    ) -> dict | list[dict]:
+        """Return one paper or an ordered batch including per-identifier errors."""
+        return self._request(
+            "POST", "/papers/get", json={"identifiers": list(map(str, identifiers))},
+            params={"summary": summary, "fields": fields or ""},
+        )
 
     def set_paper_doi(
         self,
@@ -811,8 +823,12 @@ class Client:
             params["limit"] = limit
         return self._request("GET", "/collections", params=params or None)
 
-    def get_collection(self, coll_id: UUID | str) -> dict:
-        return self._request("GET", f"/collections/{coll_id}")
+    def get_collection(
+        self, coll_id: UUID | str, *, summary: bool = False, fields: str | None = None,
+    ) -> dict:
+        return self._request(
+            "GET", f"/collections/{coll_id}", params={"summary": summary, "fields": fields or ""},
+        )
 
     def update_collection(
         self,
@@ -955,7 +971,6 @@ def resolve_client(
     no backend at all raises NoBackendError (never a fresh, empty database).
     """
     from ansa_cli.remotes import (
-        UnknownRemoteError,
         default_remote_name,
         resolve_remote_url,
     )

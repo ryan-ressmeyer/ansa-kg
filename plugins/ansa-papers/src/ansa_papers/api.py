@@ -3,7 +3,7 @@
 Mounted on the running FastAPI app via the `ansa_register_routes` hook.
 
 Handlers are sync so FastAPI runs them in its threadpool; this lets us
-spin a private event loop inside `Client.in_process(graph)` without
+spin a private event loop inside `Client.for_app(request.app)` without
 nesting against the request's running loop. Bulk endpoints return
 `StreamingResponse` over NDJSON — each line is a JSON object with a
 `type` field: `info` for mid-stream progress events, `result` for the
@@ -19,16 +19,25 @@ import re
 import tempfile
 from dataclasses import asdict
 from pathlib import Path, PurePosixPath
+from typing import Annotated
 from uuid import UUID
 
+from ansa_api.routes import parse_fields
+from ansa_cli.client import Client, ClientError
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StringConstraints
 
-from ansa_cli.client import Client, ClientError
-
+from ansa_papers.resolution import IDENTIFIER_BATCH_SIZE, resolve_papers
 
 _DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$")
+
+
+class PaperGetBody(BaseModel):
+    identifiers: list[Annotated[str, StringConstraints(min_length=1)]] = Field(
+        min_length=1,
+        max_length=IDENTIFIER_BATCH_SIZE,
+    )
 
 
 class DOIUpdateBody(BaseModel):
@@ -326,10 +335,47 @@ def _trim_embed_row(row: dict) -> dict:
 
 
 def register(app: FastAPI) -> None:
+    @app.post("/api/papers/get")
+    def papers_get(
+        body: PaperGetBody,
+        request: Request,
+        summary: bool = False,
+        fields: str | None = None,
+    ):
+        """Resolve literal citekeys, UUIDs, or DOIs without mutating the graph."""
+        matches = resolve_papers(
+            request.app.state.graph, body.identifiers, summary=summary, fields=parse_fields(fields),
+        )
+        single = len(body.identifiers) == 1
+        result = []
+        for identifier, papers in zip(body.identifiers, matches, strict=True):
+            if len(papers) == 1:
+                result.append(papers[0])
+                continue
+
+            if papers:
+                error = {
+                    "identifier": identifier,
+                    "status": 409,
+                    "error": "ambiguous paper identifier",
+                    "candidates": sorted(str(paper.id) for paper in papers),
+                }
+            else:
+                error = {
+                    "identifier": identifier,
+                    "status": 404,
+                    "error": "paper not found",
+                }
+            if single:
+                raise HTTPException(status_code=error["status"], detail=error)
+            result.append(error)
+        return result[0] if single else result
+
     @app.post("/api/papers/import")
     def papers_import(
         request: Request,
         pdf: UploadFile | None = File(None),
+        bib: Annotated[UploadFile | None, File()] = None,
         doi: str | None = Form(None),
         arxiv: str | None = Form(None),
         title: str | None = Form(None),
@@ -340,17 +386,23 @@ def register(app: FastAPI) -> None:
         enrich_crossref: bool = Form(True),
         fetch_pdf: bool = Form(True),
     ):
-        sources = [bool(pdf), bool(doi), bool(arxiv)]
+        sources = [bool(pdf), bool(bib), bool(doi), bool(arxiv)]
         if sum(sources) != 1:
             raise HTTPException(
                 status_code=400,
-                detail="provide exactly one of: pdf upload, doi, arxiv",
+                detail="provide exactly one of: pdf upload, bib upload, doi, arxiv",
             )
 
-        graph = request.app.state.graph
-        client = Client.in_process(graph)
+        client = Client.for_app(request.app)
         try:
-            if pdf is not None:
+            if bib is not None:
+                from ansa_papers.importers import import_bibtex
+
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp) / "import.bib"
+                    path.write_bytes(bib.file.read())
+                    summary = import_bibtex(client, path, provenance=provenance or "bibtex-import")
+            elif pdf is not None:
                 # UploadFile.file is a SpooledTemporaryFile; safe to read sync.
                 data = pdf.file.read()
                 if not data:
@@ -473,8 +525,7 @@ def register(app: FastAPI) -> None:
                 status_code=400,
                 detail="provide a DOI or set clear=true",
             )
-        graph = request.app.state.graph
-        client = Client.in_process(graph)
+        client = Client.for_app(request.app)
         try:
             from ansa_papers.doi_override import (
                 DOIOverrideError,
@@ -550,7 +601,7 @@ def register(app: FastAPI) -> None:
         for field in to_clear:
             props.pop(field, None)
 
-        client = Client.in_process(graph)
+        client = Client.for_app(request.app)
         try:
             updated = client.update_node(paper_id, properties=props)
             if body.authors:
@@ -612,7 +663,7 @@ def register(app: FastAPI) -> None:
         node.properties = props
         graph.update_node(node)
 
-        client = Client.in_process(graph)
+        client = Client.for_app(request.app)
         try:
             from ansa_papers.enrichers import refresh_text
 
@@ -636,7 +687,7 @@ def register(app: FastAPI) -> None:
         """Best-effort fetch a public PDF for a paper via tiered resolvers."""
         graph = request.app.state.graph
         _require_paper(graph, paper_id)
-        client = Client.in_process(graph)
+        client = Client.for_app(request.app)
         try:
             from ansa_papers.pdf_fetch import fetch_pdf
 
@@ -656,8 +707,7 @@ def register(app: FastAPI) -> None:
                 status_code=400,
                 detail="provide exactly one of: ids, all_missing",
             )
-        graph = request.app.state.graph
-        client = Client.in_process(graph)
+        client = Client.for_app(request.app)
 
         if body.ids:
             for pid in body.ids:
@@ -747,7 +797,7 @@ def register(app: FastAPI) -> None:
     def papers_verify(paper_id: str, body: VerifyBody, request: Request):
         graph = request.app.state.graph
         _require_paper(graph, paper_id)
-        client = Client.in_process(graph)
+        client = Client.for_app(request.app)
         try:
             from ansa_papers.metadata_resolver import verify_paper
 
@@ -765,7 +815,7 @@ def register(app: FastAPI) -> None:
     def papers_rekey(paper_id: str, body: RekeyBody, request: Request):
         graph = request.app.state.graph
         _require_paper(graph, paper_id)
-        client = Client.in_process(graph)
+        client = Client.for_app(request.app)
         try:
             from ansa_papers.rekey import rekey_paper
 
@@ -784,7 +834,7 @@ def register(app: FastAPI) -> None:
             )
         graph = request.app.state.graph
         _require_paper(graph, paper_id)
-        client = Client.in_process(graph)
+        client = Client.for_app(request.app)
         try:
             from ansa_papers.enrichers import refresh_text, run_embed, run_ocr
 
@@ -815,8 +865,7 @@ def register(app: FastAPI) -> None:
     @app.post("/api/papers/verify")
     def papers_verify_bulk(body: BulkVerifyBody, request: Request):
         """Bulk verify. Streams `info` per paper + final `result`."""
-        graph = request.app.state.graph
-        client = Client.in_process(graph)
+        client = Client.for_app(request.app)
         targets = _resolve_targets(
             client, ids=body.ids, all_flag=body.all, limit=body.limit,
         )
@@ -850,8 +899,7 @@ def register(app: FastAPI) -> None:
     @app.post("/api/papers/rekey")
     def papers_rekey_bulk(body: BulkRekeyBody, request: Request):
         """Bulk rekey. Streams `info` per renamed paper + final `result`."""
-        graph = request.app.state.graph
-        client = Client.in_process(graph)
+        client = Client.for_app(request.app)
         targets = _resolve_targets(
             client, ids=body.ids, all_flag=body.all, limit=body.limit,
         )
@@ -897,8 +945,7 @@ def register(app: FastAPI) -> None:
                 status_code=400,
                 detail="provide exactly one of: ids, all_missing, all",
             )
-        graph = request.app.state.graph
-        client = Client.in_process(graph)
+        client = Client.for_app(request.app)
 
         def gen():
             from ansa_papers.enrichers import (
@@ -982,7 +1029,7 @@ def register(app: FastAPI) -> None:
         """Build `cites` edges (+ candidates) for one paper from cached Crossref."""
         graph = request.app.state.graph
         _require_paper(graph, paper_id)
-        client = Client.in_process(graph)
+        client = Client.for_app(request.app)
         try:
             from ansa_papers.citations import materialize_cites
 
@@ -994,8 +1041,7 @@ def register(app: FastAPI) -> None:
     @app.post("/api/papers/cites/extract")
     def papers_cites_extract_bulk(body: dict, request: Request):
         """Bulk citation extraction. Streams `info` per paper + final `result`."""
-        graph = request.app.state.graph
-        client = Client.in_process(graph)
+        client = Client.for_app(request.app)
         ids = body.get("ids")
         all_flag = bool(body.get("all"))
         limit = body.get("limit")
@@ -1038,8 +1084,7 @@ def register(app: FastAPI) -> None:
     @app.post("/api/papers/cites/reconcile")
     def papers_cites_reconcile(request: Request):
         """One-shot reconciliation of dangling cite_candidates against the graph."""
-        graph = request.app.state.graph
-        client = Client.in_process(graph)
+        client = Client.for_app(request.app)
 
         def gen():
             from ansa_papers.citations import reconcile_all_candidates

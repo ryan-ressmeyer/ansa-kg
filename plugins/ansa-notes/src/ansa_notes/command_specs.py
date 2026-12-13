@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ansa_plugin_sdk import Arg, ArgBind, CommandSpec, Render, Route
+from ansa_plugin_sdk import Arg, ArgBind, CommandSpec, Route
 
 
 def note_command_specs() -> list[CommandSpec]:
@@ -17,12 +17,8 @@ def note_command_specs() -> list[CommandSpec]:
                 Arg(name="attach_to", cli_name="--target",
                     help="Attach to this node id.",
                     bind=ArgBind(target="body", name="attach_to")),
-                # Literal `--body` binds straight to the JSON body. The
-                # static CLI additionally offers `--body-file`/stdin (which
-                # need local file access the dynamic spec layer lacks), so
-                # those stay local-only; the remote CLI gets the literal form.
                 Arg(name="body", cli_name="--body",
-                    help="Note body as a literal string.",
+                    help="Note body as a literal string ('-' = stdin).",
                     bind=ArgBind(target="body", name="body")),
                 Arg(name="body_file", cli_name="--body-file",
                     help="Read note body from a file ('-' = stdin).",
@@ -40,12 +36,11 @@ def note_command_specs() -> list[CommandSpec]:
             group_path=["note"],
             help="List notes. With --target, only notes attached to that node.",
             args=[
-                # When --target is given the dynamic CLI hits the
-                # convenience route; when absent it would need a query.
-                # We expose only the --target form here (simpler); the
-                # static CLI keeps the query fallback locally.
-                Arg(name="target", required=True, cli_name="--target",
+                Arg(name="target", cli_name="--target",
+                    help="List notes attached to this node.",
                     bind=ArgBind(target="path_param", name="node_id")),
+                Arg(name="limit", type="int", help="Limit results.",
+                    bind=ArgBind(target="client_only")),
             ],
             route=Route(method="GET", path="/nodes/{node_id}/notes"),
         ),
@@ -67,7 +62,7 @@ def note_command_specs() -> list[CommandSpec]:
                 Arg(name="note_id", is_argument=True, required=True,
                     bind=ArgBind(target="path_param", name="note_id")),
                 Arg(name="body", cli_name="--body",
-                    help="Replacement body as a literal string.",
+                    help="Replacement body as a literal string ('-' = stdin).",
                     bind=ArgBind(target="body", name="body")),
                 Arg(name="body_file", cli_name="--body-file",
                     help="Read replacement body from a file ('-' = stdin).",

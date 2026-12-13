@@ -1,4 +1,4 @@
-"""Dynamic remote CLI.
+"""Shared spec-based CLI builder and remote command discovery.
 
 When `--remote NAME` (or `ANSA_REMOTE` / `remotes.yaml` default) is in
 effect, the CLI fetches `GET /api/commands` from the daemon and rebuilds
@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +31,8 @@ import click
 import httpx
 import yaml
 
-from ansa_plugin_sdk import Arg, CommandSpec
+from ansa_cli.client import Client
+from ansa_plugin_sdk import Arg, ArgBind, CommandSpec
 
 
 # ---- cache --------------------------------------------------------------
@@ -89,6 +91,7 @@ def fetch_commands(
     *,
     remote_name: str | None = None,
     transport: httpx.BaseTransport | None = None,
+    client: Client | None = None,
 ) -> list[CommandSpec]:
     """Fetch the daemon's command tree, honoring the etag cache.
 
@@ -106,13 +109,11 @@ def fetch_commands(
     if cached_etag:
         headers["If-None-Match"] = f'"{cached_etag}"'
 
-    with httpx.Client(
-        base_url=base_url.rstrip("/"),
-        timeout=10.0,
-        transport=transport,
-    ) as http:
+    # During a CLI invocation discovery borrows the root context's HTTP pool.
+    pool = nullcontext(client) if client else Client.over_http(base_url, transport=transport)
+    with pool as active:
         try:
-            r = http.get("/api/commands", headers=headers)
+            r = active._backend.request("GET", "/api/commands", headers=headers, timeout=10.0)
         except httpx.HTTPError as e:
             if cached_commands is not None:
                 # Unreachable: the cached tree keeps spec-only commands
@@ -125,10 +126,7 @@ def fetch_commands(
         raise CommandsUnavailable("daemon does not expose /api/commands")
     if r.status_code == 304:
         if cached_commands is None:
-            # Server says unchanged but we have nothing — fetch fresh.
-            return fetch_commands(
-                base_url, remote_name=None, transport=transport,
-            )
+            raise CommandsUnavailable("304 with no cached command tree")
         return [CommandSpec.model_validate(c) for c in cached_commands]
     if r.status_code >= 400:
         raise CommandsUnavailable(f"GET /api/commands → {r.status_code}")
@@ -168,6 +166,7 @@ def _arg_to_click(arg: Arg):
             arg.name,
             type=_click_param_type(arg),
             required=arg.required,
+            nargs=-1 if arg.multiple else 1,
         )
     # option
     decls = []
@@ -225,7 +224,7 @@ def _pack_request(spec: CommandSpec, values: dict[str, Any]) -> dict[str, Any]:
             continue
         # is_flag args are always present (True/False); only suppress
         # truly-unset values.
-        if val is None and not arg.required:
+        if (val is None and not arg.required) or (arg.multiple and not val):
             continue
         # Flags that default to False and weren't toggled stay in body
         # so the server sees an explicit `false` (mirrors today's CLI).
@@ -242,7 +241,7 @@ def _pack_request(spec: CommandSpec, values: dict[str, Any]) -> dict[str, Any]:
                     f"{label} and {yaml_root_source} are mutually exclusive",
                 )
             yaml_root_source = label
-            raw = Path(val).read_text() if arg.bind.target == "body_yaml_file" else val
+            raw = _read_text(val, label) if arg.bind.target == "body_yaml_file" else val
             try:
                 yaml_root_body = yaml.safe_load(raw)
             except yaml.YAMLError as e:
@@ -253,17 +252,20 @@ def _pack_request(spec: CommandSpec, values: dict[str, Any]) -> dict[str, Any]:
             label = arg.cli_name or ("--" + arg.name.replace("_", "-"))
             body[wire_name] = parse_props(val, label=label)
         elif arg.bind.target == "body_text_file":
-            text = sys.stdin.read() if val == "-" else Path(val).read_text(encoding="utf-8")
-            body[wire_name] = text
+            body[wire_name] = _read_text(val, arg.cli_name or arg.name)
         elif arg.bind.target == "multipart_field":
             multipart_data[wire_name] = str(_transform(arg, val))
         elif arg.bind.target == "multipart_file_bytes":
-            data = Path(val).read_bytes()
-            multipart_files[wire_name] = (
-                Path(val).name, data, "application/octet-stream",
-            )
+            file = Path(val)
+            try:
+                data = file.read_bytes()
+            except OSError as e:
+                raise click.UsageError(f"cannot read {file}: {e}") from e
+            multipart_files[wire_name] = (file.name, data, "application/octet-stream")
 
     out: dict[str, Any] = {"method": spec.route.method, "path": path}
+    if "summary" in params and params.get("fields"):
+        params["summary"] = False
     if params:
         out["params"] = params
     if spec.route.body_style == "json":
@@ -293,56 +295,308 @@ def _render_result(spec: CommandSpec, payload: Any, *, pretty: bool) -> None:
     emit(payload, pretty)
 
 
-def build_command(spec: CommandSpec):
-    """Create a Click command that dispatches to the spec's HTTP route."""
+def _brief(row):
+    """Flatten projected nodes, preserving relationships and batch errors."""
+    if isinstance(row, list):
+        return [_brief(item) for item in row]
+    for key in ("member_preview", "node"):
+        if key in row:
+            return {**row, key: _brief(row[key])}
+    if "properties" not in row:
+        return row
+    identity = {k: row[k] for k in ("id", "type", "edge_id", "edge_properties") if k in row}
+    props = row["properties"]
+    collisions = identity.keys() & props.keys()
+    if collisions:
+        from ansa_cli.main import fail
+
+        fail(f"--brief property collision: {', '.join(sorted(collisions))}; omit --brief")
+    return {**identity, **props}
+
+
+def _read_text(path: str, label: str) -> str:
+    try:
+        return (
+            sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+        )
+    except (OSError, UnicodeError) as e:
+        raise click.UsageError(f"cannot read {label} {path!r}: {e}") from e
+
+
+def _command_key(spec: CommandSpec) -> str:
+    return " ".join([*spec.group_path, spec.name])
+
+
+def _compatible_spec(spec: CommandSpec, key: str) -> CommandSpec:
+    """Fill in built-in options missing from older daemons' descriptions."""
+    args = {arg.name: arg for arg in spec.args}
+    client_only = ArgBind(target="client_only")
+    if key == "note ls":
+        if "target" in args:
+            args["target"] = args["target"].model_copy(update={"required": False})
+        args.setdefault("limit", Arg(name="limit", type="int", bind=client_only))
+    elif key == "paper fetch-pdf" and "paper_id" in args:
+        args["paper_id"] = args["paper_id"].model_copy(
+            update={
+                "is_argument": True,
+                "required": False,
+            }
+        )
+        args.setdefault(
+            "paper_id_option",
+            Arg(name="paper_id_option", cli_name="--id", bind=client_only),
+        )
+    elif key == "paper scratchpad":
+        args.setdefault("edit", Arg(name="edit", is_flag=True, bind=client_only))
+        args.setdefault("set_file", Arg(name="set_file", bind=client_only))
+    elif key == "paper import":
+        if "bib_path" in args and args["bib_path"].bind.target == "client_only":
+            args["bib_path"] = args["bib_path"].model_copy(
+                update={
+                    "bind": ArgBind(target="multipart_file_bytes", name="bib"),
+                }
+            )
+        # Older descriptions projected away IDs, warnings and PDF status.
+        spec = spec.model_copy(
+            update={"render": spec.render.model_copy(update={"result_pick": None})}
+        )
+    else:
+        return spec
+    return spec.model_copy(update={"args": list(args.values())})
+
+
+_SINGLE_PAPER_ROUTES = {
+    "paper fetch-pdf": "/papers/{id}/pdf/fetch",
+    "paper verify": "/papers/{id}/verify",
+    "paper rekey": "/papers/{id}/rekey",
+    "paper enrich": "/papers/{id}/enrich",
+    "paper cites extract": "/papers/{id}/cites/extract",
+}
+
+
+def _cli_request(spec: CommandSpec, key: str, values: dict[str, Any]):
+    """Handle built-in CLI conventions that aren't a single declarative binding."""
+    from ansa_cli.main import fail
+
+    v = values.get
+    if key == "query run":
+        if v("inline_yaml") is None and v("file_path") is None:
+            fail("--inline or --file required")
+        try:
+            req = _pack_request(spec, values)
+        except click.UsageError as e:
+            fail(str(e))
+        if not isinstance(req.get("json"), dict):
+            fail("query spec must be a YAML mapping")
+        try:
+            json.dumps(req["json"], allow_nan=False)
+        except (TypeError, ValueError) as e:
+            fail(f"query spec must be JSON-compatible: {e}")
+        return req, False
+
+    if key in {"note add", "note set-body", "paper set-scratchpad"}:
+        body, file = v("body"), v("body_file")
+        if body is not None and file is not None:
+            raise click.UsageError("provide at most one of --body / --body-file")
+        if body is None and file is None and key != "note add":
+            raise click.UsageError("provide one of --body / --body-file")
+        if body == "-" and key.startswith("note "):
+            values["body"] = sys.stdin.read()
+
+    if key == "note ls" and not v("target"):
+        query: dict[str, Any] = {"type": "note"}
+        if v("limit"):
+            query["limit"] = v("limit")
+        return {"method": "POST", "path": "/query", "json": query}, False
+
+    if key == "paper scratchpad" and v("set_file") is not None:
+        if v("edit"):
+            raise click.UsageError("--edit and --set-file are mutually exclusive.")
+        req = _pack_request(spec, values)
+        return {
+            **req,
+            "method": "PUT",
+            "json": {"body": _read_text(v("set_file"), "--set-file")},
+        }, False
+
+    if key == "paper import":
+        sources = {
+            "bib_path": "bibtex-import",
+            "doi": "crossref-import",
+            "arxiv_id": "arxiv-import",
+            "pdf_path": "pdf-drop",
+        }
+        selected = [name for name in sources if v(name)]
+        if len(selected) != 1:
+            fail("specify exactly one of --bib, --doi, --arxiv, --pdf")
+        if not v("provenance"):
+            values["provenance"] = sources[selected[0]]
+    elif (
+        key == "book import"
+        and sum(bool(v(name)) for name in ("isbn", "pdf_path", "bib_path")) != 1
+    ):
+        raise click.UsageError("provide exactly one of --isbn / --pdf / --bib")
+    elif key == "paper set-doi":
+        if v("clear") and v("doi"):
+            raise click.UsageError("--clear and an explicit DOI are mutually exclusive")
+        if not (v("clear") or v("doi")):
+            raise click.UsageError("provide a DOI argument or pass --clear")
+    elif key == "paper edit" and not any(
+        v(arg.name) for arg in spec.args if not arg.is_argument
+    ):
+        raise click.UsageError(
+            "specify at least one of --title/--year/--journal/--abstract/--author/--clear"
+        )
+
+    if key in _SINGLE_PAPER_ROUTES:
+        paper_id = v("paper_id")
+        if key == "paper fetch-pdf":
+            if paper_id and v("paper_id_option"):
+                fail("give PAPER_ID positionally or via --id, not both")
+            paper_id = paper_id or v("paper_id_option")
+            if bool(paper_id) == bool(v("all_missing")):
+                fail("specify exactly one of PAPER_ID, --all-missing")
+            tiers = v("tiers") or ()
+            if isinstance(tiers, str):
+                tiers = (tiers,)
+            values["tiers"] = [
+                tier.strip().upper()
+                for group in tiers
+                for tier in group.split(",")
+                if tier.strip()
+            ] or None
+        elif key == "paper enrich":
+            if not (v("do_ocr") or v("do_embed") or v("refresh_text_flag")):
+                fail("specify --ocr, --embed, or --refresh-text")
+            if sum(bool(x) for x in (paper_id, v("all_missing"), v("do_all"))) != 1:
+                fail("specify exactly one of --id <id>, --all-missing, or --all")
+        elif bool(paper_id) == bool(v("do_all")):
+            fail("specify exactly one of --id, --all")
+        if paper_id:
+            req = _pack_request(spec, values)
+            body = req.pop("json", {})
+            for selector in ("ids", "all", "all_missing", "limit"):
+                body.pop(selector, None)
+            if body:
+                req["json"] = body
+            req["path"] = _SINGLE_PAPER_ROUTES[key].format(id=paper_id)
+            return req, False
+
+    req = _pack_request(spec, values)
+    if key == "paper cite":
+        req["json"].setdefault("type", "cites")
+        req["json"]["properties"] = {"context": v("context")} if v("context") else {}
+    elif key == "book set-cover":
+        name, data, _ = req["files"]["file"]
+        mime = "image/png" if Path(name).suffix.lower() == ".png" else "image/jpeg"
+        req["files"]["file"] = (name, data, mime)
+    return req, spec.route.response == "stream"
+
+
+def _stream_result(client, spec: CommandSpec, req: dict, key: str):
+    result = None
+    render = spec.render
+    for event in client._request_stream(**req):
+        if event.get("type") == "result":
+            result = {k: v for k, v in event.items() if k != "type"}
+        elif (
+            event.get("type") == render.info_event
+            and render.info_template
+            and render.info_dest != "none"
+        ):
+            info = event
+            if key in {"paper verify", "paper fetch-pdf"}:
+                info = {
+                    **event,
+                    "citekey": event.get("citekey") or (event.get("id") or "")[:8],
+                    "source": event.get("source") or "-",
+                }
+            elif key == "paper cites extract":
+                info = {**event, "id": event["id"][:8]}
+            click.echo(
+                render.info_template.format(**info), err=render.info_dest == "stderr"
+            )
+    if result is None and key.startswith("paper ") and render.result_empty is None:
+        return {}  # Legacy bulk commands emitted an empty object without a terminal event.
+    return result
+
+
+def _json_result(client, req: dict, key: str, values: dict[str, Any]):
     from ansa_cli.client import ClientError
-    from ansa_cli.main import _client_ctx, fail, _handle
+
+    try:
+        return client._request(**req)
+    except ClientError as e:
+        if not (
+            key == "paper import"
+            and values.get("bib_path")
+            and e.status == 400
+            and e.detail == "provide exactly one of: pdf upload, doi, arxiv"
+        ):
+            raise
+        # This exact validation error predates BibTeX uploads; it is raised
+        # before mutating anything. Preserve the legacy client-side importer.
+        from dataclasses import asdict
+
+        try:
+            from ansa_papers.importers import import_bibtex
+        except ImportError:
+            raise e from None
+        summary = import_bibtex(
+            client, values["bib_path"], provenance=values["provenance"]
+        )
+        return {"paper_id": next(iter(summary.paper_ids), None), **asdict(summary)}
+
+
+def build_command(spec: CommandSpec):
+    """Create a Click command that dispatches the same way on every backend."""
+    from ansa_cli.main import (
+        _client_ctx,
+        _handle,
+        db_option,
+        pretty_option,
+        socket_option,
+    )
+
+    key = _command_key(spec)
+    spec = _compatible_spec(spec, key)
 
     @click.pass_context
     def callback(ctx, **values):
-        pretty = bool(values.get("pretty"))
-        socket_path = values.get("socket_path")
-        client = _client_ctx(ctx, socket_path, values.get("db_url"))
-        req = _pack_request(spec, values)
+        req, stream = _cli_request(spec, key, values)
+        db_url = values.get("db_url")
+        if key == "paper extract" and db_url is None:
+            db_url = "sqlite:///:memory:"  # Extraction needs no persistent graph.
+        client = _client_ctx(ctx, values.get("socket_path"), db_url)
+        if stream:
+            payload = _handle(lambda: _stream_result(client, spec, req, key))
+        else:
+            payload = _handle(lambda: _json_result(client, req, key, values))
 
-        if spec.route.response == "stream":
-            kwargs = {k: req[k] for k in ("params", "json", "data", "files") if k in req}
-            try:
-                events = client._request_stream(
-                    req["method"], req["path"], **kwargs,
-                )
-                result_event: dict | None = None
-                for ev in events:
-                    etype = ev.get("type")
-                    if etype == spec.render.info_event and spec.render.info_template:
-                        line = spec.render.info_template.format(**ev)
-                        dest = (
-                            sys.stderr if spec.render.info_dest == "stderr"
-                            else sys.stdout if spec.render.info_dest == "stdout"
-                            else None
+        if key == "paper scratchpad":
+            if values.get("edit"):
+                edited = click.edit(text=payload["body"], require_save=True)
+                if edited is None:
+                    click.echo("(unchanged)", err=True)
+                else:
+                    _handle(
+                        lambda: client._request(
+                            "PUT", req["path"], json={"body": edited}
                         )
-                        if dest is not None:
-                            click.echo(line, file=dest)
-                    elif etype == "result":
-                        result_event = ev
-            except ClientError as e:
-                fail(e.detail, code=2 if e.status == 404 else 1, status=e.status)
-            payload = (
-                {k: v for k, v in result_event.items() if k != "type"}
-                if result_event else None
-            )
-            _render_result(spec, payload, pretty=pretty)
+                    )
+            elif req["method"] == "GET":
+                click.echo(payload["body"], nl=False)
             return
-
-        # Non-streaming
-        kwargs = {k: req[k] for k in ("params", "json", "data", "files") if k in req}
-        payload = _handle(lambda: client._request(
-            req["method"], req["path"], **kwargs,
-        ))
-        _render_result(spec, payload, pretty=pretty)
-
-    # Attach ambient --remote/--socket/--db/--pretty options (transparent).
-    from ansa_cli.main import db_option, pretty_option, socket_option
+        if key == "book text":
+            click.echo(payload["text"])
+            return
+        if key == "paper extract":
+            payload = {"path": values["pdf_path"], **payload}
+        if key == "note ls" and values.get("target") and values.get("limit"):
+            payload = payload[: values["limit"]]
+        if values.get("brief"):
+            payload = _brief(payload)
+        _render_result(spec, payload, pretty=bool(values.get("pretty")))
 
     func = callback
     # Decorators apply bottom-up; we apply ambient options first so they
@@ -350,19 +604,34 @@ def build_command(spec: CommandSpec):
     func = socket_option(func)
     func = db_option(func)
     func = pretty_option(func)
+    if any(a.name == "fields" for a in spec.args) and not any(a.name == "brief" for a in spec.args):
+        func = click.option(
+            "--brief", is_flag=True,
+            help="Flatten node properties alongside id and type; omit timestamps and provenance.",
+        )(func)
 
     # Then attach spec args in reverse so they appear in declared order.
     for arg in reversed(spec.args):
         func = _arg_to_click(arg)(func)
 
     cmd = click.command(
-        name=spec.name, help=spec.help, short_help=spec.short_help,
+        name=spec.name,
+        help=spec.help,
+        short_help=spec.short_help,
     )(func)
     return cmd
 
 
+def build_group(name: str, specs: list[CommandSpec]) -> click.Group:
+    """Expose a plugin's generated group to legacy CLI registration hooks."""
+    root = click.Group()
+    install_dynamic_commands(root, specs)
+    return root.commands[name]
+
+
 def install_dynamic_commands(
-    cli: click.Group, specs: list[CommandSpec],
+    cli: click.Group,
+    specs: list[CommandSpec],
 ) -> None:
     """Install commands derived from `specs` under `cli`.
 

@@ -26,8 +26,15 @@ from typing import Any
 
 from sqlalchemy import and_, exists, select
 
-from ansa_core.repository.schema import edges, nodes
-
+from ansa_core.identifiers import canonical_doi, sqlite_canonical_doi
+from ansa_core.repository.schema import (
+    DOI_FIELDS,
+    IDENTIFIER_FIELDS,
+    edges,
+    identifier_column,
+    nodes,
+)
+from ansa_core.repository.sqlite import node_columns
 
 _BUILTIN_COLS = {"id", "type", "provenance", "created_at", "updated_at"}
 _OPS = {"eq", "ne", "gt", "ge", "lt", "le", "in"}
@@ -89,14 +96,23 @@ def _apply_op(col, op: str, value: Any):
 def _compile_where(where: dict, table=nodes):
     clauses = []
     for field, condition in where.items():
-        col = _column_for(field, table)
-        if isinstance(condition, dict):
-            for op, value in condition.items():
-                if op not in _OPS:
-                    raise ValueError(f"unknown op {op!r} for field {field!r}")
-                clauses.append(_apply_op(col, op, value))
-        else:
-            clauses.append(_apply_op(col, "eq", condition))
+        ops = condition if isinstance(condition, dict) else {"eq": condition}
+        for op, value in ops.items():
+            if op == "doi_in" and field in DOI_FIELDS:
+                if not isinstance(value, (list, tuple)) or not all(
+                    isinstance(v, str) for v in value
+                ):
+                    raise ValueError("'doi_in' op requires a list of strings")
+                col = sqlite_canonical_doi(identifier_column(field, table).as_string())
+                clauses.append(col.in_([canonical_doi(v) for v in value]))
+                continue
+            if op not in _OPS:
+                raise ValueError(f"unknown op {op!r} for field {field!r}")
+            if op in {"eq", "in"} and field in IDENTIFIER_FIELDS:
+                col = identifier_column(field, table)
+            else:
+                col = _column_for(field, table)
+            clauses.append(_apply_op(col, op, value))
     return clauses
 
 
@@ -116,12 +132,14 @@ def _node_subselect(spec: dict):
     return stmt
 
 
-def compile_query(spec: dict):
+def compile_query(
+    spec: dict, *, summary: bool = False, fields: set[str] | None = None,
+):
     """Compile a query spec dict to a SQLAlchemy SELECT statement on `nodes`."""
     if not isinstance(spec, dict):
         raise ValueError("query spec must be a dict")
 
-    stmt = select(nodes)
+    stmt = select(*node_columns(summary=summary, fields=fields))
     clauses = []
 
     if "type" in spec:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import json
-from pathlib import Path
 
 import click
 import httpx
@@ -12,7 +11,7 @@ import pytest
 from click.testing import CliRunner
 
 from ansa_cli import dynamic
-from ansa_cli.client import Client, ClientError
+from ansa_cli.client import Client
 from ansa_plugin_sdk import Arg, ArgBind, CommandSpec, Render, Route
 
 
@@ -538,20 +537,8 @@ def test_root_group_installs_dynamic_commands_on_configured_remote(
 
     transport = httpx.MockTransport(handler)
 
-    # Patch fetch_commands to use our mock transport (so the CLI's spec
-    # fetch hits the mock), and _HttpBackend's httpx.Client so the
-    # dynamic command's dispatch also hits the mock.
-    from ansa_cli import dynamic as dyn
+    # Discovery and command dispatch use the same HTTP backend.
     from ansa_cli import client as cli_client
-
-    orig_fetch = dyn.fetch_commands
-
-    def patched_fetch(base_url, *, remote_name=None, transport=None):
-        return orig_fetch(base_url, remote_name=remote_name, transport=transport)
-
-    monkeypatch.setattr(dyn, "fetch_commands", lambda base_url, *, remote_name=None: orig_fetch(
-        base_url, remote_name=remote_name, transport=transport,
-    ))
 
     orig_http_backend = cli_client._HttpBackend
 
@@ -694,7 +681,7 @@ def test_remote_command_does_not_import_the_server_stack(tmp_path):
         import sys
         from ansa_cli import dynamic
         from ansa_plugin_sdk import CommandSpec, Route
-        dynamic.fetch_commands = lambda url, *, remote_name=None: [CommandSpec(
+        dynamic.fetch_commands = lambda url, **kwargs: [CommandSpec(
             name="ping", group_path=["x"], route=Route(method="GET", path="/healthz"),
         )]
         from ansa_cli.main import cli
@@ -722,9 +709,7 @@ def test_remote_mode_still_reaches_static_only_plugin_commands(monkeypatch):
     must still load the static plugin commands when argv names one."""
     from ansa_cli import main, remotes
 
-    monkeypatch.setattr(main, "_static_plugins_installed", False, raising=False)
-    main.cli.commands.pop("note", None)
-    monkeypatch.setattr(dynamic, "fetch_commands", lambda url, *, remote_name=None: [
+    monkeypatch.setattr(dynamic, "fetch_commands", lambda url, **kwargs: [
         CommandSpec(name="show", group_path=["note"],
                     route=Route(method="GET", path="/notes/x")),
     ])

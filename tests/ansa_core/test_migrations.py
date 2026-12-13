@@ -2,11 +2,16 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import create_engine, inspect
-
+from alembic import command
 from ansa_core import Graph
+from ansa_core.query import compile_query
 from ansa_core.repository import SQLiteRepository
-from ansa_core.repository.migrations import current_revision, head_revision
+from ansa_core.repository.migrations import (
+    _build_config,
+    current_revision,
+    head_revision,
+)
+from sqlalchemy import create_engine, inspect
 
 
 def _has(engine, name: str) -> bool:
@@ -49,6 +54,61 @@ def test_legacy_db_gets_stamped(tmp_path):
             assert row[0] == 1
     finally:
         engine.dispose()
+
+
+@pytest.mark.parametrize("origin", ["fresh", "0001", "pre-alembic", "schema-only"])
+def test_identifier_indexes_are_used(origin, tmp_path):
+    url = f"sqlite:///{tmp_path / 'identifiers.db'}"
+    if origin in ("0001", "pre-alembic"):
+        engine = create_engine(url)
+        with engine.begin() as conn:
+            command.upgrade(_build_config(conn), "0001")
+            conn.exec_driver_sql("""
+                INSERT INTO nodes VALUES
+                  ('8ef61134-d241-48c7-9ae9-faac1412269b', 'paper',
+                   '{"doi":" DOI:10.1234/Mixed). "}', 'manual', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            """)
+            if origin == "pre-alembic":
+                conn.exec_driver_sql("DROP TABLE alembic_version")
+        engine.dispose()
+
+    repo = SQLiteRepository(url, use_migrations=origin != "schema-only")
+    with repo.engine.connect() as conn:
+        for field, condition, index in [
+            ("citekey", "Key", "ix_nodes_citekey"),
+            ("citekey", {"in": ["Key", "another"]}, "ix_nodes_citekey"),
+            ("doi", {"eq": " DOI:10.1234/Mixed). "}, "ix_nodes_doi"),
+            ("doi", {"in": ["10.1234/mixed).", "another"]}, "ix_nodes_doi"),
+            ("doi", {"doi_in": ["10.1234/mixed)."]}, "ix_nodes_canonical_doi"),
+            (
+                "target_doi",
+                {"doi_in": ["10.1234/mixed)."]},
+                "ix_nodes_canonical_target_doi",
+            ),
+        ]:
+            typ = "cite_candidate" if field == "target_doi" else "paper"
+            stmt = compile_query({"type": typ, "where": {field: condition}})
+            sql = stmt.compile(
+                dialect=conn.dialect, compile_kwargs={"render_postcompile": True}
+            )
+            params = tuple(sql.params[name] for name in sql.positiontup)
+            plan = conn.exec_driver_sql(f"EXPLAIN QUERY PLAN {sql}", params).all()
+            assert any(index in row[3] and "<expr>=?" in row[3] for row in plan), plan
+        if origin in ("0001", "pre-alembic"):
+            exact = compile_query(
+                {"type": "paper", "where": {"doi": "10.1234/mixed)."}}
+            )
+            canonical = compile_query(
+                {
+                    "type": "paper",
+                    "where": {"doi": {"doi_in": ["10.1234/mixed)."]}},
+                }
+            )
+            assert conn.execute(exact).first() is None
+            assert (
+                conn.execute(canonical).one().properties["doi"]
+                == " DOI:10.1234/Mixed). "
+            )
 
 
 def test_auto_migrate_disabled_raises_when_behind(tmp_path, monkeypatch):

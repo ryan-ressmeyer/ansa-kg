@@ -24,6 +24,3 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ansa_books"]
-
-[tool.hatch.build.targets.wheel.force-include]
-"src/ansa_books/schemas" = "ansa_books/schemas"

@@ -38,9 +38,10 @@ def ansa_register_schemas(registry: TypeRegistry) -> None:
 
 @hookimpl
 def ansa_register_cli_commands(cli) -> None:
-    from ansa_papers.cli import paper
+    if "paper" not in cli.commands:
+        from ansa_papers.cli import paper
 
-    cli.add_command(paper)
+        cli.add_command(paper)
 
 
 @hookimpl

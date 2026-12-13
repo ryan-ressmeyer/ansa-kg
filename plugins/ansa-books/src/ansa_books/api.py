@@ -106,7 +106,7 @@ def register(app: FastAPI) -> None:
                 status_code=400,
                 detail="provide exactly one source: isbn, pdf, or bib",
             )
-        client = Client.in_process(request.app.state.graph)
+        client = Client.for_app(request.app)
         try:
             if isbn is not None:
                 summary = import_isbn(
@@ -300,7 +300,7 @@ def register(app: FastAPI) -> None:
             raise HTTPException(status_code=400, detail="select OCR or embedding enrichment")
         from ansa_books.enrichers import run_embed, run_ocr
 
-        client = Client.in_process(request.app.state.graph)
+        client = Client.for_app(request.app)
         try:
             results = {}
             if body.ocr:
@@ -320,7 +320,7 @@ def register(app: FastAPI) -> None:
         _require_book(request.app.state.graph, book_id)
         from ansa_books.enrichers import read_text
 
-        client = Client.in_process(request.app.state.graph)
+        client = Client.for_app(request.app)
         try:
             return {"book_id": book_id, "pages": pages, "text": read_text(client, book_id, pages=pages)}
         except ValueError as error:
@@ -333,7 +333,7 @@ def register(app: FastAPI) -> None:
         _require_book(request.app.state.graph, book_id)
         from ansa_books.enrichers import search_text
 
-        client = Client.in_process(request.app.state.graph)
+        client = Client.for_app(request.app)
         try:
             return search_text(client, book_id, q)
         except ValueError as error:

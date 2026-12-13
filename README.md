@@ -146,9 +146,13 @@ ansa paper import --doi 10.1234/abcd    # lands on the remote
 ansa search "visual cortex"             # queried against the remote
 ```
 
-Because the CLI rebuilds its command tree from the daemon's `/api/commands`, a
-remote-only install exposes exactly the commands the server's plugins provide —
-no local plugin install needed.
+Local and remote commands use the same command specs. In remote mode the CLI
+checks `GET /api/commands` with an ETag and reuses the HTTP connection for the
+command. The daemon builds its command list once; restart it after changing
+plugins. A remote-only client can run advertised commands without installing
+the plugins. Editors, destructive confirmations and administration stay local.
+Local commands can also appear in help when a server is older or unavailable;
+check the daemon's command list before relying on a new endpoint.
 
 **Driving it from an agent.** The CLI emits machine-readable output and the
 daemon exposes the same operations over HTTP, so an LLM agent (or any script)
@@ -157,35 +161,75 @@ UI. This is how I mostly use ANSA: as the backing store for a
 literature-review workflow where agents add papers by DOI/PDF, summarize them,
 and synthesize themes across the graph — all against the one shared remote.
 
-Output is JSON on stdout: compact when piped or captured, indented on a
-terminal (or with `--pretty`). A failed request prints
+Most commands print JSON on stdout: compact when piped or captured, indented on a
+terminal (or with `--pretty`). `paper scratchpad` and `book text` print text.
+For noninteractive writes use `paper set-scratchpad ID --body-file PATH` or
+`note set-body ID --body-file PATH` (`-` reads stdin). A failed request prints
 `{"error": ..., "status": ...}` to stderr (`status` is the daemon's HTTP status,
 when there is one) and exits 2 for a missing node, 1 otherwise; a usage error
 prints Click's plain-text message and exits 2. An unreachable daemon, or no
 backend configured at all, is an error, never an empty result.
 
+### Looking up papers
+
+```bash
+ansa paper get vaswani2017attention --fields title,year,doi
+ansa paper get vaswani2017attention '10.1234/example' --fields citekey,title,year --brief
+ansa query run --inline 'type: paper
+where: {year: {ge: 2020}}
+limit: 25' --fields title,citekey
+```
+
+`paper get` accepts 1–500 paper UUIDs, case-sensitive citekeys or DOIs. DOI
+comparison ignores ASCII case, a `doi:` prefix and standard doi.org resolver
+prefixes. Suffix punctuation and percent escapes are significant. Use `search`
+for text, not identity. One identifier returns a node, or a 404 (missing) or
+409 (ambiguous, with candidate UUIDs). Multiple identifiers return a list in
+input order, including repeated inputs. Inspect each row: a failed match has
+`identifier`, `error`, `status` and, for a conflict, `candidates`. Resolve
+conflicts before writing. Use UUIDs for changes.
+
+The HTTP equivalent is `POST /api/papers/get?fields=title,year` with a JSON
+body such as `{"identifiers":["key1","key2"]}`. For repeated operations keep
+one `ansa_cli.client.Client.over_http(url)` open as a context manager and use
+`client.get_papers(keys, fields="title,year")`. Older daemons without this
+endpoint support `query run` with `where: {citekey: {in: [key1, key2]}}`.
+That is a set filter: it neither orders nor reports missing matches. Raw
+`doi` equality is case-sensitive. SQLite migration `0002` adds non-unique
+identifier indexes; it does not rewrite paper metadata or require an FTS rebuild.
+
+`paper import` reports `paper_id` (first new paper), `paper_ids`, `skipped`,
+`warnings` and `pdf_fetch` alongside the counts. Reuse the returned UUIDs;
+a skipped duplicate may require a lookup.
+
 ### Response shapes
 
-Three families of response carry a node, and they are not identical. Every one
-of them keys the node's id on `id`:
+Use `id` for the node UUID:
 
 | Call | Shape |
 |---|---|
-| `node list` / `node get` / `query run` / `orphans list` | `{id, type, properties, provenance, created_at, updated_at}` |
+| `node list` / `node get` / `paper get` / `query run` / `orphans list` | `{id, type, properties, provenance, created_at, updated_at}` |
 | `search` | `{id, node_id, type, score, snippet, title, citekey, year}` — no `properties`; `citekey`/`year` are null for nodes without them |
-| `similar` | `{id, node_id, type, score}` — fetch the node if you need more |
+| `paper similar` / `book similar` | `{id, node_id, type, score, title, citekey, year}` |
 | `neighbors` | `{edge, node}`, where `node` is the full shape above |
-| `collection members` / `GET /api/nodes/{id}/notes` | the full node shape plus per-membership extras (`edge_id`, `edge_properties`, `body_preview`) |
+| `collection members` | node identity, properties, timestamps, `edge_id` and `edge_properties` |
+| `collection show` | collection metadata, counts by type and a preview of at most 20 members |
 
 `search` and `similar` also emit `node_id` alongside `id` for callers written
 before `id` existed; prefer `id`.
 
-**Lean by default.** `node get`, `node list`, `query run`, `neighbors`, and
-`collection members` strip `_raw`, `embedding`, and `text` — a paper's
-embedding alone is 768 floats, and one paper's `node get` drops from ~52 KB to
-~5 KB, so the full shape is far too large to read in an agent's context. Pass `--full` to keep them, or `--fields title,year,citekey`
-to project down to named keys. Over HTTP the wire default is unchanged;
-opt in with `?summary=true`.
+**Lean by default.** `node get`, `node list`, `paper get`, `query run`,
+`neighbors`, `collection members` and the preview in `collection show` omit
+`_raw`, `embedding` and `text`. Use `--full` to keep them. `--fields` takes
+precedence, including for heavy keys: `--fields title,pdf,text` returns file
+references inside `properties`. HTTP defaults to full nodes; request
+`?summary=true` or `?fields=title,pdf,text` to project in SQLite.
+
+`--brief` is an optional CLI format on those reads. It moves properties
+alongside `id` and `type` and omits node timestamps and provenance. Edge data,
+collection metadata and batch errors survive. A property that would overwrite
+an identity or membership field causes an error; omit `--brief` to keep the
+nested shape. Never send a projected node as a replacement update.
 
 ## Layout
 
