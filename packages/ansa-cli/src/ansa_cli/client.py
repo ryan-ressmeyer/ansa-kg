@@ -28,13 +28,13 @@ import json
 import os
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import TYPE_CHECKING, Any, Iterator
 from uuid import UUID
 
 import httpx
 
-from ansa_api import create_app
-from ansa_core import Graph
+if TYPE_CHECKING:
+    from ansa_core import Graph
 
 
 class ClientError(RuntimeError):
@@ -44,6 +44,18 @@ class ClientError(RuntimeError):
         super().__init__(f"HTTP {status}: {detail}")
         self.status = status
         self.detail = detail
+
+
+def _error_detail(text: str) -> Any:
+    """The `detail` of a FastAPI error body, else the raw body text."""
+    try:
+        return json.loads(text).get("detail", text)
+    except (ValueError, AttributeError):
+        return text
+
+
+class NoBackendError(RuntimeError):
+    """No remote, no daemon socket, and no local database to fall back to."""
 
 
 class _SyncBackend:
@@ -78,7 +90,7 @@ class _UdsBackend(_SyncBackend):
         with self._http.stream(method, path, **kwargs) as r:
             if r.status_code >= 400:
                 detail = r.read().decode("utf-8", "replace")
-                raise ClientError(r.status_code, detail)
+                raise ClientError(r.status_code, _error_detail(detail))
             for line in r.iter_lines():
                 if line:
                     yield line
@@ -108,7 +120,7 @@ class _HttpBackend(_SyncBackend):
         with self._http.stream(method, path, **kwargs) as r:
             if r.status_code >= 400:
                 detail = r.read().decode("utf-8", "replace")
-                raise ClientError(r.status_code, detail)
+                raise ClientError(r.status_code, _error_detail(detail))
             for line in r.iter_lines():
                 if line:
                     yield line
@@ -126,6 +138,10 @@ class _AsgiBackend(_SyncBackend):
     """
 
     def __init__(self, graph: Graph):
+        # Imported here: FastAPI + SQLAlchemy cost ~0.6 s, and only the
+        # in-process backend needs them.
+        from ansa_api import create_app
+
         app = create_app(graph=graph)
         app.state.graph = graph  # bypass lifespan; we own this app
         self._loop = asyncio.new_event_loop()
@@ -151,7 +167,7 @@ class _AsgiBackend(_SyncBackend):
             if send.status_code >= 400:
                 body = loop.run_until_complete(send.aread())
                 raise ClientError(
-                    send.status_code, body.decode("utf-8", "replace"),
+                    send.status_code, _error_detail(body.decode("utf-8", "replace")),
                 )
             aiter = send.aiter_lines()
             while True:
@@ -207,11 +223,7 @@ class Client:
     def _request(self, method: str, path: str, **kwargs) -> Any:
         r = self._backend.request(method, "/api" + path, **kwargs)
         if r.status_code >= 400:
-            try:
-                detail = r.json().get("detail", r.text)
-            except Exception:
-                detail = r.text
-            raise ClientError(r.status_code, detail)
+            raise ClientError(r.status_code, _error_detail(r.text))
         if r.status_code == 204 or not r.content:
             return None
         return r.json()
@@ -254,8 +266,16 @@ class Client:
             json={"type": type, "properties": properties, "provenance": provenance},
         )
 
-    def get_node(self, node_id: UUID | str) -> dict:
-        return self._request("GET", f"/nodes/{node_id}")
+    def get_node(
+        self, node_id: UUID | str, *,
+        summary: bool = False, fields: str | None = None,
+    ) -> dict:
+        params: dict = {}
+        if summary:
+            params["summary"] = True
+        if fields:
+            params["fields"] = fields
+        return self._request("GET", f"/nodes/{node_id}", params=params or None)
 
     def update_node(
         self, node_id: UUID | str, *, properties: dict, provenance: str | None = None,
@@ -682,11 +702,7 @@ class Client:
             "GET", f"/api/attachments/{attachment_id}/content",
         )
         if r.status_code >= 400:
-            try:
-                detail = r.json().get("detail", r.text)
-            except Exception:
-                detail = r.text
-            raise ClientError(r.status_code, detail)
+            raise ClientError(r.status_code, _error_detail(r.text))
         return r.content
 
     def update_attachment(
@@ -884,11 +900,7 @@ class Client:
     def get_file(self, plugin: str, root: str, path: str) -> bytes:
         r = self._backend.request("GET", f"/api/storage/{plugin}/{root}/{path}")
         if r.status_code >= 400:
-            try:
-                detail = r.json().get("detail", r.text)
-            except Exception:
-                detail = r.text
-            raise ClientError(r.status_code, detail)
+            raise ClientError(r.status_code, _error_detail(r.text))
         return r.content
 
     def move_file(
@@ -930,15 +942,17 @@ def _xdg_socket_path() -> Path:
 def resolve_client(
     *,
     socket: str | None = None,
-    db_url: str,
+    db_url: str | None,
     remote: str | None = None,
 ) -> Iterator[Client]:
     """Pick a transport per the resolution order and yield a Client.
 
     Precedence: `remote` arg → `ANSA_REMOTE` env → remotes.yaml default →
-    `socket` arg → `ANSA_SOCKET` env → XDG socket → in-process Graph.
+    `socket` arg → `ANSA_SOCKET` env → XDG socket → in-process Graph on
+    `db_url`, or on an existing ./graph.db when `db_url` is None.
 
-    The Client is closed on exit. Unknown remote names raise UnknownRemoteError.
+    The Client is closed on exit. Unknown remote names raise UnknownRemoteError;
+    no backend at all raises NoBackendError (never a fresh, empty database).
     """
     from ansa_cli.remotes import (
         UnknownRemoteError,
@@ -969,6 +983,17 @@ def resolve_client(
         finally:
             client.close()
         return
+
+    if db_url is None:
+        if not Path("graph.db").exists():
+            raise NoBackendError(
+                "no ansa backend: no remote configured (add one with "
+                "`ansa connect add NAME URL --use`), no daemon socket, and no "
+                "./graph.db; pass --db or set ANSA_DB_URL for a local database",
+            )
+        db_url = "sqlite:///graph.db"
+
+    from ansa_core import Graph
 
     graph = Graph.open(db_url)
     client = Client.in_process(graph)

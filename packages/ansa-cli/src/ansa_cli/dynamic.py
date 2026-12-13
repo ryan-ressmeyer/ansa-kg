@@ -114,6 +114,11 @@ def fetch_commands(
         try:
             r = http.get("/api/commands", headers=headers)
         except httpx.HTTPError as e:
+            if cached_commands is not None:
+                # Unreachable: the cached tree keeps spec-only commands
+                # resolvable, so they fail with a connection error rather
+                # than a misleading "No such command".
+                return [CommandSpec.model_validate(c) for c in cached_commands]
             raise CommandsUnavailable(str(e)) from e
 
     if r.status_code == 404:
@@ -283,7 +288,9 @@ def _render_result(spec: CommandSpec, payload: Any, *, pretty: bool) -> None:
             return
     if isinstance(payload, dict) and spec.render.result_pick:
         payload = {k: payload.get(k) for k in spec.render.result_pick}
-    click.echo(json.dumps(payload, indent=2 if pretty else None, default=str))
+    from ansa_cli.main import emit
+
+    emit(payload, pretty)
 
 
 def build_command(spec: CommandSpec):
@@ -295,10 +302,7 @@ def build_command(spec: CommandSpec):
     def callback(ctx, **values):
         pretty = bool(values.get("pretty"))
         socket_path = values.get("socket_path")
-        db_url = values.get("db_url") or os.environ.get(
-            "ANSA_DB_URL", "sqlite:///graph.db",
-        )
-        client = _client_ctx(ctx, socket_path, db_url)
+        client = _client_ctx(ctx, socket_path, values.get("db_url"))
         req = _pack_request(spec, values)
 
         if spec.route.response == "stream":
@@ -322,12 +326,7 @@ def build_command(spec: CommandSpec):
                     elif etype == "result":
                         result_event = ev
             except ClientError as e:
-                detail = e.detail
-                fail(
-                    detail if isinstance(detail, str) else json.dumps(detail),
-                    code=2 if e.status == 404 else 1,
-                )
-                return
+                fail(e.detail, code=2 if e.status == 404 else 1, status=e.status)
             payload = (
                 {k: v for k, v in result_event.items() if k != "type"}
                 if result_event else None

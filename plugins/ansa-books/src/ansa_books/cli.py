@@ -2,16 +2,11 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import click
 
-from ansa_cli.main import _client_ctx, _handle, db_option, pretty_option, socket_option
-
-
-def _emit(value, pretty: bool) -> None:
-    click.echo(json.dumps(value, indent=2 if pretty else None, default=str))
+from ansa_cli.main import emit as _emit, _client_ctx, _handle, db_option, pretty_option, socket_option
 
 
 @click.group()

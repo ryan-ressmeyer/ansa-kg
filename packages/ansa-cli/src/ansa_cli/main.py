@@ -17,9 +17,10 @@ import sys
 from pathlib import Path
 
 import click
+import httpx
 import yaml
 
-from ansa_cli.client import Client, ClientError, resolve_client
+from ansa_cli.client import Client, ClientError, NoBackendError, resolve_client
 
 DEFAULT_DB_URL = os.environ.get("ANSA_DB_URL", "sqlite:///graph.db")
 
@@ -27,14 +28,20 @@ DEFAULT_DB_URL = os.environ.get("ANSA_DB_URL", "sqlite:///graph.db")
 # ---- output helpers ----------------------------------------------------
 
 def emit(obj, pretty: bool = False) -> None:
-    if pretty:
-        click.echo(json.dumps(obj, indent=2, default=str))
-    else:
-        click.echo(json.dumps(obj, default=str))
+    """Print `obj` as JSON: indented for a terminal (or --pretty), compact
+    when piped or captured by an agent. Non-ASCII stays unescaped."""
+    indent = 2 if pretty or sys.stdout.isatty() else None
+    click.echo(json.dumps(obj, indent=indent, ensure_ascii=False, default=str))
 
 
-def fail(msg: str, code: int = 1) -> None:
-    click.echo(json.dumps({"error": msg}), err=True)
+def fail(msg, code: int = 1, *, status: int | None = None) -> None:
+    """Print `{"error": msg[, "status": status]}` to stderr and exit.
+
+    `msg` may be any JSON value: a daemon's structured validation detail
+    stays a list/object instead of being flattened into a string.
+    """
+    err = {"error": msg} if status is None else {"error": msg, "status": status}
+    click.echo(json.dumps(err, default=str), err=True)
     sys.exit(code)
 
 
@@ -72,8 +79,7 @@ def _handle(call):
     try:
         return call()
     except ClientError as e:
-        fail(str(e.detail) if not isinstance(e.detail, dict) else json.dumps(e.detail),
-             code=2 if e.status == 404 else 1)
+        fail(e.detail, code=2 if e.status == 404 else 1, status=e.status)
 
 
 # ---- common options ----------------------------------------------------
@@ -86,10 +92,10 @@ socket_option = click.option(
 )
 db_option = click.option(
     "--db", "db_url",
-    default=DEFAULT_DB_URL,
-    show_default=True,
+    default=None,
     envvar="ANSA_DB_URL",
-    help="Database URL for in-process fallback (ignored when --socket is set).",
+    help="Database URL for in-process mode when no remote or socket is in "
+         "use. Default: ./graph.db, if it exists.",
 )
 pretty_option = click.option("--pretty", is_flag=True, help="Pretty-print JSON output.")
 
@@ -97,50 +103,87 @@ pretty_option = click.option("--pretty", is_flag=True, help="Pretty-print JSON o
 # ---- top-level group ---------------------------------------------------
 
 class _AnsaGroup(click.Group):
-    """Root group that installs remote-described commands on first use.
+    """Root group that installs its subcommands on first use.
 
     When `--remote NAME` (or `ANSA_REMOTE` / `remotes.yaml` default) is in
     effect, we peek for the remote before delegating to Click's option
-    parser, fetch `GET /api/commands`, and install the daemon's full
-    command tree on this group. This must happen before Click handles
-    `--help` (an eager option), so the dynamic commands show up in help
-    output too.
+    parser, fetch `GET /api/commands`, and install the daemon's command
+    tree on this group. This must happen before Click handles `--help`
+    (an eager option), so the dynamic commands show up in help output too.
 
-    Falls through to statically-registered commands on any error
-    (daemon doesn't expose /api/commands, network error, etc.).
+    The locally-installed plugins' static commands cost ~0.7 s of imports,
+    so remote mode loads them only when argv does not name a spec-backed
+    command (a static-only command such as `note edit`, or group help).
+    Local mode, and a remote whose commands are unavailable, always loads
+    them.
     """
 
-    _dynamic_loaded_for: str | None = None
-
     def parse_args(self, ctx, args):
-        try:
-            self._maybe_install_dynamic(args)
-        except Exception:
-            # Never let dynamic CLI fetch break the static CLI.
-            pass
+        if "--version" not in args:
+            try:
+                self._install_commands(args)
+            except Exception:
+                # Never let a bad remote tree break the static CLI.
+                _install_plugin_commands()
         return super().parse_args(ctx, args)
 
-    def _maybe_install_dynamic(self, args):
-        remote = _peek_remote(args)
-        if not remote or remote == self._dynamic_loaded_for:
-            return
+    def invoke(self, ctx):
         try:
-            from ansa_cli import remotes as r
-            from ansa_cli.dynamic import (
-                CommandsUnavailable,
-                fetch_commands,
-                install_dynamic_commands,
-            )
+            return super().invoke(ctx)
+        except httpx.TransportError as e:
+            try:
+                url = str(e.request.url)
+            except RuntimeError:
+                url = "the ansa daemon"
+            fail(f"request to {url} failed ({type(e).__name__}: {e})")
 
-            url = r.resolve_remote_url(remote)
-        except Exception:
-            return
-        try:
-            specs = fetch_commands(url, remote_name=remote)
-        except CommandsUnavailable:
-            return
-        install_dynamic_commands(self, specs)
-        self._dynamic_loaded_for = remote
+    def _install_commands(self, args):
+        from ansa_cli.dynamic import install_dynamic_commands
+
+        specs = _remote_specs(_peek_remote(args))
+        if specs:
+            install_dynamic_commands(self, specs)
+            if _names_a_command(self, args):
+                return
+        _install_plugin_commands()
+        if specs:
+            # Static plugin groups just replaced the dynamic ones; merge
+            # the specs back over them (dynamic wins on a name collision).
+            install_dynamic_commands(self, specs)
+
+
+def _remote_specs(remote: str | None):
+    """The remote's CommandSpecs, or None when there's no remote or no specs.
+
+    Never raises: a failed fetch must not break the static CLI.
+    """
+    if not remote:
+        return None
+    try:
+        from ansa_cli import remotes as r
+        from ansa_cli.dynamic import fetch_commands
+
+        return fetch_commands(r.resolve_remote_url(remote), remote_name=remote)
+    except Exception:
+        return None
+
+
+def _names_a_command(group: click.Group, args: list[str]) -> bool:
+    """True when argv's leading words walk `group`'s tree to a leaf command."""
+    node: click.Command | None = group
+    tokens = iter(args)
+    for tok in tokens:
+        if tok == "--remote":
+            next(tokens, None)
+            continue
+        if tok.startswith("--remote="):
+            continue
+        if tok.startswith("-") or not isinstance(node, click.Group):
+            break
+        node = node.commands.get(tok)
+        if node is None:
+            return False
+    return not isinstance(node, click.Group)
 
 
 def _peek_remote(args: list[str]) -> str | None:
@@ -179,20 +222,19 @@ def cli(ctx: click.Context, remote_name: str | None):
     ctx.obj["remote"] = remote_name
 
 
-def _client_ctx(ctx: click.Context, socket_path: str | None, db_url: str) -> Client:
+def _client_ctx(ctx: click.Context, socket_path: str | None, db_url: str | None) -> Client:
     """Build a Client and register its cleanup on the Click context.
 
     Plugin subcommands can call `get_client(ctx)` to obtain it.
     """
     remote = (ctx.obj or {}).get("remote") if ctx.obj else None
+    from ansa_cli.remotes import UnknownRemoteError
+
     try:
         cm = resolve_client(socket=socket_path, db_url=db_url, remote=remote)
         client = ctx.with_resource(cm)
-    except Exception as e:
-        from ansa_cli.remotes import UnknownRemoteError
-        if isinstance(e, UnknownRemoteError):
-            fail(str(e))
-        raise
+    except (UnknownRemoteError, NoBackendError) as e:
+        fail(str(e))
     ctx.obj["client"] = client
     return client
 
@@ -232,11 +274,20 @@ def node_add(ctx, socket_path, db_url, pretty, ntype, props, provenance):
 @db_option
 @pretty_option
 @click.argument("node_id")
+@click.option("--full", is_flag=True,
+              help="Include heavy fields (_raw, embedding, text). Default strips them.")
+@click.option("--fields", default=None,
+              help="Comma-separated property keys to keep (implies a full fetch).")
 @click.pass_context
-def node_get(ctx, socket_path, db_url, pretty, node_id):
-    """Fetch a node by id."""
+def node_get(ctx, socket_path, db_url, pretty, node_id, full, fields):
+    """Fetch a node by id.
+
+    Lean by default: `_raw`, `embedding`, and `text` are stripped.
+    """
     client = _client_ctx(ctx, socket_path, db_url)
-    n = _handle(lambda: client.get_node(node_id))
+    n = _handle(lambda: client.get_node(
+        node_id, summary=not (full or fields), fields=fields,
+    ))
     emit(n, pretty)
 
 
@@ -757,20 +808,25 @@ def serve(socket_path, host, port, db_url, log_level):
 
 
 # ---- plugin-registered commands ---------------------------------------
-# Plugins extend the CLI. We do this once at module-import time so that
-# `ansa --help` reflects everything available. Plugin commands fetch the
-# Client from the Click context.
+# Plugins extend the CLI. `_AnsaGroup.parse_args` installs them (once) before
+# Click resolves the command, so `ansa --help` reflects everything available.
+# Plugin commands fetch the Client from the Click context.
+
+_static_plugins_installed = False
+
 
 def _install_plugin_commands() -> None:
-    from ansa_core.plugins import PluginHost
-    host = PluginHost()
+    global _static_plugins_installed
+    if _static_plugins_installed:
+        return
+    _static_plugins_installed = True
     try:
+        from ansa_core.plugins import PluginHost
+
+        host = PluginHost()
         host.discover()
         host.call_register_cli_commands(cli=cli)
     except Exception:
         # Plugin-import failures must not break the base CLI. The error
         # surfaces when the user invokes that plugin's commands.
         pass
-
-
-_install_plugin_commands()

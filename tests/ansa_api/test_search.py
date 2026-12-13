@@ -32,6 +32,18 @@ def test_search_route_returns_hits(http):
     assert hits[0]["type"] == "paper"
 
 
+
+def test_search_hits_identify_the_paper(http):
+    """A bare snippet forced a ~52 KB `node get` per hit just to learn which
+    paper matched."""
+    client, g = http
+    g.add_node("paper", {"title": "Spike sorting in V1", "abstract": "kilosort",
+                         "citekey": "doe2020spike", "year": 2020})
+    hit = client.post("/api/search", json={"q": "kilosort"}).json()[0]
+    assert (hit["title"], hit["citekey"], hit["year"]) == (
+        "Spike sorting in V1", "doe2020spike", 2020,
+    )
+
 def test_search_type_filter(http):
     client, g = http
     g.add_node("paper", {"title": "shared word", "abstract": "x"})

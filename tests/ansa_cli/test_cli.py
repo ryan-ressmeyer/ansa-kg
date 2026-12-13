@@ -263,3 +263,61 @@ def test_node_props_rejects_non_mapping(runner, db_url):
               "--props", "just a string"],
     )
     assert r.exit_code != 0
+
+
+def test_no_backend_is_an_error_not_a_fresh_empty_db(runner, tmp_path, monkeypatch):
+    """Silently creating ./graph.db made `search` print [] and exit 0, which
+    an agent reads as "no matching papers"."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("ANSA_DB_URL", raising=False)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "runtime"))
+
+    r = runner.invoke(cli, ["search", "visual cortex"])
+    assert r.exit_code == 1
+    assert "ansa connect add" in json.loads(r.stderr)["error"]
+    assert not (tmp_path / "graph.db").exists()
+
+
+
+def test_node_get_is_lean_by_default(runner, db_url):
+    props = '{"title":"P","_raw":{"big":"x"},"embedding":[1,2,3]}'
+    nid = json.loads(_run(runner, "node", "add", "--db", db_url, "--type", "paper",
+                          "--props", props).output)["id"]
+
+    lean = json.loads(_run(runner, "node", "get", "--db", db_url, nid).output)
+    assert lean["properties"] == {"title": "P"}
+
+    full = json.loads(_run(runner, "node", "get", "--db", db_url, "--full", nid).output)
+    assert full["properties"]["embedding"] == [1, 2, 3]
+
+
+def test_errors_are_structured_json_with_status(runner, db_url):
+    """Validation details used to arrive as a Python repr inside a string."""
+    r = runner.invoke(cli, ["node", "get", "--db", db_url, "not-a-uuid"])
+    assert r.exit_code == 1
+    err = json.loads(r.stderr)
+    assert err["status"] == 422
+    assert err["error"][0]["type"] == "uuid_parsing"
+
+
+def test_output_keeps_non_ascii_readable(runner, db_url):
+    """`\\u2014`-style escapes cost tokens and make scratchpads unreadable."""
+    r = _run(runner, "node", "add", "--db", db_url, "--type", "note",
+             "--props", '{"title": "Talluri — V1"}')
+    assert "Talluri — V1" in r.output
+
+
+def test_output_is_pretty_on_a_terminal(monkeypatch):
+    import io
+    import sys
+
+    from ansa_cli.main import emit
+
+    class Tty(io.StringIO):
+        def isatty(self):
+            return True
+
+    out = Tty()
+    monkeypatch.setattr(sys, "stdout", out)
+    emit({"a": 1})
+    assert out.getvalue() == '{\n  "a": 1\n}\n'

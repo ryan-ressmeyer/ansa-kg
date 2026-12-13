@@ -44,8 +44,9 @@ ansa --remote myserver search "visual cortex"
 ```
 
 The script uses `uv tool install`, so the CLI lives in its own environment and
-`git pull` updates it with no reinstall. If `ansa` isn't on your PATH
-afterwards, run `uv tool update-shell` and restart your shell.
+`git pull` updates it with no reinstall. Rerun the script after a new plugin
+lands; its entry point is only registered at install time. If `ansa` isn't on
+your PATH afterwards, run `uv tool update-shell` and restart your shell.
 
 For the web UI:
 
@@ -95,7 +96,7 @@ A NixOS module (`services.ansa`) is shipped in `nix/` for running as a system se
 
 ### Optional: automatic PDF fetch
 
-After a DOI or arXiv import, ansa-papers can best-effort download a public PDF via tiered resolvers (Unpaywall, Crossref `link[]`, OpenAlex, Europe PMC, arXiv direct, bioRxiv/medRxiv). Per-import opt-out via the web UI checkbox or `ansa paper import --no-fetch-pdf`. After-the-fact: `ansa paper fetch-pdf --id <paper-id>` or `--all-missing`.
+After a DOI or arXiv import, ansa-papers can best-effort download a public PDF via tiered resolvers (Unpaywall, Crossref `link[]`, OpenAlex, Europe PMC, arXiv direct, bioRxiv/medRxiv). Per-import opt-out via the web UI checkbox or `ansa paper import --no-fetch-pdf`. After-the-fact: `ansa paper fetch-pdf <paper-id>` or `--all-missing`.
 
 Configure via environment (defaults shown):
 
@@ -156,6 +157,13 @@ UI. This is how I mostly use ANSA: as the backing store for a
 literature-review workflow where agents add papers by DOI/PDF, summarize them,
 and synthesize themes across the graph — all against the one shared remote.
 
+Output is JSON on stdout: compact when piped or captured, indented on a
+terminal (or with `--pretty`). A failed request prints
+`{"error": ..., "status": ...}` to stderr (`status` is the daemon's HTTP status,
+when there is one) and exits 2 for a missing node, 1 otherwise; a usage error
+prints Click's plain-text message and exits 2. An unreachable daemon, or no
+backend configured at all, is an error, never an empty result.
+
 ### Response shapes
 
 Three families of response carry a node, and they are not identical. Every one
@@ -164,17 +172,18 @@ of them keys the node's id on `id`:
 | Call | Shape |
 |---|---|
 | `node list` / `node get` / `query run` / `orphans list` | `{id, type, properties, provenance, created_at, updated_at}` |
-| `search` / `similar` | `{id, node_id, type, score, snippet}` — scores and snippets, no `properties`; fetch the node if you need them |
+| `search` | `{id, node_id, type, score, snippet, title, citekey, year}` — no `properties`; `citekey`/`year` are null for nodes without them |
+| `similar` | `{id, node_id, type, score}` — fetch the node if you need more |
 | `neighbors` | `{edge, node}`, where `node` is the full shape above |
 | `collection members` / `GET /api/nodes/{id}/notes` | the full node shape plus per-membership extras (`edge_id`, `edge_properties`, `body_preview`) |
 
 `search` and `similar` also emit `node_id` alongside `id` for callers written
 before `id` existed; prefer `id`.
 
-**Lean by default.** `node list`, `query run`, `neighbors`, and `collection
-members` strip `_raw`, `embedding`, and `text` — a paper's embedding alone is
-768 floats, so a 16-member collection is otherwise far too large to read in an
-agent's context. Pass `--full` to keep them, or `--fields title,year,citekey`
+**Lean by default.** `node get`, `node list`, `query run`, `neighbors`, and
+`collection members` strip `_raw`, `embedding`, and `text` — a paper's
+embedding alone is 768 floats, and one paper's `node get` drops from ~52 KB to
+~5 KB, so the full shape is far too large to read in an agent's context. Pass `--full` to keep them, or `--fields title,year,citekey`
 to project down to named keys. Over HTTP the wire default is unchanged;
 opt in with `?summary=true`.
 

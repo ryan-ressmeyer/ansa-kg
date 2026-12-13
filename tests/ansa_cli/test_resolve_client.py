@@ -99,3 +99,10 @@ def test_unknown_remote_raises(db_url):
     with pytest.raises(UnknownRemoteError):
         with resolve_client(db_url=db_url, remote="nope"):
             pass
+
+
+def test_in_process_uses_an_existing_graph_db_in_cwd(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "graph.db").touch()
+    with resolve_client(db_url=None) as c:
+        assert isinstance(c._backend, _AsgiBackend)

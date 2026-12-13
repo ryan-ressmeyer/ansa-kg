@@ -132,6 +132,23 @@ async def test_list_nodes_summary_strips_heavy_props(client):
     assert lean[0]["id"] == nid
 
 
+
+async def test_get_node_offers_summary_and_fields(client):
+    """One paper's `_raw` + embedding is ~47 KB of a ~52 KB `node get`."""
+    props = {"title": "Lean Me", "_raw": {"big": "x"}, "embedding": [0.1] * 8}
+    nid = (await client.post(
+        "/api/nodes", json={"type": "paper", "properties": props},
+    )).json()["id"]
+
+    full = (await client.get(f"/api/nodes/{nid}")).json()["properties"]
+    assert "_raw" in full and "embedding" in full
+
+    lean = (await client.get(f"/api/nodes/{nid}", params={"summary": "true"})).json()
+    assert lean["properties"] == {"title": "Lean Me"}
+
+    picked = (await client.get(f"/api/nodes/{nid}", params={"fields": "embedding"})).json()
+    assert picked["properties"] == {"embedding": [0.1] * 8}
+
 async def test_edge_crud_and_neighbors(client):
     a = (await client.post("/api/nodes", json={"type": "note"})).json()
     b = (await client.post("/api/nodes", json={"type": "note"})).json()

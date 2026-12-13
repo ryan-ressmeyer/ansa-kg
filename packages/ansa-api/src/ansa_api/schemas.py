@@ -98,6 +98,9 @@ class SearchHit(_NodeIdentified):
     type: str
     score: float
     snippet: str
+    title: str | None = None
+    citekey: str | None = None
+    year: int | str | None = None
 
 
 class SimilarRequest(BaseModel):

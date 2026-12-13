@@ -16,14 +16,18 @@ from ansa_plugin_sdk.testing import client, graph, graph_with_plugin  # noqa: F4
 def _restore_cli_command_tree():
     """Undo any mutation of the module-global `ansa` CLI command tree.
 
-    `_AnsaGroup._maybe_install_dynamic` installs a remote's command tree onto
+    `_AnsaGroup._install_commands` installs a remote's command tree onto
     the *shared* `cli` group (and reuses existing static groups), so a test
     that reaches a live remote — e.g. `connect` flows when a real daemon is
     on the tailnet — overwrites static subcommands like `note add` for the
     rest of the process. Snapshot the tree before each test and restore it
     after so this can't leak between tests.
     """
-    from ansa_cli.main import cli, _AnsaGroup
+    from ansa_cli.main import _install_plugin_commands, cli
+
+    # Plugins install lazily on first parse; do it now so every test starts
+    # from (and is restored to) the full static tree.
+    _install_plugin_commands()
 
     def snapshot(group: click.Group) -> dict:
         snap: dict = {}
@@ -38,13 +42,11 @@ def _restore_cli_command_tree():
             if child is not None:
                 restore(cmd, child)
 
-    saved_loaded = _AnsaGroup._dynamic_loaded_for
     saved_tree = snapshot(cli)
     try:
         yield
     finally:
         restore(cli, saved_tree)
-        _AnsaGroup._dynamic_loaded_for = saved_loaded
 
 
 @pytest.fixture(autouse=True)

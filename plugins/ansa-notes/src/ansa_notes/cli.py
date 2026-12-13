@@ -2,23 +2,19 @@
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
 import click
 
 from ansa_cli.main import (
+    emit as _emit,
     _client_ctx,
     _handle,
     db_option,
     pretty_option,
     socket_option,
 )
-
-
-def _emit(obj, pretty: bool) -> None:
-    click.echo(json.dumps(obj, indent=2 if pretty else None, default=str))
 
 
 def _resolve_body(body: str | None, body_file: str | None) -> str:

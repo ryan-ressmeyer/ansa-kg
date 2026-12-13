@@ -258,7 +258,10 @@ def test_fetch_pdf_skips_when_already_present(graph_with_papers):
     assert res.status == "skipped:already_present"
 
 
-def test_fetch_pdf_writes_winner_and_refreshes_text(graph_with_papers, monkeypatch):
+# `--tiers a,b` arrives as one comma-joined, lower-case item from the remote
+# CLI's repeatable flag; it must mean tiers A and B, not a tier named "A,B".
+@pytest.mark.parametrize("tiers", [None, ["a,b"]])
+def test_fetch_pdf_writes_winner_and_refreshes_text(graph_with_papers, monkeypatch, tiers):
     from ansa_papers import pdf_fetch as pf
 
     monkeypatch.setenv("ANSA_UNPAYWALL_EMAIL", "test@example.com")
@@ -290,7 +293,7 @@ def test_fetch_pdf_writes_winner_and_refreshes_text(graph_with_papers, monkeypat
         return httpx.Response(404)
 
     http = httpx.Client(transport=httpx.MockTransport(handler))
-    res = pf.fetch_pdf(c, p["id"], http=http)
+    res = pf.fetch_pdf(c, p["id"], http=http, tiers=tiers)
     http.close()
 
     assert res.status == "fetched"

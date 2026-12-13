@@ -18,6 +18,7 @@ import click
 
 from ansa_cli.client import ClientError
 from ansa_cli.main import (
+    emit as _emit,
     _client_ctx,
     _handle,
     db_option,
@@ -42,12 +43,7 @@ def _drain_stream(events, *, on_info, info_event: str = "info"):
                 result = ev
         return result
     except ClientError as e:
-        fail(str(e.detail) if not isinstance(e.detail, dict) else json.dumps(e.detail),
-             code=2 if e.status == 404 else 1)
-
-
-def _emit(obj, pretty: bool) -> None:
-    click.echo(json.dumps(obj, indent=2 if pretty else None))
+        fail(e.detail, code=2 if e.status == 404 else 1, status=e.status)
 
 
 @click.group()

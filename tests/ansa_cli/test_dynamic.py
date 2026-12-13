@@ -136,6 +136,18 @@ def test_pack_request_node_list_lean_by_default():
     assert full["params"]["summary"] is False
 
 
+
+def test_pack_request_node_get_lean_by_default():
+    from ansa_api.command_specs import core_command_specs
+    spec = next(
+        s for s in core_command_specs()
+        if s.group_path == ["node"] and s.name == "get"
+    )
+    lean = dynamic._pack_request(spec, {"node_id": "n1", "full": False})
+    assert lean["params"]["summary"] is True
+    full = dynamic._pack_request(spec, {"node_id": "n1", "full": True})
+    assert full["params"]["summary"] is False
+
 def test_pack_request_body_text_file(tmp_path):
     p = tmp_path / "body.md"
     p.write_text("# hello\nbody text\n")
@@ -602,6 +614,14 @@ def test_fetch_pdf_accepts_a_positional_id():
     assert req["json"]["ids"] == ["abc-123"]
 
 
+
+def test_fetch_pdf_offers_tiers_over_a_remote():
+    from ansa_papers.command_specs import paper_command_specs
+
+    spec = next(s for s in paper_command_specs() if s.name == "fetch-pdf")
+    req = dynamic._pack_request(spec, {"paper_id": "p1", "tiers": ("A", "B")})
+    assert list(req["json"]["tiers"]) == ["A", "B"]
+
 def test_fetch_pdf_still_supports_all_missing():
     from ansa_papers.command_specs import paper_command_specs
 
@@ -652,3 +672,114 @@ def test_fields_binds_to_a_server_side_query_param():
                "fields": "citekey,title"},
     )
     assert req["params"]["fields"] == "citekey,title"
+
+
+# ---- remote-mode startup ------------------------------------------------
+
+
+def test_remote_command_does_not_import_the_server_stack(tmp_path):
+    """FastAPI, SQLAlchemy and alembic cost ~0.7 s per call and a remote
+    command never uses them; they belong to the in-process fallback only."""
+    import os
+    import subprocess
+    import sys
+    import textwrap
+
+    cfg = tmp_path / "config" / "ansa"
+    cfg.mkdir(parents=True)
+    (cfg / "remotes.yaml").write_text(
+        "default: r\nremotes:\n  r: {url: 'http://127.0.0.1:9'}\n",
+    )
+    script = textwrap.dedent("""
+        import sys
+        from ansa_cli import dynamic
+        from ansa_plugin_sdk import CommandSpec, Route
+        dynamic.fetch_commands = lambda url, *, remote_name=None: [CommandSpec(
+            name="ping", group_path=["x"], route=Route(method="GET", path="/healthz"),
+        )]
+        from ansa_cli.main import cli
+        try:
+            cli(["x", "ping", "--help"])
+        except SystemExit:
+            pass
+        print(sorted(m for m in ("alembic", "fastapi", "sqlalchemy") if m in sys.modules))
+    """)
+    env = {
+        **os.environ,
+        "XDG_CONFIG_HOME": str(tmp_path / "config"),
+        "XDG_CACHE_HOME": str(tmp_path / "cache"),
+    }
+    env.pop("ANSA_REMOTE", None)
+    out = subprocess.run(
+        [sys.executable, "-c", script], env=env,
+        capture_output=True, text=True, check=True,
+    )
+    assert out.stdout.strip().splitlines()[-1] == "[]", out.stdout
+
+
+def test_remote_mode_still_reaches_static_only_plugin_commands(monkeypatch):
+    """`note edit` has no spec (it needs a local $EDITOR), so remote mode
+    must still load the static plugin commands when argv names one."""
+    from ansa_cli import main, remotes
+
+    monkeypatch.setattr(main, "_static_plugins_installed", False, raising=False)
+    main.cli.commands.pop("note", None)
+    monkeypatch.setattr(dynamic, "fetch_commands", lambda url, *, remote_name=None: [
+        CommandSpec(name="show", group_path=["note"],
+                    route=Route(method="GET", path="/notes/x")),
+    ])
+    remotes.add_remote("specs-only", "http://mock-host", use=True)
+
+    result = CliRunner().invoke(main.cli, ["note", "edit", "--help"])
+    assert result.exit_code == 0, result.output
+
+
+# ---- unreachable remote ---------------------------------------------------
+
+
+def _refuse(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError("[Errno 111] Connection refused", request=request)
+
+
+def test_fetch_commands_uses_cache_when_remote_is_unreachable(tmp_path, monkeypatch):
+    """Falling back to the local tree turns every spec-only command into a
+    misleading `No such command`; the cached tree keeps them resolvable."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    spec = CommandSpec(name="ping", route=Route(method="GET", path="/ping"))
+    dynamic._write_cached("r1", "abc123", [spec.model_dump(mode="json")])
+
+    specs = dynamic.fetch_commands(
+        "http://test", remote_name="r1", transport=httpx.MockTransport(_refuse),
+    )
+    assert [s.name for s in specs] == ["ping"]
+
+
+def test_unreachable_daemon_reports_a_json_error_not_a_traceback(monkeypatch):
+    from ansa_cli import main
+
+    client = Client.over_http(
+        "http://unreachable:7327", transport=httpx.MockTransport(_refuse),
+    )
+    monkeypatch.setattr(main, "_client_ctx", lambda ctx, sock, db: client)
+
+    result = CliRunner().invoke(main.cli, ["node", "get", "abc"])
+    assert result.exit_code == 1
+    err = json.loads(result.stderr)["error"]
+    assert "http://unreachable:7327" in err and "Connection refused" in err
+
+
+def test_streaming_error_reports_the_detail_not_the_raw_body(monkeypatch):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"detail": "paper x not found"})
+
+    client = _mock_app(handler)
+    from ansa_cli import main as ansa_main
+    monkeypatch.setattr(ansa_main, "_client_ctx", lambda ctx, sock, db: client)
+    spec = CommandSpec(
+        name="verify",
+        route=Route(method="POST", path="/papers/verify",
+                    body_style="json", response="stream"),
+    )
+    result = CliRunner().invoke(_build_cli(spec, client), ["verify"])
+    assert result.exit_code == 2
+    assert json.loads(result.stderr) == {"error": "paper x not found", "status": 404}

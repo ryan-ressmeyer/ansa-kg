@@ -71,12 +71,13 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
+def _parse_tiers(raw: str) -> tuple[str, ...]:
+    """'a, B' -> ('A', 'B'): the env var's and CLI's comma form."""
+    return tuple(p.strip().upper() for p in raw.split(",") if p.strip())
+
+
 def _env_tiers() -> tuple[str, ...]:
-    raw = os.environ.get("ANSA_PDF_FETCH_TIERS")
-    if not raw:
-        return DEFAULT_TIERS
-    parts = tuple(p.strip().upper() for p in raw.split(",") if p.strip())
-    return parts or DEFAULT_TIERS
+    return _parse_tiers(os.environ.get("ANSA_PDF_FETCH_TIERS") or "") or DEFAULT_TIERS
 
 
 @dataclass
@@ -652,7 +653,7 @@ def fetch_pdf(
         except ClientError:
             pass
 
-    effective_tiers = tuple(tiers) if tiers else _env_tiers()
+    effective_tiers = _parse_tiers(",".join(tiers or ())) or _env_tiers()
     effective_max = max_bytes if max_bytes is not None else _env_int(
         "ANSA_PDF_FETCH_MAX_BYTES", DEFAULT_MAX_BYTES,
     )

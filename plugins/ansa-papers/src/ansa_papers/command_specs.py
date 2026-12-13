@@ -266,6 +266,10 @@ def paper_command_specs() -> list[CommandSpec]:
                 Arg(name="limit", type="int",
                     help="Stop after N papers.",
                     bind=ArgBind(target="body", name="limit")),
+                Arg(name="tiers", cli_name="--tiers", multiple=True,
+                    help='Tiers to try, e.g. "A,B" or repeat the flag '
+                         "(default A,B,C).",
+                    bind=ArgBind(target="body", name="tiers")),
                 Arg(name="force", is_flag=True,
                     help="Re-fetch even if the paper already has a PDF.",
                     bind=ArgBind(target="body", name="force")),

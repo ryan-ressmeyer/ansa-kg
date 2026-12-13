@@ -50,7 +50,16 @@ def core_command_specs() -> list[CommandSpec]:
             name="get",
             group_path=["node"],
             help="Fetch a node by id.",
-            args=[_arg("node_id")],
+            args=[
+                _arg("node_id"),
+                # Lean by default (strip _raw/embedding/text); --full keeps them.
+                Arg(name="full", flag_pair=True, default=False,
+                    help="Include heavy fields (_raw, embedding, text).",
+                    bind=ArgBind(target="query", name="summary", transform="negate")),
+                Arg(name="fields", cli_name="--fields",
+                    help="Comma-separated property keys to keep.",
+                    bind=ArgBind(target="query", name="fields")),
+            ],
             route=Route(method="GET", path="/nodes/{node_id}"),
         ),
         CommandSpec(

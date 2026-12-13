@@ -133,10 +133,18 @@ def register_routes(app: FastAPI) -> None:
             raise HTTPException(status_code=422, detail={"errors": e.result.errors})
 
     @router.get("/nodes/{node_id}", response_model=Node)
-    def get_node(node_id: UUID, graph: Graph = Depends(_graph)) -> Node:
+    def get_node(
+        node_id: UUID,
+        summary: bool = False,
+        fields: str | None = None,
+        graph: Graph = Depends(_graph),
+    ) -> Node:
         n = graph.get_node(node_id)
         if n is None:
             raise HTTPException(status_code=404, detail=f"node {node_id} not found")
+        keep = parse_fields(fields)
+        if summary or keep is not None:
+            n.properties = shape_props(n.properties, summary=summary, keep=keep)
         return n
 
     @router.put("/nodes/{node_id}", response_model=Node)

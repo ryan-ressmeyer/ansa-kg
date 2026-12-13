@@ -329,7 +329,8 @@ class SQLiteRepository:
         limit: int = 50,
         authors: list[str] | None = None,
     ) -> list[dict]:
-        """FTS5 MATCH ranked by bm25; returns node_id, type, score, snippet.
+        """FTS5 MATCH ranked by bm25; returns node_id, type, score, snippet,
+        and the hit's title, citekey, and year (None where absent).
 
         The snippet is taken from whichever indexed column matched first
         (title -> abstract -> authors_text). When `authors` is provided, each
@@ -359,15 +360,19 @@ class SQLiteRepository:
             parts.append('authors_text:"' + tok.replace('"', '""') + '"')
         match_expr = " ".join(parts)
         params: dict = {"q": match_expr, "lim": int(limit)}
+        f = FTS_TABLE_NAME
         sql = (
-            f"SELECT node_id, type, bm25({FTS_TABLE_NAME}) AS score, "
-            f"snippet({FTS_TABLE_NAME}, 2, '<mark>', '</mark>', '…', 16) AS snip_title, "
-            f"snippet({FTS_TABLE_NAME}, 3, '<mark>', '</mark>', '…', 16) AS snip_abstract, "
-            f"snippet({FTS_TABLE_NAME}, 4, '<mark>', '</mark>', '…', 16) AS snip_authors "
-            f"FROM {FTS_TABLE_NAME} WHERE {FTS_TABLE_NAME} MATCH :q "
+            f"SELECT {f}.node_id, {f}.type, bm25({f}) AS score, {f}.title, "
+            "json_extract(n.properties, '$.citekey') AS citekey, "
+            "json_extract(n.properties, '$.year') AS year, "
+            f"snippet({f}, 2, '<mark>', '</mark>', '…', 16) AS snip_title, "
+            f"snippet({f}, 3, '<mark>', '</mark>', '…', 16) AS snip_abstract, "
+            f"snippet({f}, 4, '<mark>', '</mark>', '…', 16) AS snip_authors "
+            f"FROM {f} JOIN nodes AS n ON n.id = {f}.node_id "
+            f"WHERE {f} MATCH :q "
         )
         if type is not None:
-            sql += "AND type = :type "
+            sql += f"AND {f}.type = :type "
             params["type"] = type
         sql += "ORDER BY score LIMIT :lim"
         with self.engine.connect() as conn:
@@ -385,6 +390,9 @@ class SQLiteRepository:
                     "type": m["type"],
                     "score": float(m["score"]),
                     "snippet": snippet,
+                    "title": m["title"] or None,
+                    "citekey": m["citekey"],
+                    "year": m["year"],
                 }
             )
         return out
